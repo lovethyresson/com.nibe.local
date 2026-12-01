@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ASK_WAIT_DAYS, onTarget, CALIBRATE_MAX_DAYS, CHECK_DAYS, MAX_DAYS, SettleState, calibrateDay, change, checkedWhileSettling, readSettle, scoreDay, settleDone, settleRun, stepOf,
+import {ASK_WAIT_DAYS, onTarget, CALIBRATE_MAX_DAYS, CHECK_DAYS, MAX_DAYS, SettleState, calibrateDay, change, checkedWhileSettling, changedSince, readSettle, scoreDay, settleDone, settleRun, stepOf,
     projectSettle, settleProgress, shiftEta, streak} from '../lib/autopilot/settling';
 
 const day = (date: string, mean: number | undefined, setpoint = 22.5, slots = 96, setMin = setpoint) =>
@@ -292,4 +292,11 @@ test('the last target change is dated, so the widget counts "stuck" from it', ()
     s = scoreDay(s, day('2026-11-25', 22.9, 23)).state;
     assert.equal(s.targetAt, '2026-11-24', 'unchanged since');
     assert.equal(readSettle(JSON.parse(JSON.stringify(s)))!.targetAt, '2026-11-24');
+});
+
+test('a curve change before Autopilot heating started is not one Setup made: the card says nothing of it', () => {
+    const s = {start: '2026-11-28', days: []} as unknown as SettleState;
+    assert.equal(changedSince(s, {fits: false, changed: '2026-11-22'}), undefined, 'the +6 → +7 of 22 Nov is the curve it learned on');
+    assert.equal(changedSince(s, {fits: false, changed: '2026-11-29'}), '2026-11-29');
+    assert.equal(changedSince(s, {fits: false}), undefined);
 });

@@ -238,7 +238,7 @@ export function checkedWhileSettling(state: SettleState, curve: CurveView): bool
 
 /** The curve change that is calibrating's: one since Autopilot heating started. An older one is
  *  the curve it learned on. */
-function changedSince(state: SettleState, curve: CurveView): string | undefined {
+export function changedSince(state: SettleState, curve: CurveView): string | undefined {
     return curve.changed !== undefined && curve.changed > state.start ? curve.changed : undefined;
 }
 

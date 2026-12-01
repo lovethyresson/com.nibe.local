@@ -38,7 +38,7 @@ import {ENERGY_ROLES, EnergyWidgetData, HeatingGraph, dayCostText, energyChart, 
 import {NowKind, OVERVIEW_KINDS, OverviewData, OverviewFact, OverviewKind, OverviewNow, OverviewTile, overviewData, plannedAhead} from './autopilot/overview';
 import {SLOT_MS, localDate, localMinutes, slotOf} from './autopilot/prices';
 import {CALIBRATE_MAX_DAYS, CHECK_DAYS, CurveView, SettleEvent, SettleState, Step, calibrateDay, change, checkedWhileSettling, daysBetween, readSettle,
-    scoreDay, projectSettle, settleDone, settleProgress, stepOf, streak, MIN_COVERAGE, SETPOINT_MOVED_K, SETTLED_DAYS} from './autopilot/settling';
+    changedSince, scoreDay, projectSettle, settleDone, settleProgress, stepOf, streak, MIN_COVERAGE, SETPOINT_MOVED_K, SETTLED_DAYS} from './autopilot/settling';
 import {CostCheckData, CostDay, PlannedCost, addDay, chargeCosts, costCheckData, costDay, fillActual} from './autopilot/cost-check';
 import {COP} from './autopilot/planner';
 import {Edge, FORECAST_SLOTS, BlockedBy, HeatingDay, analyticsSmartMode, heatingBlock, reserveBucket} from './autopilot/analytics';
@@ -2802,7 +2802,9 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         const last = checks[checks.length - 1];
         const big = t('check_big', {target});
         if (last && !last.ok) return card(big, '', t('check_again', {temp: one(last.mean)}), t('check_again_why', {n: CHECK_DAYS}), graph());
-        const move = store.moved ?? store.adjusted;
+        // Only a change since Autopilot heating started is this step's to check (settling.ts
+        // `changedSince`); an older one is the curve it learned on, not one it just made.
+        const move = state && changedSince(state, view) ? store.moved ?? store.adjusted : undefined;
         const byAutopilot = !!store.adjusted && store.adjusted.day === store.changed;
         const why = !move ? t('check_why', {n: CHECK_DAYS, target})
             : byAutopilot ? t(move.to > move.from ? 'check_why_raised' : 'check_why_lowered', {n: CHECK_DAYS, target})
