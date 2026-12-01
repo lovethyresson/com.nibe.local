@@ -37,7 +37,7 @@ import {ComfortDay, ComfortSlot, addComfortSlot, readComfortDays} from './autopi
 import {ENERGY_ROLES, EnergyWidgetData, HeatingGraph, dayCostText, energyChart, heatingSeries, useToday} from './autopilot/energy';
 import {NowKind, OVERVIEW_KINDS, OverviewData, OverviewFact, OverviewKind, OverviewNow, OverviewTile, overviewData, plannedAhead} from './autopilot/overview';
 import {SLOT_MS, localDate, localMinutes, slotOf} from './autopilot/prices';
-import {CALIBRATE_MAX_DAYS, CHECK_DAYS, CurveView, SettleEvent, SettleState, Step, calibrateDay, change, checkedWhileSettling, daysBetween, readSettle,
+import {CALIBRATE_MAX_DAYS, CHECK_DAYS, CurveView, SettleEvent, SettleState, Step, calibrateDay, change, checkedWhileSettling, daysAfter, daysBetween, readSettle,
     changedSince, scoreDay, projectSettle, settleDone, settleProgress, stepOf, streak, MIN_COVERAGE, SETPOINT_MOVED_K, SETTLED_DAYS} from './autopilot/settling';
 import {CostCheckData, CostDay, PlannedCost, addDay, chargeCosts, costCheckData, costDay, fillActual} from './autopilot/cost-check';
 import {COP} from './autopilot/planner';
@@ -2796,7 +2796,10 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         const asked = store.told?.to;
         if (asked !== undefined && store.offset !== undefined && view.asked)
             return card(t('ask_big', {to: fmt(asked)}), 'warn', t('your_turn'), t(asked > store.offset ? 'ask_why_low' : 'ask_why_high', {target}), {...graph(), act: true});
-        const checks = state?.calibrating?.days ?? [];
+        // A change since the start is checked on the settled days after it too (settling.ts
+        // `calibrateDay`), so they count here before the first day of this step is scored.
+        const changed = state ? changedSince(state, view) : undefined;
+        const checks = state?.calibrating?.days?.length ? state.calibrating.days : state && changed ? daysAfter(state.days, changed) : [];
         const run = streak(checks);
         const start = state?.calibrating?.start ?? state?.settled ?? state?.stopped ?? today;
         const last = checks[checks.length - 1];
@@ -2804,12 +2807,13 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         if (last && !last.ok) return card(big, '', t('check_again', {temp: one(last.mean)}), t('check_again_why', {n: CHECK_DAYS}), graph());
         // Only a change since Autopilot heating started is this step's to check (settling.ts
         // `changedSince`); an older one is the curve it learned on, not one it just made.
-        const move = state && changedSince(state, view) ? store.moved ?? store.adjusted : undefined;
+        const move = changed ? store.moved ?? store.adjusted : undefined;
         const byAutopilot = !!store.adjusted && store.adjusted.day === store.changed;
         const why = !move ? t('check_why', {n: CHECK_DAYS, target})
             : byAutopilot ? t(move.to > move.from ? 'check_why_raised' : 'check_why_lowered', {n: CHECK_DAYS, target})
                 : t('check_why_you', {n: CHECK_DAYS, target});
-        const done = checks.length ? after(last!.date, CHECK_DAYS - run) : after(start, CALIBRATE_MAX_DAYS);
+        // Enough days in a row already: done once today is scored.
+        const done = checks.length ? run >= CHECK_DAYS ? today : after(last!.date, CHECK_DAYS - run) : after(start, CALIBRATE_MAX_DAYS);
         return card(big, 'good', t('on_track_when', {when: when(done)}), why, graph());
     }
 

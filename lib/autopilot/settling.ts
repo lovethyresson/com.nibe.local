@@ -236,14 +236,16 @@ export function checkedWhileSettling(state: SettleState, curve: CurveView): bool
     return state.settled !== undefined && changed !== undefined && streak(daysAfter(state.days, changed)) >= CHECK_DAYS;
 }
 
-/** The curve change that is calibrating's: one since Autopilot heating started. An older one is
- *  the curve it learned on. */
+/** The curve change that is calibrating's: one since Autopilot heating started, its first day
+ *  included, since Heating setup writes its curve on the day it starts (2026-12-01: a start
+ *  dated the day of setup's +6 → +7 left that change out, and Setup waited for a verdict instead
+ *  of checking it). An older one is the curve it learned on. */
 export function changedSince(state: SettleState, curve: CurveView): string | undefined {
-    return curve.changed !== undefined && curve.changed > state.start ? curve.changed : undefined;
+    return curve.changed !== undefined && curve.changed >= state.start ? curve.changed : undefined;
 }
 
 /** Settle days after a curve change, as check days. */
-function daysAfter(days: SettleDay[], changed: string): CheckDay[] {
+export function daysAfter(days: SettleDay[], changed: string): CheckDay[] {
     return days.filter((d) => d.date > changed).map((d) => ({...d, ok: onTarget(d)}));
 }
 

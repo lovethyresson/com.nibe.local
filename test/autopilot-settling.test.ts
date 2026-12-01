@@ -294,9 +294,10 @@ test('the last target change is dated, so the widget counts "stuck" from it', ()
     assert.equal(readSettle(JSON.parse(JSON.stringify(s)))!.targetAt, '2026-11-24');
 });
 
-test('a curve change before Autopilot heating started is not one Setup made: the card says nothing of it', () => {
+test('a curve change before Autopilot heating started is not Setup\'s; one on its first day is', () => {
     const s = {start: '2026-11-28', days: []} as unknown as SettleState;
-    assert.equal(changedSince(s, {fits: false, changed: '2026-11-22'}), undefined, 'the +6 → +7 of 22 Nov is the curve it learned on');
+    assert.equal(changedSince(s, {fits: false, changed: '2026-11-22'}), undefined, 'a change before the start is the curve it learned on');
+    assert.equal(changedSince(s, {fits: false, changed: '2026-11-28'}), '2026-11-28', 'Heating setup writes its curve on the start day');
     assert.equal(changedSince(s, {fits: false, changed: '2026-11-29'}), '2026-11-29');
     assert.equal(changedSince(s, {fits: false}), undefined);
 });
