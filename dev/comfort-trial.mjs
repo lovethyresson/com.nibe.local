@@ -33,7 +33,8 @@ const argv = process.argv.slice(2);
 const flag = (name, fallback) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : fallback; };
 const all = (name) => argv.flatMap((a, i) => (a === `--${name}` ? [argv[i + 1]] : []));
 const source = argv.find((a, i) => !a.startsWith('--') && !argv[i - 1]?.startsWith('--'));
-const weeks = all('week').map((w) => { const [key, date] = w.split('='); return {key, date}; });
+// `--week key=date=Label` names a week that wasn't a range run (Setup): drawn apart, in grey.
+const weeks = all('week').map((w) => { const [key, date, label] = w.split('='); return {key, date, label}; });
 if (!source || !weeks.length || weeks.some((w) => !PROFILE_LIMITS[w.key] || !/^\d{4}-\d{2}-\d{2}$/.test(w.date ?? ''))) {
     console.error('usage: node --import tsx dev/comfort-trial.mjs <history .bin> --week <comfortable|save_some|save_most>=YYYY-MM-DD … '
         + '[--tz <zone>] [--html <out>] [--json <out>]');
@@ -119,9 +120,9 @@ function scoreDay(first) {
     };
 }
 
-const out = weeks.map(({key, date}) => {
+const out = weeks.map(({key, date, label}) => {
     const limits = PROFILE_LIMITS[key];
-    const week = {key, band: limits.lower, maxOff: Math.max(limits.maxBias, limits.maxCoastBias), start: Date.parse(`${date}T00:00:00Z`),
+    const week = {key, ...label ? {label} : {}, band: limits.lower, maxOff: Math.max(limits.maxBias, limits.maxCoastBias), start: Date.parse(`${date}T00:00:00Z`),
         indoor: [], offset: [], fed: [], price: [], setpoint: [], days: []};
     for (let d = 0; d < DAYS; d++) {
         const day = new Date(Date.parse(`${date}T12:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
