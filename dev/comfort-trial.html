@@ -67,6 +67,7 @@ section { display: grid; gap: 14px; }
 .facts b { color: var(--fg); font-weight: 600; }
 .notes { display: grid; gap: 6px; font-size: 14px; }
 .notes li { max-width: 72ch; }
+.evt { fill: var(--warn); font-weight: 600; }
 ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 @media (max-width: 720px) { .weeks, .score { grid-template-columns: minmax(0, 1fr); } h1 { font-size: 25px; } .bar { grid-template-columns: 66px minmax(0, 1fr) 92px; } }
 </style>
@@ -101,6 +102,12 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
       <div class="legend"><span><i class="sw" style="background:var(--preheat)"></i>Pre-heating</span><span><i class="sw" style="background:var(--ease)"></i>Easing off</span><span><i class="sw" style="background:var(--settle);border:1px solid var(--faint)"></i>Settling in, not scored</span></div>
       <div class="chart" id="dayOffset"></div>
     </div>
+  </section>
+
+  <section id="eventsSec" hidden>
+    <h2>What changed</h2>
+    <p class="muted">Events that can move the result, numbered as on the charts above and below. Curve, offset and thermostat changes come from the heat pump's own record.</p>
+    <ol class="notes" id="events"></ol>
   </section>
 
   <section>
@@ -152,6 +159,12 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
   var WEEKS = DATA ? DATA.weeks : mockWeeks();
   WEEKS.forEach(function (w) { var m = META[w.key]; w.name = w.label || m.name; w.short = w.label || m.short; w.color = w.label ? 'var(--muted)' : m.color; });
   var SET = DATA ? DATA.setpoint : 22.5;
+  var SLOT_MS = 900000;
+  var EVENTS = (DATA && DATA.events) || [];
+  EVENTS.forEach(function (e, k) { e.n = k + 1; });
+  // The events inside week `w`, with their slot index in the week.
+  function eventsIn(w) { return EVENTS.filter(function (e) { return fin(w.first) && e.slot >= w.first && e.slot < w.first + DAYS * SLOTS; })
+    .map(function (e) { return {n: e.n, i: e.slot - w.first, text: e.text}; }); }
   var fin = function (v) { return typeof v === 'number' && isFinite(v); };
   // The offset in two parts. Steady: each day's mean over the slots Autopilot fed, the level that
   // holds the thermostat, and what before Autopilot keeps (shift-cost.ts). Moving: the rest, the heat
@@ -272,6 +285,14 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
   function svgFor(id, h) { var box = document.getElementById(id); box.innerHTML = ''; var w = Math.max(280, box.clientWidth); var s = el('svg', {viewBox: '0 0 ' + w + ' ' + h, width: w, height: h, role: 'img'}, box); return {svg: s, w: w, h: h, box: box}; }
   function niceTicks(lo, hi, n) { var step = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(step))), f = step / mag; step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag; var t = []; for (var v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) t.push(+v.toFixed(6)); return t; }
 
+  // ---------- Events list ----------
+  if (EVENTS.length) {
+    var tf = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Stockholm', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+    var ol = document.getElementById('events');
+    EVENTS.forEach(function (e) { var li = document.createElement('li'); li.value = e.n; li.textContent = tf.format(new Date(e.slot * SLOT_MS)) + ' · ' + e.text; ol.appendChild(li); });
+    document.getElementById('eventsSec').hidden = false;
+  }
+
   // ---------- Week cards ----------
   document.getElementById('weeks').innerHTML = WEEKS.map(function (w) {
     return '<div class="panel weekcard" style="border-top:3px solid ' + w.color + '"><b>' + w.name + ' ±' + w.band + ' °C</b><span class="dates">' + dmy(w.start) + ' – ' + dmy(w.start + 6 * 864e5) + '</span><span class="dates">BT1 offset up to ±' + w.maxOff + ' K</span></div>';
@@ -322,7 +343,11 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
       }
       var d = new Date(x.d.at); if (bw > 22 || i % 2 === 0) txt(g.svg, L + i * bw + bw / 2, g.h - B + 15, DAYNAME[d.getUTCDay()].slice(0, bw > 30 ? 3 : 1), 'middle');
     });
-    WEEKS.forEach(function (w, k) { var x0 = L + k * DAYS * bw; el('rect', {x: x0 + 2, y: g.h - 12, width: DAYS * bw - 4, height: 4, rx: 2, fill: w.color}, g.svg); if (k) el('line', {x1: x0, x2: x0, y1: T, y2: g.h - B, stroke: 'var(--faint)'}, g.svg); });
+    WEEKS.forEach(function (w, k) { var x0 = L + k * DAYS * bw; el('rect', {x: x0 + 2, y: g.h - 12, width: DAYS * bw - 4, height: 4, rx: 2, fill: w.color}, g.svg); if (k) el('line', {x1: x0, x2: x0, y1: T, y2: g.h - B, stroke: 'var(--faint)'}, g.svg);
+      // Event numbers over the day they fell on.
+      var perDay = {}; eventsIn(w).forEach(function (e) { var d = Math.floor(e.i / SLOTS); (perDay[d] = perDay[d] || []).push(e.n); });
+      Object.keys(perDay).forEach(function (d) { var t = txt(g.svg, x0 + (+d + 0.5) * bw, T + 9, perDay[d].join(','), 'middle'); t.setAttribute('class', 'evt'); });
+    });
   }
 
   // ---------- An average day ----------
@@ -377,6 +402,10 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
       el('rect', {x: L + h * bw, y: Math.min(yo(v), yo(0)), width: Math.max(0.6, bw - 0.4), height: Math.abs(yo(v) - yo(0)), fill: v < 0 ? 'var(--preheat)' : 'var(--ease)'}, g.svg);
     }
     for (var d2 = 0; d2 < DAYS; d2++) txt(g.svg, x(d2 * SLOTS + SLOTS / 2), g.h - 5, DAYNAME[new Date(w.start + d2 * 864e5).getUTCDay()], 'middle');
+    eventsIn(w).forEach(function (e) {
+      el('line', {x1: x(e.i), x2: x(e.i), y1: T, y2: oT + hOff, stroke: 'var(--warn)', 'stroke-width': 1, 'stroke-dasharray': '3 3'}, g.svg);
+      var t = txt(g.svg, x(e.i) + 2, T + 24, String(e.n)); t.setAttribute('class', 'evt');
+    });
     var cursor = el('line', {x1: 0, x2: 0, y1: T, y2: oT + hOff, stroke: 'var(--muted)', 'stroke-width': 1, opacity: 0}, g.svg);
     var rd = document.getElementById('rd' + k);
     function show(ev) {

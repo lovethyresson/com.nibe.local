@@ -1,0 +1,11 @@
+[
+  {"at": "2026-11-28T18:46:00Z", "text": "New house model live"},
+  {"at": "2026-11-28T21:05:00Z", "text": "Heating setup saved"},
+  {"at": "2026-11-28T21:01:00Z", "text": "Getting started restarted"},
+  {"at": "2026-11-29T13:45:00Z", "text": "Level fix installed (bias response restarted)"},
+  {"at": "2026-11-30T12:34:00Z", "text": "Hot water start limit 4 a day, planned within it"},
+  {"at": "2026-12-01T19:30:00Z", "text": "Homey restarted"},
+  {"at": "2026-12-01T20:23:00Z", "text": "Vacation switched on: next day a day off for hot water"},
+  {"at": "2026-12-01T23:38:00Z", "text": "Setup done"},
+  {"at": "2026-12-02T07:00:00Z", "text": "Day type set back to working"}
+]

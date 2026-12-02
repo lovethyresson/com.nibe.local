@@ -15,7 +15,7 @@
 //
 //   node --import tsx dev/comfort-trial.mjs <history .bin url or file>
 //        --week comfortable=2026-11-30 --week save_some=2026-12-07 --week save_most=2026-12-14
-//        [--tz Europe/Stockholm] [--html <out.html>] [--json <out.json>]
+//        [--tz Europe/Stockholm] [--html <out.html>] [--json <out.json>] [--events <events.json>]
 //
 // The history URL is in the app log at start and in the app setting `autopilotHistoryFile.<device id>`
 // (dev/read-autopilot-history.mjs). The model is read from the same name with `.model.json`.
@@ -123,7 +123,7 @@ function scoreDay(first) {
 const out = weeks.map(({key, date, label}) => {
     const limits = PROFILE_LIMITS[key];
     const week = {key, ...label ? {label} : {}, band: limits.lower, maxOff: Math.max(limits.maxBias, limits.maxCoastBias), start: Date.parse(`${date}T00:00:00Z`),
-        indoor: [], offset: [], fed: [], price: [], setpoint: [], days: []};
+        first: Math.round(midnight(date) / SLOT_MS), indoor: [], offset: [], fed: [], price: [], setpoint: [], days: []};
     for (let d = 0; d < DAYS; d++) {
         const day = new Date(Date.parse(`${date}T12:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
         const first = Math.round(midnight(day) / SLOT_MS);
@@ -155,7 +155,37 @@ for (const w of out) {
     });
 }
 
-const data = {generated: new Date().toISOString().slice(0, 10), setpoint, weeks: out};
+// Events that may move the result: the curve, offset, thermostat and room control as the history
+// recorded them, plus the hand-kept list (--events, JSON [{at, text}]) for what it doesn't record:
+// a new model, a fix installed, a restart, a wrong day type.
+const events = [];
+{
+    const lo = Math.min(...out.map((w) => w.first)), hi = Math.max(...out.map((w) => w.first)) + DAYS * SLOTS;
+    const named = {hoffset: (a, b) => `Curve offset ${a > 0 ? '+' : ''}${a} → ${b > 0 ? '+' : ''}${b}`,
+        hcurve: (a, b) => `Heat curve ${a} → ${b}`, tset: (a, b) => `Thermostat ${a} → ${b} °C`,
+        roomctl: (a, b) => `Room control ${a ? 'on' : 'off'} → ${b ? 'on' : 'off'}`};
+    const last = {};
+    for (const r of rows) {
+        for (const f of Object.keys(named)) {
+            if (!fin(r[f])) continue;
+            if (fin(last[f]) && r[f] !== last[f] && r.slot >= lo && r.slot < hi) events.push({slot: r.slot, text: named[f](last[f], r[f]), auto: true});
+            last[f] = r[f];
+        }
+    }
+    const listed = flag('events');
+    if (listed) for (const e of JSON.parse(fs.readFileSync(listed, 'utf8'))) {
+        const slot = Math.floor(Date.parse(e.at) / SLOT_MS);
+        if (slot >= lo && slot < hi) events.push({slot, text: e.text});
+    }
+    events.sort((a, b) => a.slot - b.slot);
+    // Events in one slot share one marker.
+    for (let k = events.length - 1; k > 0; k--) if (events[k].slot === events[k - 1].slot) {
+        events[k - 1].text += '; ' + events[k].text; events.splice(k, 1);
+    }
+    for (const e of events) console.log(`event ${new Date(e.slot * SLOT_MS).toISOString().slice(0, 16)}Z  ${e.text}`);
+}
+
+const data = {generated: new Date().toISOString().slice(0, 10), setpoint, weeks: out, events};
 const jsonOut = flag('json');
 if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(data));
 const htmlOut = flag('html');
