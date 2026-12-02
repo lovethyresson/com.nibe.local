@@ -163,15 +163,16 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
   var EVENTS = (DATA && DATA.events) || [];
   EVENTS.forEach(function (e, k) { e.n = k + 1; });
   // The events inside week `w`, with their slot index in the week.
-  function eventsIn(w) { return EVENTS.filter(function (e) { return fin(w.first) && e.slot >= w.first && e.slot < w.first + DAYS * SLOTS; })
+  function eventsIn(w) { return EVENTS.filter(function (e) { return fin(w.first) && e.slot >= w.first && e.slot < w.first + w.len * SLOTS; })
     .map(function (e) { return {n: e.n, i: e.slot - w.first, text: e.text}; }); }
   var fin = function (v) { return typeof v === 'number' && isFinite(v); };
   // The offset in two parts. Steady: each day's mean over the slots Autopilot fed, the level that
   // holds the thermostat, and what before Autopilot keeps (shift-cost.ts). Moving: the rest, the heat
   // moved between hours. Slots nobody fed are 0 in both.
   WEEKS.forEach(function (w) {
+    w.len = w.days.length;
     var total = w.offset, fed = w.fed || total.map(function (v) { return fin(v) ? 1 : null; }), steady = [], moving = [];
-    for (var d = 0; d < DAYS; d++) {
+    for (var d = 0; d < w.len; d++) {
       var sum = 0, c = 0, j;
       for (j = d * SLOTS; j < (d + 1) * SLOTS; j++) if (fed[j] && fin(total[j])) { sum += total[j]; c++; }
       var mean = c ? sum / c : 0;
@@ -295,7 +296,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 
   // ---------- Week cards ----------
   document.getElementById('weeks').innerHTML = WEEKS.map(function (w) {
-    return '<div class="panel weekcard" style="border-top:3px solid ' + w.color + '"><b>' + w.name + ' ±' + w.band + ' °C</b><span class="dates">' + dmy(w.start) + ' – ' + dmy(w.start + 6 * 864e5) + '</span><span class="dates">BT1 offset up to ±' + w.maxOff + ' K</span></div>';
+    return '<div class="panel weekcard" style="border-top:3px solid ' + w.color + '"><b>' + w.name + ' ±' + w.band + ' °C</b><span class="dates">' + dmy(w.start) + ' – ' + dmy(w.start + ((w.len || 7) - 1) * 864e5) + '</span><span class="dates">BT1 offset up to ±' + w.maxOff + ' K</span></div>';
   }).join('');
 
   // ---------- Scores ----------
@@ -343,7 +344,8 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
       }
       var d = new Date(x.d.at); if (bw > 22 || i % 2 === 0) txt(g.svg, L + i * bw + bw / 2, g.h - B + 15, DAYNAME[d.getUTCDay()].slice(0, bw > 30 ? 3 : 1), 'middle');
     });
-    WEEKS.forEach(function (w, k) { var x0 = L + k * DAYS * bw; el('rect', {x: x0 + 2, y: g.h - 12, width: DAYS * bw - 4, height: 4, rx: 2, fill: w.color}, g.svg); if (k) el('line', {x1: x0, x2: x0, y1: T, y2: g.h - B, stroke: 'var(--faint)'}, g.svg);
+    var at0 = 0;
+    WEEKS.forEach(function (w, k) { var x0 = L + at0 * bw; at0 += w.len; el('rect', {x: x0 + 2, y: g.h - 12, width: w.len * bw - 4, height: 4, rx: 2, fill: w.color}, g.svg); if (k) el('line', {x1: x0, x2: x0, y1: T, y2: g.h - B, stroke: 'var(--faint)'}, g.svg);
       // Event numbers over the day they fell on.
       var perDay = {}; eventsIn(w).forEach(function (e) { var d = Math.floor(e.i / SLOTS); (perDay[d] = perDay[d] || []).push(e.n); });
       Object.keys(perDay).forEach(function (d) { var t = txt(g.svg, x0 + (+d + 0.5) * bw, T + 9, perDay[d].join(','), 'middle'); t.setAttribute('class', 'evt'); });
@@ -352,7 +354,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 
   // ---------- An average day ----------
   document.getElementById('avgLegend').innerHTML = WEEKS.map(function (w) { return '<span><i class="sw line" style="background:' + w.color + '"></i>' + w.name + '</span>'; }).join('');
-  function hourly(w, arr) { var out = []; for (var h = 0; h < 24; h++) { var s = 0, c = 0; for (var d = SETTLE; d < DAYS; d++) { if (!w.days[d] || !w.days[d].scored) continue; for (var q = 0; q < 4; q++) { var v = arr[d * SLOTS + h * 4 + q]; if (fin(v)) { s += v; c++; } } } out.push(c ? s / c : NaN); } return out; }
+  function hourly(w, arr) { var out = []; for (var h = 0; h < 24; h++) { var s = 0, c = 0; for (var d = SETTLE; d < w.len; d++) { if (!w.days[d] || !w.days[d].scored) continue; for (var q = 0; q < 4; q++) { var v = arr[d * SLOTS + h * 4 + q]; if (fin(v)) { s += v; c++; } } } out.push(c ? s / c : NaN); } return out; }
   function avgChart(id, pick, unit, center, dp) {
     var g = svgFor(id, 170), L = 44, Rm = 8, T = 10, B = 24, iw = g.w - L - Rm, ih = g.h - T - B;
     var series = WEEKS.map(function (w) { return hourly(w, pick(w)); });
@@ -370,7 +372,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
   var panels = document.getElementById('weekPanels');
   function renderPanels() { panels.innerHTML = WEEKS.map(function (w, k) {
     var s = w.stats;
-    return '<div class="panel"><div class="weekhead"><h3 style="color:' + w.color + '">' + w.name + ' ±' + w.band + ' °C · ' + dmy(w.start) + ' – ' + dmy(w.start + 6 * 864e5) + '</h3><div class="facts"><span>Saved <b>' + kr(s.saved) + '</b> in ' + s.days + ' days</span><span>Indoor <b>' + (fin(s.lo) ? fmt(s.lo, 1) + '–' + fmt(s.hi, 1) + ' °C' : '–') + '</b></span><span>Offset <b>−' + fmt(s.maxPre, 0) + ' / +' + fmt(s.maxEase, 0) + ' K</b></span></div></div><div class="chart" id="wk' + k + '"></div><div class="readout" id="rd' + k + '">&nbsp;</div></div>';
+    return '<div class="panel"><div class="weekhead"><h3 style="color:' + w.color + '">' + w.name + ' ±' + w.band + ' °C · ' + dmy(w.start) + ' – ' + dmy(w.start + ((w.len || 7) - 1) * 864e5) + '</h3><div class="facts"><span>Saved <b>' + kr(s.saved) + '</b> in ' + s.days + ' days</span><span>Indoor <b>' + (fin(s.lo) ? fmt(s.lo, 1) + '–' + fmt(s.hi, 1) + ' °C' : '–') + '</b></span><span>Offset <b>−' + fmt(s.maxPre, 0) + ' / +' + fmt(s.maxEase, 0) + ' K</b></span></div></div><div class="chart" id="wk' + k + '"></div><div class="readout" id="rd' + k + '">&nbsp;</div></div>';
   }).join(''); }
   var tLo = SET - 6.3, tHi = SET + 6.3;
   var ALLIN = [].concat.apply([], WEEKS.map(function (w) { return w.indoor.filter(fin); }));
@@ -378,7 +380,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
   function linePath(arr, x, y) { var d = '', pen = false; arr.forEach(function (v, i) { if (!fin(v)) { pen = false; return; } d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); pen = true; }); return d; }
   function weekChart(w, k) {
     var g = svgFor('wk' + k, 300), L = 44, Rm = 8, T = 10, gap = 18, B = 22, iw = g.w - L - Rm;
-    var hTemp = 150, hOff = g.h - T - hTemp - gap - B, n = DAYS * SLOTS;
+    var hTemp = 150, hOff = g.h - T - hTemp - gap - B, n = w.len * SLOTS;
     // Temperature axis covers the readings on all weeks plus this week's band edge when it is near.
     var lo = Math.min(WLO, SET - 0.5) - 0.2, hi = Math.max(WHI, SET + 0.5) + 0.2;
     var ticks = niceTicks(lo, hi, 4); lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
@@ -392,16 +394,16 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
     ticks.forEach(function (t) { el('line', {x1: L, x2: g.w - Rm, y1: y(t), y2: y(t), stroke: 'var(--grid)'}, g.svg); txt(g.svg, L - 6, y(t) + 4, fmt(t, 1), 'end'); });
     el('line', {x1: L, x2: g.w - Rm, y1: y(SET), y2: y(SET), stroke: 'var(--muted)', 'stroke-dasharray': '4 3'}, g.svg);
     txt(g.svg, 4, T + 4, '°C');
-    for (var d = 1; d < DAYS; d++) el('line', {x1: x(d * SLOTS), x2: x(d * SLOTS), y1: T, y2: oT + hOff, stroke: 'var(--faint)'}, g.svg);
+    for (var d = 1; d < w.len; d++) el('line', {x1: x(d * SLOTS), x2: x(d * SLOTS), y1: T, y2: oT + hOff, stroke: 'var(--faint)'}, g.svg);
     el('path', {d: linePath(w.indoor, x, y), fill: 'none', stroke: 'var(--fg)', 'stroke-width': 1.6, 'stroke-linejoin': 'round'}, g.svg);
     [-20, -10, 0, 10, 20].forEach(function (t) { el('line', {x1: L, x2: g.w - Rm, y1: yo(t), y2: yo(t), stroke: t === 0 ? 'var(--muted)' : 'var(--grid)'}, g.svg); txt(g.svg, L - 6, yo(t) + 4, (t > 0 ? '+' : '') + t, 'end'); });
     txt(g.svg, 4, oT + 4, 'K');
-    var bw = iw / (DAYS * 24);
-    for (var h = 0; h < DAYS * 24; h++) {
+    var bw = iw / (w.len * 24);
+    for (var h = 0; h < w.len * 24; h++) {
       var v = 0; for (var q = 0; q < 4; q++) v += (fin(OFF(w)[h * 4 + q]) ? OFF(w)[h * 4 + q] : 0) / 4;
       el('rect', {x: L + h * bw, y: Math.min(yo(v), yo(0)), width: Math.max(0.6, bw - 0.4), height: Math.abs(yo(v) - yo(0)), fill: v < 0 ? 'var(--preheat)' : 'var(--ease)'}, g.svg);
     }
-    for (var d2 = 0; d2 < DAYS; d2++) txt(g.svg, x(d2 * SLOTS + SLOTS / 2), g.h - 5, DAYNAME[new Date(w.start + d2 * 864e5).getUTCDay()], 'middle');
+    for (var d2 = 0; d2 < w.len; d2++) txt(g.svg, x(d2 * SLOTS + SLOTS / 2), g.h - 5, DAYNAME[new Date(w.start + d2 * 864e5).getUTCDay()], 'middle');
     eventsIn(w).forEach(function (e) {
       el('line', {x1: x(e.i), x2: x(e.i), y1: T, y2: oT + hOff, stroke: 'var(--warn)', 'stroke-width': 1, 'stroke-dasharray': '3 3'}, g.svg);
       var t = txt(g.svg, x(e.i) + 2, T + 24, String(e.n)); t.setAttribute('class', 'evt');

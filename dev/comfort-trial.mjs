@@ -33,8 +33,11 @@ const argv = process.argv.slice(2);
 const flag = (name, fallback) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : fallback; };
 const all = (name) => argv.flatMap((a, i) => (a === `--${name}` ? [argv[i + 1]] : []));
 const source = argv.find((a, i) => !a.startsWith('--') && !argv[i - 1]?.startsWith('--'));
-// `--week key=date=Label` names a week that wasn't a range run (Setup): drawn apart, in grey.
-const weeks = all('week').map((w) => { const [key, date, label] = w.split('='); return {key, date, label}; });
+// `--week key=date=Label=days` names a stretch that wasn't a range run (Setup), drawn apart in grey,
+// and may give its length in days (7 by default). `--from <ISO time>` leaves out every slot and event
+// before it: the start of what is compared.
+const weeks = all('week').map((w) => { const [key, date, label, days] = w.split('='); return {key, date, label, days: days ? Number(days) : 7}; });
+const fromSlot = flag('from') ? Math.floor(Date.parse(flag('from')) / 900_000) : -Infinity;
 if (!source || !weeks.length || weeks.some((w) => !PROFILE_LIMITS[w.key] || !/^\d{4}-\d{2}-\d{2}$/.test(w.date ?? ''))) {
     console.error('usage: node --import tsx dev/comfort-trial.mjs <history .bin> --week <comfortable|save_some|save_most>=YYYY-MM-DD … '
         + '[--tz <zone>] [--html <out>] [--json <out>]');
@@ -86,7 +89,7 @@ function scoreDay(first) {
     let missing = 0, cost = 0, read = 0, broken = false;
     const hourPrices = new Map();
     for (let k = 0; k < SLOTS; k++) {
-        const slot = first + k, v = history.get(slot);
+        const slot = first + k, v = slot >= fromSlot ? history.get(slot) : undefined;
         const fed = !!v && (v.flags & FLAG.fedOutdoor) !== 0;
         slots.push({
             indoor: v && fin(v.ti) ? v.ti : NaN, setpoint: v && fin(v.tset) ? v.tset : NaN, price: v && fin(v.price) ? v.price : NaN,
@@ -120,11 +123,11 @@ function scoreDay(first) {
     };
 }
 
-const out = weeks.map(({key, date, label}) => {
+const out = weeks.map(({key, date, label, days: len}) => {
     const limits = PROFILE_LIMITS[key];
     const week = {key, ...label ? {label} : {}, band: limits.lower, maxOff: Math.max(limits.maxBias, limits.maxCoastBias), start: Date.parse(`${date}T00:00:00Z`),
         first: Math.round(midnight(date) / SLOT_MS), indoor: [], offset: [], fed: [], price: [], setpoint: [], days: []};
-    for (let d = 0; d < DAYS; d++) {
+    for (let d = 0; d < len; d++) {
         const day = new Date(Date.parse(`${date}T12:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
         const first = Math.round(midnight(day) / SLOT_MS);
         const s = scoreDay(first);
@@ -160,7 +163,7 @@ for (const w of out) {
 // a new model, a fix installed, a restart, a wrong day type.
 const events = [];
 {
-    const lo = Math.min(...out.map((w) => w.first)), hi = Math.max(...out.map((w) => w.first)) + DAYS * SLOTS;
+    const lo = Math.min(...out.map((w) => w.first)), hi = Math.max(...out.map((w) => w.first + w.days.length * SLOTS));
     const named = {hoffset: (a, b) => `Curve offset ${a > 0 ? '+' : ''}${a} → ${b > 0 ? '+' : ''}${b}`,
         hcurve: (a, b) => `Heat curve ${a} → ${b}`, tset: (a, b) => `Thermostat ${a} → ${b} °C`,
         roomctl: (a, b) => `Room control ${a ? 'on' : 'off'} → ${b ? 'on' : 'off'}`};
@@ -168,14 +171,14 @@ const events = [];
     for (const r of rows) {
         for (const f of Object.keys(named)) {
             if (!fin(r[f])) continue;
-            if (fin(last[f]) && r[f] !== last[f] && r.slot >= lo && r.slot < hi) events.push({slot: r.slot, text: named[f](last[f], r[f]), auto: true});
+            if (fin(last[f]) && r[f] !== last[f] && r.slot >= lo && r.slot < hi && r.slot >= fromSlot) events.push({slot: r.slot, text: named[f](last[f], r[f]), auto: true});
             last[f] = r[f];
         }
     }
     const listed = flag('events');
     if (listed) for (const e of JSON.parse(fs.readFileSync(listed, 'utf8'))) {
         const slot = Math.floor(Date.parse(e.at) / SLOT_MS);
-        if (slot >= lo && slot < hi) events.push({slot, text: e.text});
+        if (slot >= lo && slot < hi && slot >= fromSlot) events.push({slot, text: e.text});
     }
     events.sort((a, b) => a.slot - b.slot);
     // Events in one slot share one marker.
