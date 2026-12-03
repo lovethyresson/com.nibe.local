@@ -4,6 +4,41 @@ Open work first. What has shipped is in the commits and in the **Releases** tabl
 [`docs/releases.md`](../docs/releases.md), the durable rules are in
 [`CLAUDE.md`](../CLAUDE.md), and the design write-ups are under [`docs/`](../docs).
 
+## About your home: answers as a head start, not a verdict (plan, 2026-12-03)
+
+Goal: an answer gets the model going sooner and never makes it worse once the house's own data is
+in. Then a sharper build-year question. Today a wrong answer pins the fit: on the maintainer's
+radiator house "wooden floor" 0.42 K 3 h error and "2000 or later" 0.39 K against 0.27 K
+(§6.6 As built). Refits from scratch at every cut land on the same answer, so it is the
+starting point, not stale learning.
+
+- [ ] **Step 0, offline, stop if it fails** (`dev/fit-daily-gains.mjs`, maintainer's history, cut 27 Nov,
+  unseen days). Two candidate fixes, each scored for every heating answer and build year:
+  - (a) **wider prior**: the answer's widths ×2 (log space), the shape kept.
+  - (b) **best of several starts**: fit from the answer's prior and from "unknown", keep the one with
+    the lower 6 h error on the last 7 days (`predictionRmse`, as readiness uses), answer wins a tie.
+  - Pass: every answer within 0.02 K of the best fit's 3 h error, and household heat inside 0–1.5 kW.
+    Also the simulated slab and radiator houses still learn from the right answer
+    (test/autopilot-model.test.ts). Pick the simpler one that passes; if neither does, stop and report.
+  - Cost on the Homey: (b) fits twice an hour; time a fit first. If it is too slow, refit the second
+    start once a day and keep the winner's start for the hourly fits.
+- [ ] **Step 1, the fix** in `fitHouse` (lib/autopilot/house.ts) or `priorFor` (model.ts), whichever step 0
+  picks. The "Autopilot model:" log line says which start won. Unit tests: a wrong answer on a simulated
+  house ends within the bar of the right one; the right answer still converges faster.
+- [ ] **Step 2, the follow-up question** (mock first, light and dark, before any code):
+  - Under "When was it built?", for Before 1960 and 1960–1979 only: "Has it been insulated since?"
+    Yes · No · Don't know.
+  - The prior's τ: built before 1960 35 h, 1960–1979 50 h (as now); insulated since, either: about 70 h,
+    the research doc's "old timber ≈ 70 h" and near what the maintainer's 1927 house learned (76 h).
+    Loose, a head start only.
+  - Store `autopilotInsulated` beside `autopilotBuildEra`; `HouseAnswers` gets `insulated?`; the summary
+    row reads "Radiators · Before 1960, insulated since".
+  - Copy in six languages; the question drops "or last insulated".
+- [ ] **Step 3, verification**: refit the maintainer's history with "Radiators · Before 1960, insulated
+  since": its 3 h error no worse than "Don't know". `npm test`, typecheck, validate, code review.
+  Relaunch only on the maintainer's OK; log it in dev/comfort-trial-events.json.
+- [ ] **Docs**: §6.6 As built, and this list.
+
 ## Heating: working model, tested on the S1155 (2026-11-28)
 
 - [ ] **Warm drift, 3 Dec finding.** Daily means 22.53 → 22.58 → 22.78 °C on Comfortable. Planned vs actual
