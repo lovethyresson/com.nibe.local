@@ -4,40 +4,32 @@ Open work first. What has shipped is in the commits and in the **Releases** tabl
 [`docs/releases.md`](../docs/releases.md), the durable rules are in
 [`CLAUDE.md`](../CLAUDE.md), and the design write-ups are under [`docs/`](../docs).
 
-## About your home: answers as a head start, not a verdict (plan, 2026-12-03)
+## Warm drift and About your home (plan, rewritten 2026-12-03 after the critique)
 
-Goal: an answer gets the model going sooner and never makes it worse once the house's own data is
-in. Then a sharper build-year question. Today a wrong answer pins the fit: on the maintainer's
-radiator house "wooden floor" 0.42 K 3 h error and "2000 or later" 0.39 K against 0.27 K
-(§6.6 As built). Refits from scratch at every cut land on the same answer, so it is the
-starting point, not stale learning.
+What is known: on the maintainer's house the model's 3 h error follows the time of day (mornings colder,
+evenings warmer than modelled), and a learned daily profile of extra heat cut it 0.27 → 0.21 K on 6.4
+unseen days. What is not: whether that profile is household heat, one sensor's room or the model's
+oversized air node; whether it explains the warm daily means; whether the drift persists (the level fell
+1.96 → 1.31 and 3 Dec ran near 22.5). Setup's answers showed no gain beyond noise on this house and
+several made the fit clearly worse.
 
-- [ ] **Step 0, offline, stop if it fails** (`dev/fit-daily-gains.mjs`, maintainer's history, cut 27 Nov,
-  unseen days). Two candidate fixes, each scored for every heating answer and build year:
-  - (a) **wider prior**: the answer's widths ×2 (log space), the shape kept.
-  - (b) **best of several starts**: fit from the answer's prior and from "unknown", keep the one with
-    the lower 6 h error on the last 7 days (`predictionRmse`, as readiness uses), answer wins a tie.
-  - Pass: every answer within 0.02 K of the best fit's 3 h error, and household heat inside 0–1.5 kW.
-    Also the simulated slab and radiator houses still learn from the right answer
-    (test/autopilot-model.test.ts). Pick the simpler one that passes; if neither does, stop and report.
-  - Cost on the Homey: (b) fits twice an hour; time a fit first. If it is too slow, refit the second
-    start once a day and keep the winner's start for the hourly fits.
-- [ ] **Step 1, the fix** in `fitHouse` (lib/autopilot/house.ts) or `priorFor` (model.ts), whichever step 0
-  picks. The "Autopilot model:" log line says which start won. Unit tests: a wrong answer on a simulated
-  house ends within the bar of the right one; the right answer still converges faster.
-- [ ] **Step 2, the follow-up question** (mock first, light and dark, before any code):
-  - Under "When was it built?", for Before 1960 and 1960–1979 only: "Has it been insulated since?"
-    Yes · No · Don't know.
-  - The prior's τ: built before 1960 35 h, 1960–1979 50 h (as now); insulated since, either: about 70 h,
-    the research doc's "old timber ≈ 70 h" and near what the maintainer's 1927 house learned (76 h).
-    Loose, a head start only.
-  - Store `autopilotInsulated` beside `autopilotBuildEra`; `HouseAnswers` gets `insulated?`; the summary
-    row reads "Radiators · Before 1960, insulated since".
-  - Copy in six languages; the question drops "or last insulated".
-- [ ] **Step 3, verification**: refit the maintainer's history with "Radiators · Before 1960, insulated
-  since": its 3 h error no worse than "Don't know". `npm test`, typecheck, validate, code review.
-  Relaunch only on the maintainer's OK; log it in dev/comfort-trial-events.json.
-- [ ] **Docs**: §6.6 As built, and this list.
+- [ ] **1. Does the drift persist?** At each midnight check: the day's mean against 22.5 and the level's
+  trend. If the means settle within ±0.15 K, the rest is model quality, not a comfort problem.
+- [ ] **2. The daily profile, offline** (`dev/fit-daily-gains.mjs`, no code in the app):
+  - a noise estimate: the 3 h error per unseen day, so a gain can be told from noise;
+  - working days against days off (the day type the hot water side already keeps);
+  - each indoor sensor on its own against the average (a kitchen or a room near a radiator);
+  - a closed-loop replay of 1–3 Dec with and without the profile: does it remove the warm nights?
+  - Stop if the gain is within the noise, or sits in one sensor only.
+- [ ] **3. If it holds**: the profile in the model as a learned term, gated like the sun (it plans only
+  once it beats no profile on unseen days). In the shadow first; live only after the comfort week ends
+  (8 Dec) and on the maintainer's OK. Mock any owner text first.
+- [ ] **4. About your home**: drop the step until a second house, or a floor-heated one, shows that an
+  answer helps (maintainer's call, 3 Dec). Keep the summary in two groups. Keep the findings in §6.6.
+- Dropped from the earlier plan: wider priors (the 5.2 kW household heat from "2000 or later" lies far
+  outside its prior, so the prior is not what holds the fit), best of two starts (scored on its own
+  training days), and the "insulated since?" follow-up (its 70 h was chosen from the same house it
+  would be tested on).
 
 ## Heating: working model, tested on the S1155 (2026-11-28)
 
@@ -260,10 +252,8 @@ allows somewhat longer or deeper ease-offs.
 
 ## Before the release: drop temporary test code
 
-- [ ] **About your home**: an answer pulls the fit too hard. On the maintainer's radiator house a floor answer
-  gave 0.42 K 3 h error against 0.27 K, and "1980–1999" / "2000 or later" 0.36 / 0.39 K with household heat of
-  2–5 kW (docs/autopilot-plan.md §6.6 "As built"). Loosen the prior so data overrides a wrong answer, then
-  check the floor answers on a real floor-heated history before release.
+- [ ] **About your home**: an answer pulls the fit too hard (docs/autopilot-plan.md §6.6 "As built"). Do not
+  ship the step as it is; see "Warm drift and About your home" above.
 
 Run `grep -rn "TEMP(" lib drivers app.ts api.ts widgets assets` before packaging; each hit is
 listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0624c39).
