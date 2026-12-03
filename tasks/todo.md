@@ -305,6 +305,13 @@ listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0
 
 ## Autopilot hot water: built, live on the maintainer's Homey (2026-11-08 on, [docs/autopilot-hot-water.md](../docs/autopilot-hot-water.md))
 
+- [ ] **Shelved 2026-12-03: "Pause rescues at night"** (owner setting: no rescue from 22:00 to 06:00; mock in
+  tasks/rescue-pause-mock.png). Since 15 Nov about 10 rescues: 3 daytime (10–13), 6 evening (17:45–20:45),
+  1 at night (00:xx 24 Nov), so a night window would have held back one in three weeks. The costly ones are
+  evening draws of 150–230 L in an hour the forecast did not expect; that is a planner question (a bigger
+  evening run on heavy days) for after the hot water trial, not a setting. Revisit only if night rescues
+  become common.
+
 The maintainer asked for it now (2026-11-08): a generic learner of the household's hot water use
 (weekday/free day), price and solar surplus, knobs "when" (697 = 2) and "how hot" (end the boost with 697 = 0); no EEPROM writes; day type set by the owner via Flow or by hand. Measured: free
 days use 1.7x a working day; worth 50-70 kr/month in winter and roughly 100-150 kr/month in summer
