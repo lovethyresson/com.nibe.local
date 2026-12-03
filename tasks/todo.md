@@ -6,6 +6,44 @@ Open work first. What has shipped is in the commits and in the **Releases** tabl
 
 ## Heating: working model, tested on the S1155 (2026-11-28)
 
+- [ ] **Warm drift, 3 Dec finding.** Daily means 22.53 → 22.58 → 22.78 °C on Comfortable. Planned vs actual
+  indoor 3 h on (97 heating hours, 28 Nov–3 Dec): after a pre-heat of +5 K or more the house ends 0.14 K warmer
+  than planned, after a coast of −5 K or more 0.14 K colder. No trend with outdoor (+0.09 / −0.03 / +0.12 K for
+  below 2, 2–4, above 4 °C). Reading: the model's lever is too small, so pre-heats land harder than planned, and
+  nights are mostly pre-heat. The level's gap reads that warmth through the same model and lowers b (1.96 → 1.50),
+  which then leaves coasts too cold (3 Dec 09:00, −0.4 K in an hour). The outdoor-dependent level idea is not
+  supported. To check at midnight: the level that would have held 22.5 (b + gap × H/lever) against the trailing
+  24 h outdoor, on 3–4 Dec, which are colder.
+  Dug in the same day:
+  - The 3 h error grows with the shift fed: +0.021 K per K of mean shift over the 3 h (89 windows, r 0.49).
+    The model's own response is 0.014 K per K held for 3 h, so the house answers about 2.5× faster than the model.
+  - The lever is part of it: `estimateLever` fits heat ∝ (1017 − ti) through zero (0.262 kW/K). On 481 hours the
+    marginal is higher: 0.304 with an intercept, 0.320 from a power law (exponent 1.23, radiator-like). About ×1.2.
+  - Most of it is the fit's capacities: Ci 15–18 kWh/K at the heated node, Cm 2.6–3.0, f 0.01, every daily cut
+    since 20 Nov (`dev/fit-stability.mjs`). Heat lands in a 17 kWh/K node, so a pre-heat moves indoor slowly in
+    the model. The 6 h error rose 0.17 → 0.37 K from 27 Nov, when the live shifts grew to ±10–20 K: small shifts
+    hid it.
+  - Fix options: (1) a learned gain on the bias response, fitted from planned against actual, gated like the
+    sun; (2) the marginal lever in `estimateLever`; (3) refit with the capacity split held to the prior.
+  - Refit test (`dev/fit-variants.mjs`, train to 27 Nov, 616 test slots, 3 h open-loop on measured heat): the
+    filter's noise and the Setup answer do not fix it. Less state noise makes the model slower; measurement sd
+    0.1 moves the capacity into the mass (Ci 6, Cm 24, f 0.4) but its 3 h RMS is worse (0.32 against 0.27).
+    With measured heat, pre-heats are +0.10 K and coasts −0.23 K off. Answering radiators changes nothing.
+  - By local hour the error is a daily cycle, whatever the heat did: windows from 06–14 end 0.1–0.6 K colder than
+    the model (flat ones too, −0.3 K at 08–10), windows from 17–23 end 0.2–0.5 K warmer. Autopilot coasts in the
+    morning peak and pre-heats in the evening and night, so the "2.5× faster" reading above is mostly this cycle,
+    not the house's speed. The model has one constant internal gain (0.59 kW). Next: test a learned daily profile
+    of gains (per hour, per day type) in the fit offline, and whether it closes the cycle on unseen days.
+  - Daily gains test (`dev/fit-daily-gains.mjs`, two harmonics of the local day learned from the training days'
+    3 h errors, scored on the 6.4 days after 27 Nov): 3 h RMS 0.268 → 0.205 K. Evening windows 17–21 +0.23 →
+    +0.08 K, 21–24 +0.17 → 0.00, mornings 06–10 −0.33 → −0.19. The profile is about +1.3 kW at 21–23 and −1.0 kW
+    at 08–11: large for household heat, so part of it may be the model's large heated node. Not yet split by
+    day type. The 06–10 dip starts before sunrise, so sun on the outdoor sensor is unlikely to be it.
+  - Setup's heating-system question (§6.6) is designed and `priorFor` supports it, but the collector is always
+    built with {unknown, unknown}: nothing asks. Built the same day: Heating setup asks it (row "How you heat"). The answer pins the fit on this history: wooden floor 3 h RMS
+    0.42 K (unknown 0.27), slab degenerate (Cm 1009 kWh/K). So a floor-heated house on today's radiator-like
+    default may be as far off; wiring the question needs a test on a floor-heated history first.
+
 Decision gate: run it on the house against its own days before Autopilot. Save at about 1 % means
 heating Autopilot is not released and hot water ships alone. Design and reasons:
 docs/autopilot-control-loops.md and the summary artifact (claude.ai/artifact/8tdUqdrBeiui8w7PKhLy8M).
@@ -186,6 +224,10 @@ allows somewhat longer or deeper ease-offs.
 - [ ] Find why each round's score predicts ~2 kr the closed loop doesn't realize, before any switch-over.
 
 ## Before the release: drop temporary test code
+
+- [ ] **"How is your house heated?"**: check the floor answers (slab, wooden floor, a mix) on a real floor-heated
+  history before release. On the maintainer's radiator house a floor answer made the fit clearly worse
+  (docs/autopilot-plan.md §6.6 "As built"); the simulated slab house is fine with either answer.
 
 Run `grep -rn "TEMP(" lib drivers app.ts api.ts widgets assets` before packaging; each hit is
 listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0624c39).

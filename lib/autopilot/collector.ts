@@ -136,7 +136,7 @@ export class AutopilotCollector {
 
     constructor(private readonly homey: any, private readonly fileName: string,
                 private readonly log: (...args: any[]) => void,
-                private readonly answers: HouseAnswers = {system: 'unknown', era: 'unknown'}) {
+                private answers: HouseAnswers = {system: 'unknown', era: 'unknown'}) {
         this.aggregator = this.newAggregator();
     }
 
@@ -596,6 +596,14 @@ export class AutopilotCollector {
             this.weatherAt = book.forecastAt() ?? Date.now();
         }
         return HOUR + jitter;
+    }
+
+    /** The owner's Setup answers changed: the next hourly fit starts from the new prior. The fit
+     *  replays the whole history from it, so nothing learned is lost. */
+    setAnswers(answers: HouseAnswers) {
+        if (answers.system === this.answers.system && answers.era === this.answers.era) return;
+        this.answers = answers;
+        this.log(`Autopilot model: heating answered as ${answers.system}; the next fit starts from it.`);
     }
 
     /** Refit the house model over the whole history and keep the result beside it. Reads only:

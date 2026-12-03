@@ -992,6 +992,16 @@ Evidence in [autopilot-research.md](autopilot-research.md#outcome-drivers-and-wh
 
 "Don't know" uses the wide default (radiators, τ 50 h, wide variance).
 
+**As built (2026-12-03).** Only the first question is asked: Heating setup's "How is your house
+heated?" (`systemStep` in assets/pair/setup.js), after Smart mode, with "A mix" for both. The answer
+is the Heating device's store value `autopilotHeatingSystem`; the collector fits from it at the next
+hourly fit and replays the whole history from the new prior. The build year is not asked (era stays
+unknown). On the maintainer's radiator house the answer pins the fit hard: refitting the history
+with "wooden floor" gave a 3 h open-loop error of 0.42 K against 0.27 K, and "slab" did not converge
+(`dev/fit-daily-gains.mjs`). The simulated slab house learns from either answer
+(test/autopilot-model.test.ts), so before release the floor answers need a check on a real
+floor-heated history.
+
 **What the owner sees.** The "Heating system" insight (§6.5) shows what was *learned*: "Fast
 (behaves like radiators)" / "Slow (behaves like a heavy floor)". When it disagrees with the answer
 for 7 days, Repair shows one line: "Your house behaves slower than radiators usually do". It is

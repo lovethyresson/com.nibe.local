@@ -502,6 +502,7 @@ test('Autopilot with Homey sensors sent as BT50: the same sensors, only read, an
     const change = [...f.win.document.querySelectorAll('button')].filter((b: any) => b.textContent === s.smart.change);
     change[0].click(); await tick();
     f.click('Continue'); await tick();
+    f.click('Continue'); await tick(); // How is your house heated?
     const text = f.win.document.body.textContent;
     assert.ok(text.includes(s.smart.indoor_bt50_note), 'says the sensors are only read from now on');
     assert.ok(!text.includes(s.return_nibe), 'no "Return to your NIBE sensor" page');
@@ -540,10 +541,10 @@ test('Repair: Heating setup\'s range and curve wait for Save changes, which the 
     f.click('Continue'); await tick(); await tick(); f.menu('Heating setup'); await tick();
     const buttons = () => [...f.win.document.querySelectorAll('button')].map((b: any) => b.textContent).join('|');
     const changes = () => [...f.win.document.querySelectorAll('button')].filter((b: any) => b.textContent === s.smart.change) as any[];
-    changes()[1].click(); await tick();
+    changes()[2].click(); await tick();
     const use = [...f.win.document.querySelectorAll('button')].find((b: any) => b.textContent.startsWith('Use ')) as any;
     assert.ok(use, buttons()); use.click(); await tick();
-    changes()[2].click(); await tick(); await tick();
+    changes()[3].click(); await tick(); await tick();
     await new Promise((r) => setTimeout(r, 600));
     f.click('Continue'); await tick();
     assert.equal(f.emitted.some((e) => e.name === 'heating_range' || e.name === 'heating_curve'), false, 'nothing sent before Save');
@@ -559,4 +560,52 @@ test('Repair: Heating setup\'s range and curve wait for Save changes, which the 
     assert.deepEqual(order, ['heating_range', 'heating_curve'], 'Save sends the range, then the curve');
     assert.ok(f.emitted.findIndex((e) => e.name === 'heating_curve') < f.emitted.findIndex((e) => e.name === 'selection_done'), 'settings before the devices');
     f.dom.window.close();
+});
+
+test('Repair: "How is your house heated?" shows the stored answer, waits for Save, and is sent first', async () => {
+    const s = english.pair.setup;
+    const f = fixture('repair', 'heating', 0, undefined, {
+        context: {smart: true},
+        results: {smart_status: {role: 'heating', mode: 'autopilot', spa: false, spaOn: false, autopilot: true, verified: true, roomControl: 0,
+            indoor: 21.3, prices: true, status: null, outdoorSensor: null, outdoorName: null, range: 'comfortable', system: 'radiators'},
+        heating_curve_status: null}});
+    f.click('Continue'); await tick(); await tick(); f.menu('Heating setup'); await tick();
+    const shell = () => f.win.document.querySelector('.setup-shell').textContent;
+    assert.ok(shell().includes(s.smart.row_system) && shell().includes(s.smart.system_radiators), 'the summary row says the stored answer');
+    const changes = () => [...f.win.document.querySelectorAll('button')].filter((b: any) => b.textContent === s.smart.change) as any[];
+    changes()[1].click(); await tick();
+    assert.ok(f.win.document.body.textContent.includes(s.smart.system_intro));
+    const radio = (id: string) => f.win.document.querySelector(`input[name="ap-system"][value="${id}"]`) as any;
+    assert.equal(radio('radiators').checked, true, 'the stored answer is selected');
+    for (const id of ['slab', 'wooden_floor', 'both', 'unknown']) assert.ok(radio(id), id);
+    f.click('Continue'); await tick();
+    changes()[1].click(); await tick();
+    assert.equal(f.win.document.querySelector('input[name="ap-system"]:checked')?.value, 'radiators');
+    radio('slab').click(); radio('radiators').click(); f.click('Continue'); await tick();
+    changes()[1].click(); await tick();
+    radio('slab').click(); f.click('Continue'); await tick();
+    assert.ok(shell().includes(s.smart.system_slab), 'the summary shows the new answer');
+    assert.equal(f.emitted.some((e) => e.name === 'heating_system'), false, 'nothing sent before Save');
+    f.click('Continue'); await tick();
+    f.menu('Hot water setup'); f.click('Save setup'); await tick();
+    f.click(s.review_changes); await tick(); await tick();
+    assert.ok(shell().includes(s.smart.saved_system.replace('__name__', s.smart.system_slab)), 'the review lists it');
+    f.click(s.save_changes); await tick(); await tick();
+    const sent = f.emitted.filter((e) => e.name === 'heating_system');
+    assert.deepEqual(sent.map((e) => e.data?.value), ['slab'], 'only the changed answer is sent, once');
+    assert.ok(f.emitted.findIndex((e) => e.name === 'heating_system') < f.emitted.findIndex((e) => e.name === 'selection_done'), 'before the devices');
+    f.dom.window.close();
+});
+
+test('"How is your house heated?" has its strings in all six languages, one per answer', () => {
+    const {HEATING_SYSTEMS} = require('../lib/autopilot/model');
+    const js = readFileSync('assets/pair/setup.js', 'utf8');
+    assert.ok(js.includes(`var SYSTEM_IDS = ${JSON.stringify(HEATING_SYSTEMS).replace(/"/g, "'").replace(/,/g, ', ')};`), 'setup offers the answers the model knows');
+    const keys = ['system_title', 'system_intro', 'row_system', 'saved_system',
+        ...HEATING_SYSTEMS.flatMap((id: string) => [`system_${id}`, `system_${id}_desc`])];
+    for (const lang of ['en', 'sv', 'nl', 'de', 'no', 'da']) {
+        const smart = JSON.parse(readFileSync(`locales/${lang}.json`, 'utf8')).pair.setup.smart;
+        assert.deepEqual(keys.filter((k) => typeof smart[k] !== 'string' || !smart[k]), [], lang);
+        assert.ok(smart.saved_system.includes('__name__'), lang);
+    }
 });
