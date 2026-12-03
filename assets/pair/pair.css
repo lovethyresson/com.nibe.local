@@ -1121,16 +1121,6 @@ body {
 .setup-shell svg.cv-chart .cv-dot.is-sliding { transition: transform 1.6s cubic-bezier(.65, 0, .35, 1); }
 @media (prefers-reduced-motion: reduce) { .setup-shell .cv-spin, .setup-shell .cv-check { animation: none; } }
 
-/* About your home (setup.js `homeStep`): a question heading per group of answers, the build year as
-   pills; and the Heating setup summary's group titles. */
-.setup-shell .setup-question { font-size: 1em; font-weight: 600; margin: 1.3em 0 .6em; }
-.setup-shell .setup-question:first-of-type { margin-top: .2em; }
-.setup-pills { display: flex; flex-wrap: wrap; gap: .45em; margin: 0 0 1.25em; }
-.setup-shell .setup-pill { display: inline-flex; align-items: center; min-height: 36px; padding: .4em .85em; margin: 0;
-    border: 1px solid var(--hair); border-radius: 999px; background: var(--fill); color: inherit;
-    font-size: .9em; font-weight: 400; text-transform: none; line-height: 1.2; cursor: pointer; }
-.setup-pill input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-.setup-shell .setup-pill.is-on { border-color: var(--sel); background: var(--sel-tint); color: var(--sel); font-weight: 600; }
-.setup-pill:focus-within { outline: 2px solid var(--sel); outline-offset: 2px; }
+/* The Heating setup summary's group titles (setup.js `summary`). */
 .setup-shell .setup-group-title { font-size: .78em; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
     opacity: .6; margin: 1.1em 0 .5em; }

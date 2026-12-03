@@ -24,8 +24,8 @@ several made the fit clearly worse.
 - [ ] **3. If it holds**: the profile in the model as a learned term, gated like the sun (it plans only
   once it beats no profile on unseen days). In the shadow first; live only after the comfort week ends
   (8 Dec) and on the maintainer's OK. Mock any owner text first.
-- [ ] **4. About your home**: drop the step until a second house, or a floor-heated one, shows that an
-  answer helps (maintainer's call, 3 Dec). Keep the summary in two groups. Keep the findings in §6.6.
+- [x] **4. About your home**: dropped the same day (maintainer's call, 3 Dec), until a second house, or a
+  floor-heated one, shows that an answer helps. The summary keeps its two groups; the findings are in §6.6.
 - Dropped from the earlier plan: wider priors (the 5.2 kW household heat from "2000 or later" lies far
   outside its prior, so the prior is not what holds the fit), best of two starts (scored on its own
   training days), and the "insulated since?" follow-up (its 70 h was chosen from the same house it
@@ -67,7 +67,7 @@ several made the fit clearly worse.
     at 08–11: large for household heat, so part of it may be the model's large heated node. Not yet split by
     day type. The 06–10 dip starts before sunrise, so sun on the outdoor sensor is unlikely to be it.
   - Setup's heating-system question (§6.6) is designed and `priorFor` supports it, but the collector is always
-    built with {unknown, unknown}: nothing asks. Built the same day: Heating setup asks it (row "How you heat"). The answer pins the fit on this history: wooden floor 3 h RMS
+    built with {unknown, unknown}: nothing asks. Built the same day and removed again: see "Warm drift and About your home". The answer pins the fit on this history: wooden floor 3 h RMS
     0.42 K (unknown 0.27), slab degenerate (Cm 1009 kWh/K). So a floor-heated house on today's radiator-like
     default may be as far off; wiring the question needs a test on a floor-heated history first.
 
@@ -252,8 +252,6 @@ allows somewhat longer or deeper ease-offs.
 
 ## Before the release: drop temporary test code
 
-- [ ] **About your home**: an answer pulls the fit too hard (docs/autopilot-plan.md §6.6 "As built"). Do not
-  ship the step as it is; see "Warm drift and About your home" above.
 
 Run `grep -rn "TEMP(" lib drivers app.ts api.ts widgets assets` before packaging; each hit is
 listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0624c39).

@@ -187,12 +187,8 @@ export function stepHouse(p: HouseParams, ti: number, tm: number, u: Inputs, dt 
 
 // ---- priors from the Setup answers (§6.6) ----
 
-export const HEATING_SYSTEMS = ['radiators', 'slab', 'wooden_floor', 'both', 'unknown'] as const;
-/** Setup's "How is it heated?" (assets/pair/setup.js `homeStep`): the prior's shape, §6.6. */
-export type HeatingSystem = typeof HEATING_SYSTEMS[number];
-export const BUILD_ERAS = ['pre1960', '1960_1979', '1980_1999', '2000_or_later', 'unknown'] as const;
-/** Setup's "When was it built, or last insulated?": the prior's time constant, §6.6. */
-export type BuildEra = typeof BUILD_ERAS[number];
+export type HeatingSystem = 'radiators' | 'slab' | 'wooden_floor' | 'both' | 'unknown';
+export type BuildEra = 'pre1960' | '1960_1979' | '1980_1999' | '2000_or_later' | 'unknown';
 
 const ERA_TAU: Record<BuildEra, number> = {
     pre1960: 35, '1960_1979': 50, '1980_1999': 62, '2000_or_later': 100, unknown: 50,

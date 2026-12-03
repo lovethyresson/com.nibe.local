@@ -502,7 +502,6 @@ test('Autopilot with Homey sensors sent as BT50: the same sensors, only read, an
     const change = [...f.win.document.querySelectorAll('button')].filter((b: any) => b.textContent === s.smart.change);
     change[0].click(); await tick();
     f.click('Continue'); await tick();
-    f.click('Continue'); await tick(); // How is your house heated?
     const text = f.win.document.body.textContent;
     assert.ok(text.includes(s.smart.indoor_bt50_note), 'says the sensors are only read from now on');
     assert.ok(!text.includes(s.return_nibe), 'no "Return to your NIBE sensor" page');
@@ -541,10 +540,10 @@ test('Repair: Heating setup\'s range and curve wait for Save changes, which the 
     f.click('Continue'); await tick(); await tick(); f.menu('Heating setup'); await tick();
     const buttons = () => [...f.win.document.querySelectorAll('button')].map((b: any) => b.textContent).join('|');
     const changes = () => [...f.win.document.querySelectorAll('button')].filter((b: any) => b.textContent === s.smart.change) as any[];
-    changes()[3].click(); await tick();
+    changes()[2].click(); await tick();
     const use = [...f.win.document.querySelectorAll('button')].find((b: any) => b.textContent.startsWith('Use ')) as any;
     assert.ok(use, buttons()); use.click(); await tick();
-    changes()[4].click(); await tick(); await tick();
+    changes()[3].click(); await tick(); await tick();
     await new Promise((r) => setTimeout(r, 600));
     f.click('Continue'); await tick();
     assert.equal(f.emitted.some((e) => e.name === 'heating_range' || e.name === 'heating_curve'), false, 'nothing sent before Save');
@@ -562,39 +561,22 @@ test('Repair: Heating setup\'s range and curve wait for Save changes, which the 
     f.dom.window.close();
 });
 
-test('Repair: About your home shows the stored answers, waits for Save, and is sent first', async () => {
+test('With Autopilot on the summary has two groups: Heating, then Autopilot', async () => {
     const s = english.pair.setup;
     const f = fixture('repair', 'heating', 0, undefined, {
         context: {smart: true},
         results: {smart_status: {role: 'heating', mode: 'autopilot', spa: false, spaOn: false, autopilot: true, verified: true, roomControl: 0,
-            indoor: 21.3, prices: true, status: null, outdoorSensor: null, outdoorName: null, range: 'comfortable', system: 'radiators', era: '1960_1979'},
+            indoor: 21.3, prices: true, status: null, outdoorSensor: null, outdoorName: null, range: 'comfortable'},
         heating_curve_status: null}});
     f.click('Continue'); await tick(); await tick(); f.menu('Heating setup'); await tick();
-    const shell = () => f.win.document.querySelector('.setup-shell').textContent;
-    const groups = [...f.win.document.querySelectorAll('.setup-group-title')].map((n: any) => n.textContent);
-    assert.deepEqual(groups, [s.smart.group_heating, s.smart.group_autopilot], 'the summary has the two groups');
-    assert.ok(shell().includes(s.smart.system_radiators + ' · ' + s.smart.era_1960_1979), 'the row says both answers');
-    const changes = () => [...f.win.document.querySelectorAll('button')].filter((b: any) => b.textContent === s.smart.change) as any[];
-    changes()[2].click(); await tick();
-    assert.ok(f.win.document.body.textContent.includes(s.smart.home_intro));
-    const radio = (name: string, id: string) => f.win.document.querySelector(`input[name="${name}"][value="${id}"]`) as any;
-    assert.equal(radio('ap-system', 'radiators').checked, true, 'the stored heating is selected');
-    assert.equal(radio('ap-era', '1960_1979').checked, true, 'the stored year is selected');
-    for (const id of ['pre1960', '1980_1999', '2000_or_later', 'unknown']) assert.ok(radio('ap-era', id), id);
-    f.click('Continue'); await tick();
-    assert.equal(f.emitted.some((e) => e.name === 'heating_home'), false, 'unchanged answers wait for nothing');
-    changes()[2].click(); await tick();
-    radio('ap-era', '2000_or_later').click(); f.click('Continue'); await tick();
-    assert.ok(shell().includes(s.smart.era_2000_or_later), 'the summary shows the new answer');
-    assert.equal(f.emitted.some((e) => e.name === 'heating_home'), false, 'nothing sent before Save');
-    f.click('Continue'); await tick();
-    f.menu('Hot water setup'); f.click('Save setup'); await tick();
-    f.click(s.review_changes); await tick(); await tick();
-    assert.ok(shell().includes(s.smart.saved_home.replace('__name__', s.smart.system_radiators + ' · ' + s.smart.era_2000_or_later)), 'the review lists it');
-    f.click(s.save_changes); await tick(); await tick();
-    const sent = f.emitted.filter((e) => e.name === 'heating_home').map((e) => [e.data?.system, e.data?.era]);
-    assert.deepEqual(sent, [['radiators', '2000_or_later']], 'sent once, both answers');
-    assert.ok(f.emitted.findIndex((e) => e.name === 'heating_home') < f.emitted.findIndex((e) => e.name === 'selection_done'), 'before the devices');
+    const titles = [...f.win.document.querySelectorAll('.setup-group-title')].map((n: any) => n.textContent);
+    assert.deepEqual(titles, [s.smart.group_heating, s.smart.group_autopilot]);
+    const lists = [...f.win.document.querySelectorAll('.setup-shell .setup-checklist')].map((l: any) => [...l.querySelectorAll('strong')].map((n: any) => n.textContent));
+    assert.deepEqual(lists, [[s.smart.row_smart, s.smart.row_indoor], [s.smart.row_range, s.smart.row_curve, s.smart.row_outdoor]]);
+    for (const lang of ['en', 'sv', 'nl', 'de', 'no', 'da']) {
+        const smart = JSON.parse(readFileSync(`locales/${lang}.json`, 'utf8')).pair.setup.smart;
+        assert.ok(smart.group_heating && smart.group_autopilot, lang);
+    }
     f.dom.window.close();
 });
 
@@ -604,26 +586,10 @@ test('With Autopilot off the summary has only the Heating group', async () => {
         // Homey sensors in use, so Repair opens on the summary with Autopilot off.
         context: {smart: true, indoorSensors: {sensors: [{deviceId: 'sensor1', capabilityId: 'measure_temperature'}], state: 'active'}},
         results: {smart_status: {role: 'heating', mode: 'off', spa: false, spaOn: false, autopilot: true, verified: true, roomControl: 0,
-            indoor: 21.3, prices: true, status: null, outdoorSensor: null, outdoorName: null, system: 'slab', era: 'pre1960'}}});
+            indoor: 21.3, prices: true, status: null, outdoorSensor: null, outdoorName: null, }}});
     f.click('Continue'); await tick(); await tick(); f.menu('Heating setup'); await tick();
     const groups = [...f.win.document.querySelectorAll('.setup-group-title')].map((n: any) => n.textContent);
     assert.deepEqual(groups, [s.smart.group_heating]);
-    assert.ok(!f.win.document.querySelector('.setup-shell').textContent.includes(s.smart.row_home), 'its answers are not shown');
+    assert.ok(!f.win.document.querySelector('.setup-shell').textContent.includes(s.smart.row_range), 'no Autopilot rows');
     f.dom.window.close();
-});
-
-test('About your home has its strings in all six languages, one per answer', () => {
-    const {HEATING_SYSTEMS, BUILD_ERAS} = require('../lib/autopilot/model');
-    const js = readFileSync('assets/pair/setup.js', 'utf8');
-    const list = (name: string) => JSON.parse(js.match(new RegExp(`var ${name} = (\\[[^\\]]*\\]);`))![1].replace(/'/g, '"'));
-    assert.deepEqual(list('SYSTEM_IDS'), [...HEATING_SYSTEMS], 'setup offers the heating answers the model knows');
-    assert.deepEqual(list('ERA_IDS'), [...BUILD_ERAS], 'and the build years');
-    const keys = ['home_title', 'home_intro', 'home_q_system', 'home_q_era', 'row_home', 'saved_home', 'group_heating', 'group_autopilot',
-        ...HEATING_SYSTEMS.map((id: string) => `system_${id}`), ...HEATING_SYSTEMS.filter((id: string) => id !== 'unknown').map((id: string) => `system_${id}_desc`),
-        ...BUILD_ERAS.map((id: string) => `era_${id}`)];
-    for (const lang of ['en', 'sv', 'nl', 'de', 'no', 'da']) {
-        const smart = JSON.parse(readFileSync(`locales/${lang}.json`, 'utf8')).pair.setup.smart;
-        assert.deepEqual(keys.filter((k) => typeof smart[k] !== 'string' || !smart[k]), [], lang);
-        assert.ok(smart.saved_home.includes('__name__'), lang);
-    }
 });

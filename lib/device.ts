@@ -5,7 +5,6 @@ import {PRIORITY} from './gateway';
 import {TankTrace} from './autopilot/tank-trace';
 import {IndoorConfig, averageSensors, cleanIndoorConfig, readOnlyIndoorConfig, selectedReadings, withApi} from './indoor-sensors';
 import {Controls, AutopilotCollector, LOCATION_SETTING, OUTDOOR_SENSOR_SETTING} from './autopilot/collector';
-import {BUILD_ERAS, BuildEra, HEATING_SYSTEMS, HeatingSystem} from './autopilot/model';
 import {BACKFILL_FIELDS, BackfillField, LogSource, anyLogRead, backfillSources, fetchHeatingInsights} from './autopilot/heating-insights';
 import {appendLine, newHistoryFileName, trimLines} from './autopilot/store-file';
 import {DEFAULT_BASE_C, seasonCurve} from './autopilot/season';
@@ -115,9 +114,6 @@ const PAIRED_SMART_STORE = 'pairedSmartMode';
 const CURVE_STORE = 'autopilotHeatCurve';
 /** The comfort range, set in Heating setup (no capability: it is not changed from the device). */
 const RANGE_STORE = 'autopilotRange';
-/** Device store keys (Heating): Setup's About your home, the house model's starting point. */
-const HEATING_SYSTEM_STORE = 'autopilotHeatingSystem';
-const BUILD_ERA_STORE = 'autopilotBuildEra';
 /** Heating's time in range, day by day (comfort-days.ts). */
 const COMFORT_DAYS_STORE = 'autopilotComfortDays';
 /** Autopilot heating's first weeks, day by day (autopilot/settling.ts). */
@@ -1421,7 +1417,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
      *  verified on the pump in pairing (pairing-pump.ts), so it is stored as verified. A failure
      *  is said on the device, never dropped: the owner can finish it in Repair. */
     private async applyPairedSmartMode() {
-        const paired = this.getStoreValue(PAIRED_SMART_STORE) as {mode?: string; verified?: boolean; range?: string; curve?: string; system?: string; era?: string} | null;
+        const paired = this.getStoreValue(PAIRED_SMART_STORE) as {mode?: string; verified?: boolean; range?: string; curve?: string} | null;
         if (!paired?.mode) return;
         await this.unsetStoreValue(PAIRED_SMART_STORE);
         const mode = smartMode(paired.mode);
@@ -1438,8 +1434,6 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             // The comfort range chosen in setup, once Autopilot's controls are on the device.
             if (this.role === 'heating' && paired.range && (mode === 'autopilot' || mode === 'test'))
                 await this.setAutopilotProfile(paired.range);
-            if (this.role === 'heating' && (paired.system || paired.era) && (mode === 'autopilot' || mode === 'test'))
-                await this.setHomeAnswers({system: paired.system, era: paired.era});
             if (this.role === 'heating' && (paired.curve === 'auto' || paired.curve === 'self')) await this.setCurveChoice(paired.curve);
             if (this.role === 'heating' && mode === 'autopilot')
                 await this.applyStartCurve().catch((error) => this.error('Heat curve at start:', error?.message ?? error));
@@ -2100,7 +2094,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         // API (`homey api apps get-app-setting`); a device store is not readable from outside.
         this.homey.settings.unset(`smartHistoryFile.${this.getData().id}`);
         this.homey.settings.set(`autopilotHistoryFile.${this.getData().id}`, file);
-        this.autopilot = new AutopilotCollector(this.homey, file, (...args) => this.log(...args), this.homeAnswers());
+        this.autopilot = new AutopilotCollector(this.homey, file, (...args) => this.log(...args));
         this.autopilot.onFit = () => { this.afterFit().catch(this.error); };
         await this.autopilot.start();
         this.scheduleBackfill(BACKFILL_FIRST_MS, BACKFILL_TRIES);
@@ -3035,7 +3029,6 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             prices: this.autopilot?.hasPrices() ?? false,
             status: this.hasCapability(AUTOPILOT_REASON_CAPABILITY) ? this.getCapabilityValue(AUTOPILOT_REASON_CAPABILITY) : null,
             range: this.heatingRange(),
-            ...this.homeAnswers(),
             curve: this.heatCurveStatus(),
             ranges: rangeFacts(),
         };
@@ -3399,26 +3392,6 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             this.adviceShown = false;
             await this.unsetWarning();
         }
-    }
-
-    /** Setup's About your home: how the house is heated and when it was built, each unknown
-     *  until answered. */
-    homeAnswers(): {system: HeatingSystem; era: BuildEra} {
-        const system = this.getStoreValue(HEATING_SYSTEM_STORE), era = this.getStoreValue(BUILD_ERA_STORE);
-        return {system: (HEATING_SYSTEMS as readonly string[]).includes(system) ? system : 'unknown',
-            era: (BUILD_ERAS as readonly string[]).includes(era) ? era : 'unknown'};
-    }
-
-    /** The answers from Setup: stored, and the house model's next fit starts from them. */
-    async setHomeAnswers(answers: {system?: string; era?: string}) {
-        if (this.role !== 'heating') throw new Error(this.homey.__('autopilot.heating.not_on'));
-        const system = answers?.system ?? 'unknown', era = answers?.era ?? 'unknown';
-        if (!(HEATING_SYSTEMS as readonly string[]).includes(system)) throw new Error(`Unknown heating system ${system}`);
-        if (!(BUILD_ERAS as readonly string[]).includes(era)) throw new Error(`Unknown build year ${era}`);
-        await this.setStoreValue(HEATING_SYSTEM_STORE, system);
-        await this.setStoreValue(BUILD_ERA_STORE, era);
-        this.autopilot?.setAnswers({system: system as HeatingSystem, era: era as BuildEra});
-        this.log(`About your home: heated by ${system}, built ${era}.`);
     }
 
     async setAutopilotProfile(profile: string) {

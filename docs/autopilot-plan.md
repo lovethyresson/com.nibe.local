@@ -992,20 +992,15 @@ Evidence in [autopilot-research.md](autopilot-research.md#outcome-drivers-and-wh
 
 "Don't know" uses the wide default (radiators, τ 50 h, wide variance).
 
-**As built (2026-12-03).** Both questions are asked on one page, Heating setup's "About your home"
-(`homeStep` in assets/pair/setup.js), after Smart mode, with "A mix" for both kinds of heating. The
-answers are the Heating device's store values `autopilotHeatingSystem` and `autopilotBuildEra`; the
-collector fits from them at the next hourly fit and replays the whole history from the new prior.
-The summary puts it in an Autopilot group with the comfort range, the heat curve and the outdoor
-sensor, shown only while Autopilot runs; the answers are kept when it is off. Further questions
-about the home belong on the same page. On the maintainer's radiator house the heating answer pins
-the fit hard: refitting the history with "wooden floor" gave a 3 h open-loop error of 0.42 K against
-0.27 K, and "slab" did not converge (`dev/fit-daily-gains.mjs`). The simulated slab house learns from
-either answer (test/autopilot-model.test.ts), so before release the floor answers need a check on a
-real floor-heated history. The build year pulls as hard (radiators, same history and cut, 3 h error
-on unseen days): unknown 0.27 K, before 1960 0.27, 1960–1979 0.25, 1980–1999 0.36 (gains 2.1 kW),
-2000 or later 0.39 (gains 5.2 kW). The prior's widths let an answer override the data; that, not the
-questions, is what to fix before release.
+**Not asked (2026-12-03).** Both questions were built into Heating setup as "About your home" and
+removed the same day: on the maintainer's radiator house no answer improved the fit beyond noise, and
+several made it clearly worse (radiators, cut 27 Nov, 3 h open-loop error on 6.4 unseen days:
+unknown 0.27 K, wooden floor 0.42, slab did not converge, before 1960 0.27, 1960–1979 0.25,
+1980–1999 0.36 with 2.1 kW household heat, 2000 or later 0.39 with 5.2 kW; `dev/fit-daily-gains.mjs`).
+A start far from the data leads the filter to a different solution, well outside the prior's own
+widths, so wider priors would not fix it. Every house starts from "unknown". Bring a question back
+only when another house, or a floor-heated one, shows that its answer helps. A 1920s house insulated
+in the 2000s also showed that "built or last insulated" lumps a retrofit with a new build.
 
 **What the owner sees.** The "Heating system" insight (§6.5) shows what was *learned*: "Fast
 (behaves like radiators)" / "Slow (behaves like a heavy floor)". When it disagrees with the answer

@@ -66,16 +66,16 @@ function NibeSetup(options) {
     /** Repair: Heating setup's settings chosen in this visit, sent only by Save changes (the review
      *  lists them), so closing without saving changes nothing. In the order they are sent. */
     var pending = {};
-    var DEFERRED = {heating_home: true, heating_range: true, heating_curve: true};
+    var DEFERRED = {heating_range: true, heating_curve: true};
     var pendingCurve = null;
-    /** Repair: the settings waiting for Save, sent now: About your home, the range, then the
-     *  curve. Save sends them, and so does any step that saves on its own before Save (Verify,
-     *  Smart mode): Autopilot's start reads the curve choice and the range, so they go first. */
+    /** Repair: the settings waiting for Save, sent now, range then curve. Save sends them, and so
+     *  does any step that saves on its own before Save (Verify, Smart mode): Autopilot's start reads
+     *  the curve choice and the range, so they go first. */
     async function sendPending() {
-        for (var ev of ['heating_home', 'heating_range', 'heating_curve']) if (pending[ev]) { await emit(ev, pending[ev], true); delete pending[ev]; }
+        for (var ev of ['heating_range', 'heating_curve']) if (pending[ev]) { await emit(ev, pending[ev], true); delete pending[ev]; }
         pendingCurve = null;
     }
-    var LOCAL = {smart_choose: true, hotwater_household: true, hotwater_reserve: true, hotwater_legionella: true, heating_home: true, heating_range: true, heating_curve: true};
+    var LOCAL = {smart_choose: true, hotwater_household: true, hotwater_reserve: true, hotwater_legionella: true, heating_range: true, heating_curve: true};
     function emit(event, data, now) {
         if (options.mode !== 'pair' && DEFERRED[event] && !now) { pending[event] = data; return Promise.resolve(true); }
         // Pairing has no device, so no curve history: the status smart_status gave, if any.
@@ -85,7 +85,6 @@ function NibeSetup(options) {
             if (event === 'smart_choose') saved.mode = data.value;
             else if (event === 'hotwater_household') saved.household = data;
             else if (event === 'heating_range') saved.range = data.value;
-            else if (event === 'heating_home') { saved.system = data.system; saved.era = data.era; }
             else if (event === 'heating_curve') saved.curve = data.value;
             else if (event === 'hotwater_legionella') saved.legionella = data;
             else saved.reserve = data.litres;
@@ -389,52 +388,7 @@ function NibeSetup(options) {
         if (st.spaOn) shell.appendChild(el('p', a('spa_note'), 'register-desc'));
         // Autopilot steers through BT1 with room-sensor control off, so its path never asks for
         // the pump's own room control (the temperature source below sets that up for SPA and Off).
-        shell.appendChild(button(t('next'), function () { if (apMode()) apStart(); else temperature(); }, true));
-    }
-    /** Autopilot's first steps after Smart mode: About your home, then the indoor temperature. */
-    function apStart() { homeStep(apIndoor, steer); }
-    var SYSTEM_IDS = ['radiators', 'slab', 'wooden_floor', 'both', 'unknown'];
-    var ERA_IDS = ['pre1960', '1960_1979', '1980_1999', '2000_or_later', 'unknown'];
-    function homeAnswers() {
-        var st = ap.status || {};
-        var pick = function (ids, mine, theirs) { return ids.indexOf(mine) >= 0 ? mine : ids.indexOf(theirs) >= 0 ? theirs : 'unknown'; };
-        return {system: pick(SYSTEM_IDS, ap.home && ap.home.system, st.system), era: pick(ERA_IDS, ap.home && ap.home.era, st.era)};
-    }
-    function homeText(h) { return a('system_' + h.system) + ' · ' + a('era_' + h.era); }
-    /** About your home: the house model's starting point (model.ts `priorFor`), one page of
-     *  questions. Read from the device, and sent with Save in Repair like the range. */
-    function homeStep(next, from) {
-        var st = ap.status || {};
-        var stored = {system: SYSTEM_IDS.indexOf(st.system) >= 0 ? st.system : 'unknown', era: ERA_IDS.indexOf(st.era) >= 0 ? st.era : 'unknown'};
-        var current = homeAnswers();
-        clear(setupTitle(), a('home_intro'));
-        view.querySelector('.pair-hero-title').textContent = a('home_title');
-        view.querySelector('.pair-hero-title').hidden = false;
-        view.querySelector('.pair-hero').classList.add('setup-source-hero');
-        shell.appendChild(el('h3', a('home_q_system'), 'setup-question'));
-        shell.appendChild(radios('ap-system', SYSTEM_IDS.map(function (id) {
-            return {id: id, title: a('system_' + id), description: id === 'unknown' ? undefined : a('system_' + id + '_desc')};
-        }), current.system, function (v) { current.system = v; }));
-        shell.appendChild(el('h3', a('home_q_era'), 'setup-question'));
-        var pills = el('div', undefined, 'setup-pills'); pills.setAttribute('role', 'radiogroup'); pills.setAttribute('aria-label', a('home_q_era'));
-        ERA_IDS.forEach(function (id) {
-            var pill = el('label', undefined, 'setup-pill' + (id === current.era ? ' is-on' : ''));
-            var input = document.createElement('input'); input.type = 'radio'; input.name = 'ap-era'; input.value = id; input.checked = id === current.era;
-            input.onchange = function () {
-                current.era = id;
-                pills.querySelectorAll('.setup-pill').forEach(function (p) { p.classList.toggle('is-on', p === pill); });
-            };
-            pill.append(input, el('span', a('era_' + id))); pills.appendChild(pill);
-        });
-        shell.appendChild(pills);
-        shell.appendChild(button(t('next'), function () {
-            // Repair: answers kept as they were are no change, so nothing waits for Save.
-            if (options.mode !== 'pair' && current.system === stored.system && current.era === stored.era) {
-                delete pending.heating_home; ap.home = current; next(); return;
-            }
-            emit('heating_home', {system: current.system, era: current.era}).then(function () { ap.home = current; next(); }).catch(fail);
-        }, true));
-        back(from);
+        shell.appendChild(button(t('next'), function () { if (apMode()) apIndoor(); else temperature(); }, true));
     }
     /** Autopilot: which indoor temperature it holds at the thermostat. Read only either way. */
     function apIndoor() {
@@ -473,7 +427,7 @@ function NibeSetup(options) {
         shell.appendChild(button(t('next'), function () {
             if (readHomey && !picked) picker(); else afterApIndoor();
         }, true));
-        back(apStart);
+        back(steer);
     }
     function afterApIndoor() {
         var st = ap.status || {};
@@ -1094,8 +1048,6 @@ function NibeSetup(options) {
         if (runsNow) row(a('row_indoor'), readHomey || active ? a('indoor_homey', {n: selected.length}) : a('indoor_pump'), apIndoor);
         else row(a('row_indoor'), useHomey ? a('indoor_homey', {n: selected.length}) : a('indoor_pump'), temperature);
         list = autopilotList;
-        if (runsNow) row(a('row_home'), homeText(homeAnswers()),
-            function () { homeStep(function () { st.system = ap.home.system; st.era = ap.home.era; summary(); }, summary); });
         if (runsNow) {
             var range = rangeOf(ap.range || st.range);
             row(a('row_range'), RANGE_IDS.indexOf(range) >= 0 ? rangeName(range) : '—',
@@ -1147,8 +1099,6 @@ function NibeSetup(options) {
             if (ap.saved.household) st.household = ap.saved.household;
             if (typeof ap.saved.reserve === 'number') st.reserve = ap.saved.reserve;
             if (ap.saved.legionella) st.legionella = ap.saved.legionella;
-            if (ap.saved.system) st.system = ap.saved.system;
-            if (ap.saved.era) st.era = ap.saved.era;
         }
         return st;
     }
@@ -1815,7 +1765,6 @@ function NibeSetup(options) {
         // Heating setup's own settings, sent by Save changes below. The curve move is the device's
         // own answer to what Save would write (`heating_curve_preview`), never a guess from here.
         var settings = [];
-        if (!pair && pending.heating_home) settings.push(a('saved_home', {name: homeText(pending.heating_home)}));
         if (!pair && pending.heating_range) settings.push(a('saved_range', {name: rangeName(pending.heating_range.value)}));
         if (!pair && pending.heating_curve && pendingCurve) settings.push(a('saved_curve_choice', {choice: pendingCurve.title}));
         var box = null;
@@ -1843,7 +1792,7 @@ function NibeSetup(options) {
         var save = button(pair ? Homey.__('pair.devices.add') : t('save_changes'), function () {
             busy(save, async function () {
                 // The settings first (the curve is written here), then the devices.
-                if (pending.heating_home || pending.heating_range || pending.heating_curve) await sendPending();
+                if (pending.heating_range || pending.heating_curve) await sendPending();
                 await options.commit();
             });
         }, true);
