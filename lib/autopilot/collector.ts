@@ -603,7 +603,7 @@ export class AutopilotCollector {
     setAnswers(answers: HouseAnswers) {
         if (answers.system === this.answers.system && answers.era === this.answers.era) return;
         this.answers = answers;
-        this.log(`Autopilot model: heating answered as ${answers.system}; the next fit starts from it.`);
+        this.log(`Autopilot model: about your home answered (${answers.system}, ${answers.era}); the next fit starts from it.`);
     }
 
     /** Refit the house model over the whole history and keep the result beside it. Reads only:

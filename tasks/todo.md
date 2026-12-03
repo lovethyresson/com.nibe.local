@@ -225,9 +225,10 @@ allows somewhat longer or deeper ease-offs.
 
 ## Before the release: drop temporary test code
 
-- [ ] **"How is your house heated?"**: check the floor answers (slab, wooden floor, a mix) on a real floor-heated
-  history before release. On the maintainer's radiator house a floor answer made the fit clearly worse
-  (docs/autopilot-plan.md §6.6 "As built"); the simulated slab house is fine with either answer.
+- [ ] **About your home**: an answer pulls the fit too hard. On the maintainer's radiator house a floor answer
+  gave 0.42 K 3 h error against 0.27 K, and "1980–1999" / "2000 or later" 0.36 / 0.39 K with household heat of
+  2–5 kW (docs/autopilot-plan.md §6.6 "As built"). Loosen the prior so data overrides a wrong answer, then
+  check the floor answers on a real floor-heated history before release.
 
 Run `grep -rn "TEMP(" lib drivers app.ts api.ts widgets assets` before packaging; each hit is
 listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0624c39).

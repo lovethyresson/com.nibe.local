@@ -1364,9 +1364,9 @@ export abstract class NibePumpDriver extends Driver {
             session.setHandler('heating_curve_status', async () => device.heatCurveStatus());
             session.setHandler('heating_curve_undo', async () => { await device.undoCurveAdjust(); return device.heatCurveStatus(); });
         }
-        // How the house is heated, from setup's step (Repair): the house model's starting point.
-        if (device.role === 'heating') session.setHandler('heating_system', async (data: any) => {
-            await device.setHeatingSystem(String(data?.value));
+        // About your home, from setup's step (Repair): the house model's starting point.
+        if (device.role === 'heating') session.setHandler('heating_home', async (data: any) => {
+            await device.setHomeAnswers({system: data?.system, era: data?.era});
             return true;
         });
         // The comfort range from setup's range step (Repair): one of the explained ranges.
@@ -1490,7 +1490,7 @@ export abstract class NibePumpDriver extends Driver {
         const prices = await pricesFor(this.homey).info().then((info) => info.dynamic).catch(() => false);
         return {...base, verified: false, roomControl: room ?? null, indoor: typeof indoor === 'number' ? indoor : null,
             target: typeof target === 'number' ? target : null,
-            prices, status: null, range: null, system: null, ranges: rangeFacts(),
+            prices, status: null, range: null, system: null, era: null, ranges: rangeFacts(),
             ...await this.outdoorFacts()};
     }
 

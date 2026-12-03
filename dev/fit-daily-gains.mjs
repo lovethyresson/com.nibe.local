@@ -6,6 +6,7 @@
 // without the profile, by the local hour each 3 h window starts. Reads only.
 //
 //   node --import tsx dev/fit-daily-gains.mjs <history .bin> [--cut "2026-11-27 00:00"] [--tz Europe/Stockholm]
+//       [--systems unknown,wooden_floor,slab] [--era unknown]
 import fs from 'node:fs';
 import {History, applyJournal} from '../lib/autopilot/history.ts';
 import {modelSlotsFromHistory} from '../lib/autopilot/house.ts';
@@ -74,8 +75,9 @@ function solve(ws) {
 
 const train = all.filter((s) => s.slot < cut);
 console.log(`train to ${new Date(cut * SLOT_MS).toISOString().slice(0, 16)}Z; scored on the ${((all.at(-1).slot - cut) / 96).toFixed(1)} days after`);
-for (const system of ['unknown', 'wooden_floor', 'slab']) {
-    const fit = fitSeries(train, system, 'unknown');
+const ERA = option('era', 'unknown');
+for (const system of (option('systems', 'unknown,wooden_floor,slab')).split(',')) {
+    const fit = fitSeries(train, system, ERA);
     const p = ekfParams(fit.ekf);
     const states = track(fit.ekf, all.filter((s) => s.slot >= train[0].slot + 3 * 96));
     const learn = windows(p, states, train[0].slot + 4 * 96, cut - H);
