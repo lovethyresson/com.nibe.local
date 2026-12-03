@@ -9,5 +9,6 @@
   {"at": "2026-12-01T23:38:00Z", "text": "Setup done"},
   {"at": "2026-12-02T07:00:00Z", "text": "Day type set back to working"},
   {"at": "2026-12-03T05:45:00Z", "text": "App relaunched; hot water trial on (B on alternate days from 4 Dec)"},
-  {"at": "2026-12-03T14:45:00Z", "text": "App relaunched: Heating setup asks how the house is heated (no answer yet)"}
+  {"at": "2026-12-03T14:45:00Z", "text": "App relaunched: Heating setup asks how the house is heated (no answer yet)"},
+  {"at": "2026-12-03T15:45:00Z", "text": "App relaunched: Heating setup About your home (no answers yet)"}
 ]
