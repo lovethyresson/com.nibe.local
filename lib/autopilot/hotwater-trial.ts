@@ -13,7 +13,7 @@ import {SLOT_MS} from './prices';
  *  who sets it by hand with `homey api apps set-app-setting`): no trial, A every day. */
 export const TRIAL_SETTING = 'autopilotHotwaterTrial';
 /** The first day of the trial on the maintainer's house, for the offline scoring. */
-export const TRIAL_FROM = '2026-12-01';
+export const TRIAL_FROM = '2026-12-03';
 /** B plans this far ahead: a day and a half covers tonight's block and tomorrow's top-up, and keeps
  *  the forward roll cheap on the Homey. */
 export const B_HORIZON_SLOTS = 144;

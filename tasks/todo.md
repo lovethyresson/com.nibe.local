@@ -182,7 +182,7 @@ allows somewhat longer or deeper ease-offs.
 - [x] Wired read-only beside the plan round; log `/userdata/orchestrator-shadow-<host>.jsonl`.
 - [x] Joint replay mode `v3`: within ±0.5 % of today on 27–29 Nov.
 - [x] Relaunched 2026-11-30 12:34 UTC (apprun79, d05ef20); first round 13:46 local, 103 ms.
-- [ ] Run the shadow a week (to 2026-12-07) before the hot water trial setting is set (maintainer, 2026-11-30); fetch the log daily.
+- [x] Hot water trial setting set to 2026-12-03 on the maintainer's Homey (2026-12-03, ahead of the planned 2026-12-07; the orchestrator shadow keeps running). First B day Fri 4 Dec.
 - [ ] Find why each round's score predicts ~2 kr the closed loop doesn't realize, before any switch-over.
 
 ## Before the release: drop temporary test code
