@@ -26,7 +26,7 @@ import {DEFAULT_PROFILE, FeedSnapshot, HeatingFeed, LiveMode, PumpFacts, StopRea
 import {AUTOPILOT_FUNCTIONS, SMART_MODE_STORE, SmartFunction, SmartMode, autopilotRuns, shownSmartMode, smartMode, smartModeWrites, spaOn} from './autopilot/smart-mode';
 import {HeatingStatus, heatingStatus, learningText, priceShift} from './autopilot/heating-status';
 import {PeriodWatch, pricePeriods, startedTrigger} from './autopilot/heating-flows';
-import {AWAY_DEFAULT_C, AWAY_UNTIL_SETTING, awayUntilLabel, readAwayUntil} from './autopilot/away';
+import {AWAY_DEFAULT_C, AWAY_UNTIL_SETTING, awayUntilLabel, localDateTime, readAwayUntil} from './autopilot/away';
 import {forecastCorrection} from './autopilot/outdoor';
 import {awayAt, handOver, readLevel, restartResponse} from './autopilot/level';
 import {CurveStore, DEFAULT_STEP_K, RECOMMEND_MIN_DAYS, RECOMMEND_WINDOW_DAYS, REPEAT_DAYS, curveVerdict, isNews, noteDay, choiceAppliesStart, readCurveStore, startCurve, startFineTune, startRecommendation, trimShiftFor} from './autopilot/curve-advice';
@@ -38,6 +38,12 @@ import {ENERGY_ROLES, EnergyWidgetData, HeatingGraph, dayCostText, energyChart, 
 import {NowKind, OVERVIEW_KINDS, OverviewData, OverviewFact, OverviewKind, OverviewNow, OverviewTile, overviewData, plannedAhead} from './autopilot/overview';
 import {SLOT_MS, localDate, localMinutes, slotOf} from './autopilot/prices';
 import {CarnotError, PlanCharge, dayPayload, heatingReason, monthPayload, planPayload, slotsOfDate} from './carnot';
+import {DailyCounters, InsightsWindow, OlderLogs, Point, SensorSeries, coolestRoom, hotwaterCostPerDay, insightsPayload, perDay, seasonStart} from './carnot-insights';
+
+interface InsightsLogs { counters: DailyCounters; sensors: SensorSeries[]; older: OlderLogs }
+const DAY_MS = 86_400_000;
+/** How long the insights route waits for Insights logs before answering without them. */
+const LOGS_WAIT_MS = 6_000;
 import {CALIBRATE_MAX_DAYS, CHECK_DAYS, CurveView, SettleEvent, SettleState, Step, calibrateDay, change, checkedWhileSettling, daysAfter, daysBetween, readSettle,
     changedSince, scoreDay, projectSettle, settleDone, settleProgress, stepOf, streak, MIN_COVERAGE, SETPOINT_MOVED_K, SETTLED_DAYS} from './autopilot/settling';
 import {CostCheckData, CostDay, PlannedCost, addDay, chargeCosts, costCheckData, costDay, fillActual} from './autopilot/cost-check';
@@ -4360,6 +4366,36 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     }
 
     /** Heating or hot water: the savings ledger's month. */
+    /** Heating: two findings for a month on Carnot's Insights screen, alongside `carnotMonth`: what
+     *  hot water cost per day (the 15-minute history, so the last 28 days of the month) and the
+     *  room that ran coolest (the indoor sensors' Insights logs, read as for `carnotInsights`).
+     *  Each is null when its source has nothing for the month. */
+    async carnotMonthFindings(month: string, now: number, mainDataId: string | undefined) {
+        const timeZone = this.homey.clock.getTimezone();
+        const dateOf = (ms: number) => localDate(ms, timeZone);
+        const history = this.autopilot?.snapshot();
+        const dates = new Set<string>();
+        const [y, m] = month.split('-').map(Number);
+        for (let d = 1; d <= new Date(Date.UTC(y, m, 0)).getUTCDate(); d++) dates.add(`${month}-${String(d).padStart(2, '0')}`);
+        const slots = [...dates].flatMap((date) => slotsOfDate(date, dateOf)).filter((s) => s * SLOT_MS < now);
+        const hotwater = history && slots.length ? hotwaterCostPerDay(slots, (s) => history.get(s), dateOf) : null;
+        let coolest = null;
+        if (slots.length && now - slots[0] * SLOT_MS <= 31 * DAY_MS) {
+            const resolution = 'last31Days';
+            let cached = this.insightsLogs.get(resolution);
+            if (!cached || now - cached.at > 15 * 60_000) {
+                cached = {at: now, logs: this.readInsightsLogs(resolution, mainDataId, dateOf).catch(() => {
+                    this.insightsLogs.delete(resolution);
+                    return {counters: {}, sensors: [], older: {}};
+                })};
+                this.insightsLogs.set(resolution, cached);
+            }
+            const logs = await Promise.race([cached.logs, new Promise<null>((resolve) => this.homey.setTimeout(() => resolve(null), LOGS_WAIT_MS))]);
+            if (logs) coolest = coolestRoom(logs.sensors, slots[0] * SLOT_MS, (slots[slots.length - 1] + 1) * SLOT_MS);
+        }
+        return {hotwater, coolestRoom: coolest};
+    }
+
     carnotMonth(month: string) {
         const days: SavingsDay[] = Array.isArray(this.getStoreValue(SAVINGS_STORE)) ? this.getStoreValue(SAVINGS_STORE) : [];
         const firstLive = this.getStoreValue(FIRST_LIVE_STORE);
@@ -4375,6 +4411,99 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         if (!history) throw new CarnotError('unavailable', 'no heating history on this heat pump');
         const timeZone = this.homey.clock.getTimezone();
         return dayPayload(slotsOfDate(date, (ms) => localDate(ms, timeZone)), (slot) => history.get(slot));
+    }
+
+    /** The Insights logs behind `carnotInsights`, per resolution, kept 15 minutes: Carnot may ask
+     *  on every visit, and Homey rate-limits Insights. */
+    private insightsLogs = new Map<string, {at: number; logs: Promise<InsightsLogs>}>();
+
+    /** This heating season's start for this Homey: 1 September, or 1 March south of the equator. */
+    carnotSeasonStart(now: number): number {
+        const timeZone = this.homey.clock.getTimezone();
+        let southern = false;
+        try { southern = Number(this.homey.geolocation?.getLatitude?.()) < 0; } catch { /* no location: north */ }
+        return seasonStart(now, southern, (ms) => { const [y, m] = localDate(ms, timeZone).split('-').map(Number); return {y, m}; },
+            (y, m) => localDateTime(`1-${m}-${y}`, '00:00', timeZone) ?? Date.UTC(y, m - 1, 1));
+    }
+
+    /** Heating: the Insights screen for a period or a chosen range. The 15-minute history covers the
+     *  last 28 days; Homey Insights adds what it doesn't reach (older temperatures and meters), the
+     *  function meters, compressor starts and run hours, and the indoor sensors, at the finest
+     *  resolution that reaches back to the range's start. Logs that can't be read are left out. */
+    async carnotInsights(window: InsightsWindow, now: number, mainDataId: string | undefined) {
+        const history = this.autopilot?.snapshot();
+        if (!history) throw new CarnotError('unavailable', 'no heating history on this heat pump');
+        const timeZone = this.homey.clock.getTimezone();
+        const dateOf = (ms: number) => localDate(ms, timeZone);
+        const age = now - window.from;
+        const resolution = age <= DAY_MS ? 'last24Hours' : age <= 7 * DAY_MS ? 'last7Days' : age <= 31 * DAY_MS ? 'last31Days'
+            : age <= 90 * DAY_MS ? 'last3Months' : age <= 182 * DAY_MS ? 'last6Months' : 'last2Years';
+        let cached = this.insightsLogs.get(resolution);
+        if (!cached || now - cached.at > 15 * 60_000) {
+            cached = {at: now, logs: this.readInsightsLogs(resolution, mainDataId, dateOf).catch((error: any) => {
+                this.log('Carnot insights: could not read Insights:', error?.message ?? error);
+                this.insightsLogs.delete(resolution); // try again next time
+                return {counters: {}, sensors: [], older: {}};
+            })};
+            this.insightsLogs.set(resolution, cached);
+        }
+        // Reading the logs takes a while (Homey paces Insights): wait a few seconds, then answer with
+        // the history alone and `complete: false`; the read goes on and Carnot asks again.
+        const logs = await Promise.race([cached.logs, new Promise<null>((resolve) => this.homey.setTimeout(() => resolve(null), LOGS_WAIT_MS))]);
+        const {counters, sensors, older} = logs ?? {counters: {}, sensors: [], older: {}};
+        const num = (name: string) => { const v = this.hasCapability(name) ? Number(this.getCapabilityValue(name)) : NaN; return Number.isFinite(v) ? v : undefined; };
+        return {...insightsPayload({window, get: (slot) => history.get(slot), localDate: dateOf, counters, sensors, older,
+            dmStart: num('measure_degree_minutes_NIBE.h97_dm_start_compressor'),
+            dmAdditionDiff: num('measure_degree_minutes_NIBE.h679_dm_diff_start_addition')}), complete: logs !== null};
+    }
+
+    private async readInsightsLogs(resolution: string, mainDataId: string | undefined, dateOf: (ms: number) => string): Promise<InsightsLogs> {
+        const appId = this.homey.manifest?.id ?? 'com.nibe.local';
+        const config = this.getStoreValue('indoorSensors') as IndoorConfig | undefined;
+        const numeric: Record<string, string | undefined> = this.profile.autopilotHistory?.numeric ?? {};
+        const outdoorRef = this.homey.settings.get(OUTDOOR_SENSOR_SETTING) as LogSource | null;
+        const dataIds = new Set(this.pumpDevices().map((d) => String(d.getData().id)));
+        const roleOf = (role: string) => this.pumpDevices().find((d) => d.role === role);
+        return withApi(this.homey, async (api) => {
+            const devices = await api.devices.getDevices({$cache: false, $timeout: 10_000});
+            const points = async (deviceId: string | undefined, capabilityId: string | undefined): Promise<Point[]> => {
+                if (!deviceId || !capabilityId) return [];
+                const uri = `homey:device:${deviceId}`;
+                const log = await api.insights.getLogEntries({uri, id: `${uri}:${capabilityId}`, resolution, $timeout: 20_000}).catch(() => undefined);
+                return ((log?.values ?? []) as Array<{t: string; v: unknown}>)
+                    .map(({t, v}) => ({t: Date.parse(t), v: Number(v)}))
+                    .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v));
+            };
+            const idOf = (dataId: string | undefined) => (dataId ? ownDeviceId(devices, appId, dataId) : undefined);
+            const ownId = idOf(String(this.getData().id));
+            const pumpIds = Object.entries(devices ?? {}).filter(([, d]: [string, any]) =>
+                String(d?.driverId ?? '').startsWith(`homey:app:${appId}:`) && dataIds.has(String(d?.data?.id))).map(([id]) => id);
+            // Where each history field's capability lives among this pump's devices.
+            const src = ownId ? backfillSources(devices, ownId, pumpIds, {bt1: numeric.te, ti: numeric.ti, tsup: numeric.tsup, tcalc: numeric.tcalc,
+                qmeter: numeric.qmeter} as Partial<Record<BackfillField, string>>) : {};
+            // Total produced heat isn't a backfill field; find it the same way, under another name.
+            const pm = ownId ? backfillSources(devices, ownId, pumpIds, {emeter: numeric.pmeter}).emeter : undefined;
+            const at = (f: BackfillField) => points(src[f]?.deviceId, src[f]?.capabilityId);
+            const sent = await at('bt1');
+            const older: OlderLogs = {
+                sent,
+                // The real outdoor temperature: the owner's outdoor sensor, else input 1 itself.
+                outdoor: outdoorRef?.deviceId && outdoorRef.capabilityId ? await points(outdoorRef.deviceId, outdoorRef.capabilityId) : sent,
+                indoor: await at('ti'), supply: await at('tsup'), calcSupply: await at('tcalc'),
+                qmeter: await at('qmeter'), pmeter: await points(pm?.deviceId, pm?.capabilityId),
+                meterHeating: await points(idOf(roleOf('heating')?.getData().id), METER_CAPABILITY),
+                meterHotwater: await points(idOf(roleOf('hotwater')?.getData().id), METER_CAPABILITY),
+            };
+            const counters: DailyCounters = {};
+            const mainId = idOf(mainDataId);
+            if (mainId) {
+                counters.starts = perDay(await points(mainId, 'measure_count_NIBE.i1083_compressor_starts'), dateOf);
+                counters.runHours = perDay(await points(mainId, 'measure_hour_NIBE.i1087_compressor_usage_total'), dateOf);
+            }
+            const sensors: SensorSeries[] = [];
+            for (const ref of config?.sensors ?? []) sensors.push({name: String(devices?.[ref.deviceId]?.name ?? 'Sensor'), points: await points(ref.deviceId, ref.capabilityId)});
+            return {counters, sensors, older};
+        }, PRIORITY.background);
     }
 
     /** Hot water: the tank now and the next heating. */

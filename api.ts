@@ -24,7 +24,7 @@ module.exports = {
   // Carnot API v1 (lib/carnot.ts, app.ts `carnot`): the companion web app's routes. Not public:
   // Homey checks the owner's session, which needs `homey.app.control`.
   async carnotGet({homey, params, query}: {homey: any; params: {route: string}; query: Record<string, unknown>}) {
-    if (!['meta', 'status', 'plan', 'settings'].includes(params.route)) throw new Error(`not_found: no route ${params.route}`);
+    if (!['meta', 'status', 'plan', 'settings', 'insights'].includes(params.route)) throw new Error(`not_found: no route ${params.route}`);
     return homey.app.carnot(params.route, query);
   },
   async carnotHistory({homey, params, query}: {homey: any; params: {kind: string}; query: Record<string, unknown>}) {

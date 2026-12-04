@@ -6,6 +6,7 @@ import {API_VERSIONS, CarnotError, fresh, priceSummary, readAwayRequest, readBoo
 import {DAY_TYPE_SETTING, awayOn, readDayType} from './lib/autopilot/day-type';
 import {AWAY_DEFAULT_C, AWAY_UNTIL_SETTING, readAwayUntil} from './lib/autopilot/away';
 import {rangeFacts} from './lib/autopilot/live';
+import {readInsightsWindow} from './lib/carnot-insights';
 
 /** Each range's band (°C each side of the thermostat), from the live limits. */
 function rangeBands() {
@@ -404,7 +405,18 @@ class NibeApp extends Homey.App {
       }
       case 'history/month':
         // Heating's savings, or hot water's on a pump without Heating.
-        return fresh(this.carnotNeed(heating ?? hotwater, 'Heating or Hot water').carnotMonth(readDateQuery(query.month, 'month')), now);
+      {
+        const month = readDateQuery(query.month, 'month');
+        const payload = this.carnotNeed(heating ?? hotwater, 'Heating or Hot water').carnotMonth(month);
+        // The findings need Heating's history and sensors; a pump without Heating has none.
+        const findings = heating ? await heating.carnotMonthFindings(month, now, by('main')?.getData?.().id) : {hotwater: null, coolestRoom: null};
+        return fresh({...payload, ...findings}, now);
+      }
+      case 'insights':
+      {
+        const h = this.carnotNeed(heating, 'Heating');
+        return fresh(await h.carnotInsights(readInsightsWindow(query, now, h.carnotSeasonStart(now)), now, by('main')?.getData?.().id), now);
+      }
       case 'history/day':
         return fresh(this.carnotNeed(heating, 'Heating').carnotDay(readDateQuery(query.date, 'date')), now);
       case 'settings':
