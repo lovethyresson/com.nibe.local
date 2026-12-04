@@ -14,8 +14,8 @@ import {
     appendJournal, appendLine, deleteHistory, loadHistory, loadJson, modelFileName, saveHistory, saveJson, shadowLogName,
     shadowStateName, trimLines,
 } from './store-file';
-import {profileAt, profileTrusted, slotHour} from './daily-profile';
-import {DailyFit, HouseAnswers, HouseFit, drifting, fitHistory, learningDays, READY_DAYS, Readiness, readiness, recordDailyFit, sunReady} from './house';
+import {profileAt, slotHour} from './daily-profile';
+import {DailyFit, HouseAnswers, HouseFit, drifting, profileReady, fitHistory, learningDays, READY_DAYS, Readiness, readiness, recordDailyFit, sunReady} from './house';
 import {HouseInsights, houseInsights, insightsLine} from './insights';
 import {ForecastBias, forecastCorrection, learnForecastBias, newForecastBias, usableSensor} from './outdoor';
 import {SHADOW_PRESETS, ShadowMemory, curveViewOf, shadowForecast, shadowStep, wiredOf} from './shadow';
@@ -612,7 +612,7 @@ export class AutopilotCollector {
         if (ready.ready && this.readyAt === undefined) this.readyAt = started;
         const insights = houseInsights(fit);
         const drift = drifting(this.dailyFits);
-        this.log(`${insightsLine(fit, insights, ready)}${drift ? '; DRIFT' : ''} (${Date.now() - started} ms)`);
+        this.log(`${insightsLine(fit, insights, ready, profileReady(this.dailyFits))}${drift ? '; DRIFT' : ''} (${Date.now() - started} ms)`);
         this.onFit?.();
         await saveJson(modelFileName(this.fileName), {
             at: new Date(started).toISOString(), answers: this.answers, fit, ready, readyAt: this.readyAt, insights, drift,
@@ -627,7 +627,7 @@ export class AutopilotCollector {
     /** The daily profile per slot, kW, once it has earned a place in plans (daily-profile.ts). */
     private profileGains(): ((slot: number) => number) | undefined {
         const profile = this.fit?.profile;
-        if (!profileTrusted(profile)) return undefined;
+        if (!profile || !profileReady(this.dailyFits)) return undefined;
         const hourOf = slotHour(this.homey.clock.getTimezone());
         return (slot) => profileAt(profile!, hourOf(slot));
     }

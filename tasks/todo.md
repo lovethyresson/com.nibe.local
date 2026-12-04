@@ -42,14 +42,16 @@ several made the fit clearly worse.
   `smart-heating/daily-profile` (not on the Homey, relaunch on the maintainer's OK). Details and
   evidence in `docs/autopilot-plan.md` §6.7. What differs from the plan below: the pump's heat is
   *not* reduced by the profile (taking it off the curve's heat cancels its effect on the air, so a
-  plan would not change at all, and the curve does not see the household). The profile needs a week of
-  learning days at least. Closed-loop replay of 1–3 Dec (`dev/replay-daily-profile.mts`, model house
-  plus its profile): nights 00–06 +0.30 → +0.25 K, 21–24 +0.11 → +0.03 K, daily mean unchanged
-  (+0.10 → +0.11), so it does not explain the warm daily means. The new range settings pre-heat
-  more than the old Comfortable and give some night warmth back (old settings with the profile:
-  00–06 +0.17 K and 0.3 % cheaper on these days). Watch the nights in the comfort week.
-  The range settings widened four closed-loop comfort tests on Comfortable (setback recovery up to
-  0.48 K on slab, an Away return day −0.34 K, all inside ±0.5): see §6.7 of the plan.
+  plan would not change at all, and the curve does not see the household). The gate is stricter
+  than the sun-like one first built: 10 % better than no profile at each of the last 3 daily fits
+  (it would have been off 23–30 Nov, on from 1 Dec). Ranges (maintainer, 4 Dec): Comfortable is the
+  steadiest inside ±0.5 °C and keeps weight 6, margin 0.2, ±10 K; Balanced and Prioritize savings
+  are the most saved at the same average, weight 3, margin 0, ±15 / ±20 K. Replay 1–3 Dec
+  (`dev/replay-daily-profile.mts`, model house plus its profile, Comfortable): 00–06 +0.24 → +0.17
+  K, rms 0.21 → 0.18 K, daily mean unchanged, so it does not explain the warm daily means.
+  - [ ] **Open, for the maintainer:** Away plans with Prioritize savings' limits, so its weight 0.4 →
+    3 makes the Away return on radiators land −0.30 K in the closed-loop test (limit 0.3, was +0.04).
+    Left failing rather than widened. Options: keep Away at weight 0.4, or accept and widen.
   Plan as written:
   - Learn: in the collector's hourly fit, two harmonics of the local day fitted to the fitted
     model's 3 h open-loop errors over the last 14 days (the dev script's least squares), kept in

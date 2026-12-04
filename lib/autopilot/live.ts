@@ -37,11 +37,13 @@ export const LIVE_LIMITS: Limits = {
 /** The owner's profile is an indoor tolerance (maintainer, 2026-11-12): Comfort ±0.5 °C, Balanced
  *  ±1.5 °C, Savings ±3 °C around the house's usual level (halved from ±3 / ±6, maintainer,
  *  2026-12-04). The outdoor shift (±10 / ±15 / ±20 K) and coast length follow from it, and the
- *  tolerance, not the shift, is the owner's promise. Every range weighs comfort at 3 (presets.ts
- *  `PROFILE_WEIGHT`) and shifts on any price difference (margin 0): the shift sweep on four houses
- *  found that best in each range (docs/autopilot-plan.md §7.3, 2026-12-04). */
+ *  tolerance, not the shift, is the owner's promise. Comfortable is the steadiest inside its
+ *  range (weight 6, a price difference of at least 20 %, maintainer 2026-12-04). Balanced and
+ *  Prioritize savings are the most saved at the same average: weight 3 (presets.ts
+ *  `PROFILE_WEIGHT`) and any price difference (margin 0), best in the shift sweep on four houses
+ *  (docs/autopilot-plan.md §7.3, 2026-12-04). */
 export const PROFILE_LIMITS: Record<PresetId, Limits> = {
-    comfortable: {...LIVE_LIMITS, lower: 0.5, upper: 0.5, margin: 0, maxCoastH: 6, maxBias: 10, maxCoastBias: 10, weight: PROFILE_WEIGHT.comfortable},
+    comfortable: {...LIVE_LIMITS, lower: 0.5, upper: 0.5, margin: 0.2, maxCoastH: 6, maxBias: 10, maxCoastBias: 10, weight: PROFILE_WEIGHT.comfortable},
     save_some: {...LIVE_LIMITS, lower: 1.5, upper: 1.5, margin: 0, maxCoastH: 12, maxBias: 15, maxCoastBias: 15, weight: PROFILE_WEIGHT.save_some},
     save_most: {...LIVE_LIMITS, lower: 3, upper: 3, margin: 0, maxCoastH: 24, maxBias: 20, maxCoastBias: 20, weight: PROFILE_WEIGHT.save_most},
 };

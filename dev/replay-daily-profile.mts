@@ -37,7 +37,7 @@ const before = new History(full.capacity);
 for (const slot of full.range()) if (slot < from) before.put(slot, full.get(slot)!);
 const fit = fitHistory(before, {system: 'unknown', era: 'unknown'}, hourOf);
 const house = fit.params!, profile = fit.profile!;
-console.log(`fitted to ${new Date(from * SLOT_MS).toISOString()}: ${profileLine(profile)}`);
+console.log(`fitted to ${new Date(from * SLOT_MS).toISOString()}: ${profileLine(profile, true)}`);
 const gains = (slot: number) => profileAt(profile, hourOf(slot));
 
 const all = new Map(modelSlotsFromHistory(full).map((s) => [s.slot, s]));

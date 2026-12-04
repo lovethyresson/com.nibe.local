@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {DailyProfile, MIN_CHECK_WINDOWS, profileAt, profileLine, profileTrusted, slotHour} from '../lib/autopilot/daily-profile';
+import {DailyProfile, MIN_CHECK_WINDOWS, PROFILE_MARGIN, profileAt, profileLine, profileWins, slotHour} from '../lib/autopilot/daily-profile';
+import {DailyFit, profileReady, recordDailyFit} from '../lib/autopilot/house';
 import {fitHouse} from '../lib/autopilot/house';
 import {stepHouse} from '../lib/autopilot/model';
 import {ForecastSlot, simulate, steadyState} from '../lib/autopilot/planner';
@@ -25,13 +26,13 @@ test('the fit recovers a known daily profile on a simulated house', () => {
     assert.ok(Math.abs(trough - 9) <= 2, `trough at ${trough} against 9`);
     const swing = (Math.max(...at) - Math.min(...at)) / 2;
     assert.ok(swing > 0.5 && swing < 1.0, `swing ${swing.toFixed(2)} kW against 0.8`);
-    assert.ok(profileTrusted(profile), profileLine(profile));
+    assert.ok(profileWins(profile.check), profileLine(profile));
 });
 
 test('with sun on the house too, the profile still predicts the unseen days better', () => {
     const slots = simulateHouse(RADIATOR_HOUSE, {days: 19, excitation: 0.4, seed: 7, dailyGains: evening});
     const profile = fitHouse(slots, {system: 'radiators', era: '1960_1979'}, undefined, undefined, utcHour).profile!;
-    assert.ok(profileTrusted(profile), profileLine(profile));
+    assert.ok(profileWins(profile.check), profileLine(profile));
     assert.ok(profile.check.rmseOn < 0.75 * profile.check.rmseOff, profileLine(profile));
     // The night, when there is no sun to share it with: warmer late evening than small hours.
     assert.ok(profileAt(profile, 21.5) - profileAt(profile, 4.5) > 0.6);
@@ -51,17 +52,36 @@ test('no profile before a week to learn from, and none without the local hour', 
     assert.equal(fitHouse(long, {system: 'radiators', era: '1960_1979'}).profile, undefined);
 });
 
-test('plans count on the profile only while it beats no profile on the days it did not learn from', () => {
-    const profile = (rmseOff: number, rmseOn: number, windows = 60): DailyProfile => ({coef: [0.5, 0, 0, 0],
-        learn: {windows: 300, rmseOff: 0.25, rmseOn: 0.2}, check: {windows, rmseOff, rmseOn}});
-    assert.equal(profileTrusted(profile(0.26, 0.21)), true);
-    assert.equal(profileTrusted(profile(0.21, 0.26)), false, 'worse on unseen days');
-    assert.equal(profileTrusted(profile(0.21, 0.21)), false, 'no better');
-    assert.equal(profileTrusted(profile(0.26, 0.21, MIN_CHECK_WINDOWS - 1)), false, 'too few unseen windows');
-    assert.equal(profileTrusted(profile(NaN, NaN, 0)), false, 'nothing to score');
-    assert.equal(profileTrusted(undefined), false);
-    assert.match(profileLine(profile(0.26, 0.21)), /±0\.50 kW \(peak 0–1, low 1[12]–1[23]\), in plans/);
-    assert.match(profileLine(profile(0.21, 0.26)), /not in plans/);
+test('one fit wins only by the margin, on enough unseen windows', () => {
+    const check = (rmseOff: number, rmseOn: number, windows = 60) => ({windows, rmseOff, rmseOn});
+    assert.equal(profileWins(check(0.26, 0.21)), true);
+    assert.equal(profileWins(check(0.20, 0.20 * (1 - PROFILE_MARGIN))), true, 'exactly the margin');
+    assert.equal(profileWins(check(0.16, 0.15)), false, 'better, but by less than the margin (24 Nov)');
+    assert.equal(profileWins(check(0.20, 0.20)), false, 'a tie (27 Nov)');
+    assert.equal(profileWins(check(0.15, 0.17)), false, 'worse (25 Nov)');
+    assert.equal(profileWins(check(0.26, 0.21, MIN_CHECK_WINDOWS - 1)), false, 'too few unseen windows');
+    assert.equal(profileWins(check(NaN, NaN, 0)), false, 'nothing to score');
+    assert.equal(profileWins(undefined), false);
+});
+
+test('plans count on the profile only after it won at each of the last three daily fits, on consecutive days', () => {
+    const fit = (day: number, rmseOff: number, rmseOn: number): DailyFit => ({day, heatLoss: 0.2, tau: 50, rmse: 0.2,
+        profileWindows: 66, profileOff: rmseOff, profileOn: rmseOn});
+    const win = (day: number) => fit(day, 0.26, 0.21), lose = (day: number) => fit(day, 0.15, 0.17);
+    assert.equal(profileReady([win(1), win(2), win(3)]), true);
+    assert.equal(profileReady([lose(1), win(2), win(3), win(4)]), true, 'only the last three count');
+    assert.equal(profileReady([win(1), win(2)]), false, 'two days');
+    assert.equal(profileReady([win(1), win(2), lose(3)]), false, 'lost today');
+    assert.equal(profileReady([win(1), fit(2, 0.20, 0.20), win(3)]), false, 'a tie in between');
+    assert.equal(profileReady([win(1), win(2), win(4)]), false, 'a day missing');
+    assert.equal(profileReady([win(1), win(2), {day: 3, heatLoss: 0.2, tau: 50, rmse: 0.2}]), false, 'no profile today');
+    // The daily log keeps what the fit scored.
+    const profile: DailyProfile = {coef: [0.5, 0, 0, 0], learn: {windows: 300, rmseOff: 0.25, rmseOn: 0.2},
+        check: {windows: 66, rmseOff: 0.26, rmseOn: 0.21}};
+    const log = recordDailyFit([], 7, {params: RADIATOR_HOUSE, rmse: 0.2, windows: 30, slots: 1000, usable: 900, validDays: 9, profile});
+    assert.deepEqual([log[0].profileWindows, log[0].profileOff, log[0].profileOn], [66, 0.26, 0.21]);
+    assert.match(profileLine(profile, true), /±0\.50 kW \(peak 0–1, low 1[12]–1[23]\), in plans .*wins today/);
+    assert.match(profileLine({...profile, check: {windows: 66, rmseOff: 0.2, rmseOn: 0.2}}), /not in plans .*does not win today/);
 });
 
 test('slotHour reads the local hour at the middle of a slot', () => {

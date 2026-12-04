@@ -77,7 +77,7 @@ export function houseInsights(fit: HouseFit): HouseInsights | undefined {
 }
 
 /** One line for the app log; the owner-facing labels come later. */
-export function insightsLine(fit: HouseFit, insights: HouseInsights | undefined, ready: Readiness): string {
+export function insightsLine(fit: HouseFit, insights: HouseInsights | undefined, ready: Readiness, profileInPlans = false): string {
     const head = `Autopilot model: ${fit.usable}/${fit.slots} usable slots, ${fit.validDays} valid days, `
         + `6 h error ${Number.isFinite(fit.rmse) ? fit.rmse.toFixed(2) : '-'} K, `
         + (ready.ready ? 'ready' : `learning (${ready.missing.join(', ')})`)
@@ -90,5 +90,5 @@ export function insightsLine(fit: HouseFit, insights: HouseInsights | undefined,
     return `${head}; heat loss ${Math.round(insights.heatLoss)} W/°C${meter}, τ ${Math.round(insights.tau)} h, `
         + `stored ${insights.stored.toFixed(1)} kWh/°C, −${insights.coolingIn6h.toFixed(1)} °C in 6 h at 0 °C off, `
         + `sun E/S/W ${[insights.sunAt500.east, insights.sunAt500.south, insights.sunAt500.west].map((v) => v.toFixed(1)).join('/')} kW`
-        + `${insights.sunMostly ? ` (mostly ${insights.sunMostly})` : ''}, ${insights.speed}; ${profileLine(fit.profile)}`;
+        + `${insights.sunMostly ? ` (mostly ${insights.sunMostly})` : ''}, ${insights.speed}; ${profileLine(fit.profile, profileInPlans)}`;
 }

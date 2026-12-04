@@ -144,7 +144,7 @@ export function shadowStep(input: ShadowInput): ShadowOutput {
 /** The forecast from `from` on, as long as there is weather for it: outdoor corrected by what
  *  the wired sensor taught (outdoor.ts), and the price where known, else the last one known
  *  (flat: no shifting on a guess), else 1. `gains`, the house's daily profile per slot, kW, only
- *  once it has earned a place in plans (daily-profile.ts `profileTrusted`). */
+ *  once it has earned a place in plans (house.ts `profileReady`). */
 export function shadowForecast(from: number, weather: Map<number, {te: number; gtiS: number; gtiE: number; gtiW: number}>,
                                prices: Map<number, {price: number; spot?: number}>, correction: (slot: number) => number,
                                n = HORIZON, gains?: (slot: number) => number): ForecastSlot[] {

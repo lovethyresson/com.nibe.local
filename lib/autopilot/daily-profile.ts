@@ -9,8 +9,9 @@
  *  coefficients are a least-squares fit to the fitted model's open-loop errors on measured heat.
  *
  *  It learns on the 14 days before the last 3 and is scored on those 3, which it never saw.
- *  Plans count on it only while it beats no profile there (`profileTrusted`), as the sun term
- *  must earn its place (house.ts `sunReady`). Mean zero over a day, so the level (level.ts)
+ *  Plans count on it only once it has beaten no profile there by `PROFILE_MARGIN` at each of the
+ *  last `PROFILE_DAYS` daily fits (house.ts `profileReady`), as the sun term must earn its place
+ *  (`sunReady`). Mean zero over a day, so the level (level.ts)
  *  keeps reading the house as before. */
 import {Ekf, EkfTuning, HouseParams, ModelSlot, SLOT_H, TUNING, ekfStep, stepHouse} from './model';
 import {localMinutes} from './prices';
@@ -49,9 +50,18 @@ export function profileAt(profile: DailyProfile, h: number): number {
     return BASIS.reduce((a, b, i) => a + b(h) * profile.coef[i], 0);
 }
 
-/** Whether plans may count on it: it predicted the unseen days better than no profile. */
-export function profileTrusted(profile: DailyProfile | undefined): boolean {
-    return profile !== undefined && profile.check.windows >= MIN_CHECK_WINDOWS && profile.check.rmseOn < profile.check.rmseOff;
+/** How much better than no profile, and on how many daily fits in a row, it must predict the
+ *  days it did not learn from before plans count on it. From the S1155's daily cuts 17 Nov – 4 Dec
+ *  (docs/autopilot-plan.md §6.7): it won by 5–8 % until 24 Nov, lost by 13 % and 8 % the next two
+ *  days and tied on the 27th, then won by 16–25 % every day from 29 Nov. A 10 % margin clears the
+ *  small wins that came just before the losses, and three daily fits (five distinct days scored)
+ *  keep one lucky score from turning it on. */
+export const PROFILE_MARGIN = 0.1;
+export const PROFILE_DAYS = 3;
+
+/** Whether one fit's score beats no profile by the margin on enough unseen windows. */
+export function profileWins(check: {windows: number; rmseOff: number; rmseOn: number} | undefined): boolean {
+    return check !== undefined && check.windows >= MIN_CHECK_WINDOWS && check.rmseOn <= (1 - PROFILE_MARGIN) * check.rmseOff;
 }
 
 /** Local hour, with minutes, of the middle of slot `slot`: what the profile is read at. */
@@ -159,12 +169,13 @@ export function fitDailyProfile(ekf: Ekf, params: HouseParams, slots: ModelSlot[
 }
 
 /** For the log: the swing's size (half peak to trough, kW), the local hours of its peak and
- *  trough, and the gate. */
-export function profileLine(profile: DailyProfile | undefined): string {
+ *  trough, whether plans use it (house.ts `profileReady`), and this fit's score. */
+export function profileLine(profile: DailyProfile | undefined, inPlans = false): string {
     if (!profile) return 'daily profile learning';
     const at = Array.from({length: 24}, (_, h) => profileAt(profile, h + 0.5));
     const peak = at.indexOf(Math.max(...at)), trough = at.indexOf(Math.min(...at));
     const c = profile.check;
     return `daily profile ±${((at[peak] - at[trough]) / 2).toFixed(2)} kW (peak ${peak}–${peak + 1}, low ${trough}–${trough + 1}), `
-        + `${profileTrusted(profile) ? 'in plans' : 'not in plans'} (3 h ${c.rmseOff.toFixed(2)} → ${c.rmseOn.toFixed(2)} K on ${c.windows} unseen windows)`;
+        + `${inPlans ? 'in plans' : 'not in plans'} (3 h ${c.rmseOff.toFixed(2)} → ${c.rmseOn.toFixed(2)} K on ${c.windows} unseen windows, `
+        + `${profileWins(c) ? 'wins' : 'does not win'} today)`;
 }

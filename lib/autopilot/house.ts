@@ -14,7 +14,7 @@ import {PumpCurve, estimateLever} from './planner';
 import {DEFAULT_GAIN, SupplyCurve, curvePoints, fitSupplyCurve, gainBetween} from './curve';
 import {CopModel, copFromHistory} from './cop';
 import {HeatCheck, heatCheck} from './heat-check';
-import {DailyProfile, fitDailyProfile} from './daily-profile';
+import {DailyProfile, PROFILE_DAYS, fitDailyProfile, profileWins} from './daily-profile';
 
 const DAY_SLOTS = 96;
 /** A day counts toward readiness when this many of its slots taught the model something. */
@@ -53,7 +53,7 @@ export interface HouseFit {
      *  fitted heat loss. */
     heatCheck?: HeatCheck;
     /** The house's daily rhythm of its own heat (daily-profile.ts), with how it scored on the
-     *  days it did not learn from. Plans use it only once `profileTrusted`. */
+     *  days it did not learn from. Plans use it only once `profileReady`. */
     profile?: DailyProfile;
 }
 
@@ -184,6 +184,10 @@ export interface DailyFit {
     sunWindows?: number;
     sunOn?: number;
     sunOff?: number;
+    /** The daily profile's 3 h error on the days it did not learn from, without and with it. */
+    profileWindows?: number;
+    profileOff?: number;
+    profileOn?: number;
 }
 
 export const KEEP_DAYS = 30;
@@ -193,7 +197,8 @@ export function recordDailyFit(log: DailyFit[], day: number, fit: HouseFit): Dai
     if (!fit.params) return log;
     const p = fit.params;
     const entry: DailyFit = {day, heatLoss: p.heatLoss, tau: envelopeTau(p), rmse: fit.rmse, sun: (p.sun + p.sunE + p.sunW) * 500,
-        ...(fit.sun && fit.sun.windows ? {sunWindows: fit.sun.windows, sunOn: fit.sun.rmseOn, sunOff: fit.sun.rmseOff} : {})};
+        ...(fit.sun && fit.sun.windows ? {sunWindows: fit.sun.windows, sunOn: fit.sun.rmseOn, sunOff: fit.sun.rmseOff} : {}),
+        ...(fit.profile ? {profileWindows: fit.profile.check.windows, profileOff: fit.profile.check.rmseOff, profileOn: fit.profile.check.rmseOn} : {})};
     return [...log.filter((d) => d.day !== day), entry].sort((a, b) => a.day - b.day).slice(-KEEP_DAYS);
 }
 
@@ -237,6 +242,15 @@ export function sunReady(log: DailyFit[]): boolean {
     const last = log.slice(-3).map((d) => d.sun ?? NaN);
     const stable = last.length === 3 && last.every((v) => v > 0) && Math.max(...last) / Math.min(...last) - 1 <= SUN_STABLE;
     return better >= SUN_DAYS && stable;
+}
+
+/** Whether the daily profile has earned a place in plans (daily-profile.ts): it beat no profile by
+ *  the margin at each of the last `PROFILE_DAYS` daily fits, on consecutive days. */
+export function profileReady(log: DailyFit[]): boolean {
+    const last = log.slice(-PROFILE_DAYS);
+    return last.length === PROFILE_DAYS && last.every((d, i) => i === 0 || d.day === last[i - 1].day + 1)
+        && last.every((d) => d.profileWindows !== undefined
+            && profileWins({windows: d.profileWindows, rmseOff: d.profileOff!, rmseOn: d.profileOn!}));
 }
 
 export const DRIFT_PER_DAY = 0.2;
