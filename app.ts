@@ -5,6 +5,13 @@ import {CONSENT_SETTING, SHOWN_SETTING, analyticsConsent, appVersion, initAnalyt
 import {API_VERSIONS, CarnotError, fresh, priceSummary, readAwayRequest, readBoostRequest, readDateQuery, readSettingsPatch} from './lib/carnot';
 import {DAY_TYPE_SETTING, awayOn, readDayType} from './lib/autopilot/day-type';
 import {AWAY_DEFAULT_C, AWAY_UNTIL_SETTING, readAwayUntil} from './lib/autopilot/away';
+import {rangeFacts} from './lib/autopilot/live';
+
+/** Each range's band (°C each side of the thermostat), from the live limits. */
+function rangeBands() {
+  const f = rangeFacts();
+  return {comfortable: f.comfortable.band, save_some: f.save_some.band, save_most: f.save_most.band};
+}
 
 const STARTING_S = 120;
 
@@ -339,7 +346,9 @@ class NibeApp extends Homey.App {
 
   private carnotSettings(heating: any, hotwater: any) {
     return {
-      heating: heating ? {range: heating.heatingRange(), setpoint: Number(heating.getCapabilityValue('target_temperature')), sensors: []} : null,
+      // `ranges`: how far indoor may move under each range (°C), the live limits themselves, so
+      // Carnot never carries its own copy of them.
+      heating: heating ? {range: heating.heatingRange(), ranges: rangeBands(), setpoint: Number(heating.getCapabilityValue('target_temperature')), sensors: []} : null,
       hotwater: hotwater ? {reserve: hotwater.reserveLitres(), maxC: null} : null,
       away: {defaultTemperature: heating ? heating.carnotAwayTemperature() : AWAY_DEFAULT_C},
     };
