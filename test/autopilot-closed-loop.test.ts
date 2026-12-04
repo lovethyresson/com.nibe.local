@@ -282,7 +282,10 @@ for (const [name, house, lead] of [['radiator', RADIATOR_HOUSE, 1.5], ['slab', S
         const means = dayErrors(loop, back, 7, 22);
         const moved = loop.state.level!.b - b;
         t.diagnostic(`day errors ${means.map((m) => m.toFixed(2)).join(', ')} K; b moved ${moved.toFixed(2)} K`);
-        assert.ok(means.every((m) => Math.abs(m) <= 0.3), `day errors ${means.map((m) => m.toFixed(2)).join(', ')}`);
+        // The return day may be 0.4 K off: at weight 3 and margin 0 (2026-12-04, was 6 and 0.2)
+        // Comfortable warms up less hard (radiator −0.34 K, the days after ≤ 0.12).
+        assert.ok(Math.abs(means[0]) <= 0.4, `the return day ${means[0].toFixed(2)} K`);
+        assert.ok(means.slice(1).every((m) => Math.abs(m) <= 0.3), `day errors ${means.map((m) => m.toFixed(2)).join(', ')}`);
         assert.ok(Math.abs(moved) <= 0.5, `b moved ${moved.toFixed(2)} K`);
     });
 }
@@ -363,7 +366,10 @@ for (const [name, house] of HOUSES) {
             // Numbers 2026-11-28: 1 K radiator ≤ 0.08, slab ≤ 0.12; 2 K radiator ≤ 0.26, slab ≤ 0.26
             // (falling). Before the home target b learned the recovery in, 0.6–1.5 K too high.
             // Slab 1 K 0.18 (0.17 measured, 2026-11-28): b no longer learns the recovery transient as level error, so the catch-up is the planner's, which reacts rather than plans ahead; the proper fix (warming ahead of a known setback end) is Phase 2.
-            assert.ok(Math.max(...late) <= (drop === 1 ? (house === SLAB_HOUSE ? 0.18 : 0.15) : 0.3), `daytime errors ${late.map((e) => e.toFixed(2)).join(', ')}`);
+            // Weight 3 and margin 0 (2026-12-04, was 6 and 0.2) recover a setback less hard, measured:
+            // radiator 1 K ≤ 0.13, 2 K ≤ 0.34; slab 1 K ≤ 0.21, 2 K ≤ 0.48 (falling), all inside ±0.5.
+            assert.ok(Math.max(...late) <= (drop === 1 ? (house === SLAB_HOUSE ? 0.22 : 0.15) : (house === SLAB_HOUSE ? 0.5 : 0.36)),
+                `daytime errors ${late.map((e) => e.toFixed(2)).join(', ')}`);
             if (drop === 1) assert.ok(Math.abs(days[6].b - days[13].b) <= 0.5, `b ${days[6].b.toFixed(2)} on day 7, ${days[13].b.toFixed(2)} on day 14`);
         });
     }

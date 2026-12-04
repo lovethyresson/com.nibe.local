@@ -14,6 +14,7 @@ import {PumpCurve, estimateLever} from './planner';
 import {DEFAULT_GAIN, SupplyCurve, curvePoints, fitSupplyCurve, gainBetween} from './curve';
 import {CopModel, copFromHistory} from './cop';
 import {HeatCheck, heatCheck} from './heat-check';
+import {DailyProfile, fitDailyProfile} from './daily-profile';
 
 const DAY_SLOTS = 96;
 /** A day counts toward readiness when this many of its slots taught the model something. */
@@ -51,6 +52,9 @@ export interface HouseFit {
     /** The daily heat check against the meter (heat-check.ts), for the log. The plan keeps the
      *  fitted heat loss. */
     heatCheck?: HeatCheck;
+    /** The house's daily rhythm of its own heat (daily-profile.ts), with how it scored on the
+     *  days it did not learn from. Plans use it only once `profileTrusted`. */
+    profile?: DailyProfile;
 }
 
 /** Whole hours of steady space heating (no hot water, every slot read) for `estimateLever`. */
@@ -107,7 +111,8 @@ export function validDays(slots: ModelSlot[]): number {
 }
 
 export function fitHouse(slots: ModelSlot[], answers: HouseAnswers, lever?: number,
-                         curve?: {supply?: SupplyCurve; heatPerSupplyK?: number; cop?: CopModel}): HouseFit {
+                         curve?: {supply?: SupplyCurve; heatPerSupplyK?: number; cop?: CopModel},
+                         hourOf?: (slot: number) => number): HouseFit {
     // Stage 2 starts after up to 3 days of stage 1, but never waits for more data than exists.
     const warmupSlots = Math.max(1, Math.min(3 * DAY_SLOTS, slots.length));
     const fit = fitSeries(slots, answers.system, answers.era, {warmupSlots});
@@ -121,9 +126,11 @@ export function fitHouse(slots: ModelSlot[], answers: HouseAnswers, lever?: numb
     // The daily heat check against the meter, logged only: swapping its heat loss in made the fit
     // flip between hourly fits without predicting heat any better (heat-check.ts).
     const check = fit.params ? heatCheck(fit.params, slots, fit.states) : undefined;
+    const profile = fit.params && fit.ekf && hourOf ? fitDailyProfile(fit.ekf, fit.params, slots, hourOf) : undefined;
     return {
         params: fit.params,
         ...(check ? {heatCheck: check} : {}),
+        ...(profile ? {profile} : {}),
         firstOrderHeatLoss: rlsHouse(fit.rls)?.heatLoss,
         rmse: quality.rmse,
         windows: quality.windows,
@@ -151,10 +158,11 @@ export function pumpFromHistory(history: History): {supply?: SupplyCurve; heatPe
     return {supply, heatPerSupplyK, lever: heatPerSupplyK === undefined ? undefined : heatPerSupplyK * gain, cop: copFromHistory(history)};
 }
 
-/** The whole hourly job: model slots, fit, heat curve and lever from one history. */
-export function fitHistory(history: History, answers: HouseAnswers): HouseFit {
+/** The whole hourly job: model slots, fit, heat curve and lever from one history, and the daily
+ *  profile when the local hour of a slot is known (daily-profile.ts `slotHour`). */
+export function fitHistory(history: History, answers: HouseAnswers, hourOf?: (slot: number) => number): HouseFit {
     const pump = pumpFromHistory(history);
-    return fitHouse(modelSlotsFromHistory(history), answers, pump.lever, pump);
+    return fitHouse(modelSlotsFromHistory(history), answers, pump.lever, pump, hourOf);
 }
 
 /** About how many days learning takes, for Autopilot Setup: `STABLE_FITS` daily fits when the

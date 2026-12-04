@@ -4,6 +4,7 @@ import {curveLine} from './curve';
 import {copLine} from './cop';
 import {HouseParams, envelopeTau, stepHouse} from './model';
 import {HouseFit, Readiness} from './house';
+import {profileLine} from './daily-profile';
 
 export interface HouseInsights {
     /** W per °C. */
@@ -89,5 +90,5 @@ export function insightsLine(fit: HouseFit, insights: HouseInsights | undefined,
     return `${head}; heat loss ${Math.round(insights.heatLoss)} W/°C${meter}, τ ${Math.round(insights.tau)} h, `
         + `stored ${insights.stored.toFixed(1)} kWh/°C, −${insights.coolingIn6h.toFixed(1)} °C in 6 h at 0 °C off, `
         + `sun E/S/W ${[insights.sunAt500.east, insights.sunAt500.south, insights.sunAt500.west].map((v) => v.toFixed(1)).join('/')} kW`
-        + `${insights.sunMostly ? ` (mostly ${insights.sunMostly})` : ''}, ${insights.speed}`;
+        + `${insights.sunMostly ? ` (mostly ${insights.sunMostly})` : ''}, ${insights.speed}; ${profileLine(fit.profile)}`;
 }

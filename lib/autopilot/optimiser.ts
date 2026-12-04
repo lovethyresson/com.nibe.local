@@ -227,7 +227,8 @@ async function solve(input: OptimiserInput, pump: PumpCurve, planner: Plan,
         const slot = forecast[k];
         const heat = slot.busy ? 0 : pumpHeat(house, comfort, slot.te, curve, pump, ti);
         const electricity = heat / slotCop(pump, curve, slot.te).cop;
-        const sun = solarGain(house, {te: slot.te, q: heat, sun: slot.sun, sunE: slot.sunE, sunW: slot.sunW});
+        // The daily profile (planner.ts `ForecastSlot.gains`) warms the air as sun does.
+        const sun = solarGain(house, {te: slot.te, q: heat, sun: slot.sun, sunE: slot.sunE, sunW: slot.sunW}) + (slot.gains ?? 0);
         const [b1, b2] = linear.inputs(slot.te, heat, sun);
         return {paid: slot.price * electricity, b1, b2};
     };

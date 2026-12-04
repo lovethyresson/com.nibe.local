@@ -14,6 +14,7 @@ import {
     appendJournal, appendLine, deleteHistory, loadHistory, loadJson, modelFileName, saveHistory, saveJson, shadowLogName,
     shadowStateName, trimLines,
 } from './store-file';
+import {profileAt, profileTrusted, slotHour} from './daily-profile';
 import {DailyFit, HouseAnswers, HouseFit, drifting, fitHistory, learningDays, READY_DAYS, Readiness, readiness, recordDailyFit, sunReady} from './house';
 import {HouseInsights, houseInsights, insightsLine} from './insights';
 import {ForecastBias, forecastCorrection, learnForecastBias, newForecastBias, usableSensor} from './outdoor';
@@ -386,7 +387,8 @@ export class AutopilotCollector {
         const curve = curveViewOf(this.history);
         if (!last || !Number.isFinite(last.ti) || mean === undefined || curve === undefined) return undefined;
         const fresh = Date.now() - this.weatherAt < WEATHER_STALE_MS ? this.weather : new Map<number, WeatherSlot>();
-        const forecast = shadowForecast(slot, fresh, this.prices, (s) => forecastCorrection(this.forecastBias, this.localHour(s)));
+        const forecast = shadowForecast(slot, fresh, this.prices, (s) => forecastCorrection(this.forecastBias, this.localHour(s)),
+            undefined, this.profileGains());
         if (forecast.length < 8) return undefined;
         return {house: fit.params, lever: fit.lever!, ti: last.ti, tm: fit.state.tm, mean, curve, bias: 0, forecast,
             supply: fit.pump?.supply, heatPerSupplyK: fit.pump?.heatPerSupplyK, cop: fit.pump?.cop};
@@ -602,7 +604,7 @@ export class AutopilotCollector {
      *  nothing here reaches the pump or the owner yet. */
     private async fitModel() {
         const started = Date.now();
-        const fit = fitHistory(this.history, this.answers);
+        const fit = fitHistory(this.history, this.answers, slotHour(this.homey.clock.getTimezone()));
         this.fit = fit;
         const day = Math.floor(started / (24 * HOUR));
         this.dailyFits = recordDailyFit(this.dailyFits, day, fit);
@@ -620,6 +622,14 @@ export class AutopilotCollector {
 
     private async save() {
         await saveHistory(this.fileName, this.history);
+    }
+
+    /** The daily profile per slot, kW, once it has earned a place in plans (daily-profile.ts). */
+    private profileGains(): ((slot: number) => number) | undefined {
+        const profile = this.fit?.profile;
+        if (!profileTrusted(profile)) return undefined;
+        const hourOf = slotHour(this.homey.clock.getTimezone());
+        return (slot) => profileAt(profile!, hourOf(slot));
     }
 
     private localHour(slot: number): number {
@@ -649,7 +659,7 @@ export class AutopilotCollector {
         const next = slot + 1;
         const fresh = Date.now() - this.weatherAt < WEATHER_STALE_MS ? this.weather : new Map<number, WeatherSlot>();
         const forecast = shadowForecast(next, fresh, this.prices,
-            (s) => forecastCorrection(this.forecastBias, this.localHour(s)));
+            (s) => forecastCorrection(this.forecastBias, this.localHour(s)), undefined, this.profileGains());
         if (forecast.length < 8) return skip('no forecast');
         const started = Date.now();
         const before = this.shadowMemory[DP_PRESET];

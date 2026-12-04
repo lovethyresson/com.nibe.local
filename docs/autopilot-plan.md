@@ -1011,6 +1011,48 @@ information only; the model keeps what it learned.
 envelope τ of 34 h still drifts from 23 to 20 °C in only 6–10 h. The planner works from the model's
 predicted time to leave the band (§7.3), never from τ directly.
 
+### 6.7 Daily profile (built 2026-12-04, `lib/autopilot/daily-profile.ts`)
+
+The fitted model has one constant internal gain. On the S1155 its 3 h error followed the time of
+day on every floor, whatever the heat did: warmer than modelled at night and in the evening, colder
+late morning (`dev/fit-daily-gains.mjs`, tasks/todo.md). So the hourly fit adds a profile of extra
+household heat over the local day.
+
+- **What it is.** Two harmonics of the local day (one and two cycles), kW, mean zero, fitted by least
+  squares to the fitted model's 3 h open-loop errors on measured heat. The model is linear, so each
+  harmonic's effect on a window is simulated once. It warms the air (`Inputs.gains`). The pump's heat
+  stays what its curve gives, since the curve does not see the household. With no profile the model
+  is exactly as before.
+- **Learning and the gate.** It learns on the 14 days before the last 3 (a week at least) and is
+  scored on those 3, which it never saw. Plans count on it only while it beats no profile there
+  (`profileTrusted`), as the sun term must earn its place. One profile for every day: one per day
+  type did not help. Learned on older days it made the days after it worse, so the window stays
+  recent.
+- **Where it counts.** `shadowForecast` fills `ForecastSlot.gains` for the shadow, the live plan and
+  the DP. The level is left alone: the profile averages to zero over a day. Owner text is unchanged;
+  the "Autopilot model:" log line gives its size, peak hours and the gate.
+- **Evidence.** On the maintainer's history at four cut dates (20 Nov to 30 Nov) it cut the 3 h error
+  on unseen days by about a fifth (0.26–0.29 → 0.21–0.22 K). The in-app fit on 4 Dec: ±1.25 kW, peak
+  21–22, low 10–11, 0.26 → 0.21 K on the last 3 days. At a cut of 27 Nov it only tied (0.20 → 0.20)
+  and still passed, by a hair. Part of the profile may be the model's large heated node rather than
+  household heat (±1.2 kW is large for a household).
+- **Closed loop, 1–3 Dec** (`dev/replay-daily-profile.mts`, Comfortable, the fitted house plus its
+  profile standing in for the real one). Without the profile the loop runs warm at night like the
+  real house (00–06 +0.30 K against the real +0.40). With it: 00–06 +0.30 → +0.25 K, 21–24 +0.11 →
+  +0.03 K, 10–14 +0.03 → +0.14 K, rms 0.27 → 0.24 K, daily mean unchanged (+0.10 → +0.11 K). So it
+  moves warmth within the day but does not explain the warm daily means, which are the level's. The
+  new range settings (§7.3, weight 3, margin 0) pre-heat more than the old Comfortable (weight 6,
+  margin 0.2: 68 against 90 K·h a day) and give back some of it. The old settings with the profile
+  ran 00–06 +0.17 K, rms 0.18 K, and on these three days cost 0.3 % less than the new ones with it
+  (78.65 against 78.92 a day). Three days of one house in a model loop do not overturn the
+  four-house sweep, but the comfort week should watch the nights.
+- **What the range change costs in the closed-loop tests.** Comfortable at weight 3 and margin 0
+  recovers from a setback and an Away return less hard than at 6 and 0.2. The bounds were widened to
+  what it measures, all inside its ±0.5 °C: 2 K nightly setback, daytime error up to 0.34 K
+  (radiator) and 0.48 K falling (slab), was 0.3; 1 K on slab 0.21, was 0.18; the day of an Away
+  return on radiators −0.34 K, was 0.3. With flat prices Prioritize savings now buys back a ramp's
+  shortfall with a short overshoot before it settles.
+
 ---
 
 ## 7. Controller (M2 shadow, M3 live)
@@ -1251,7 +1293,8 @@ Runs every 15 min and on new prices or weather. Horizon: 24–36 h of slots.
     prices swing, as in a cold winter.
   - Worst days: about 0 % for ±0.5 °C, −1.3 % for ±1.5 °C, −2.5 % for ±3 °C.
   Simulation only (the house is its model, a perfect forecast, November's prices): the comfort weeks
-  on the house decide. Not applied while the Comfortable week runs (to 8 Dec).
+  on the house decide. Applied on `smart-heating/daily-profile` with the daily profile (§6.7), for
+  a new Comfortable week from 7 Dec: weight 3 and margin 0 in every range, shifts ±10 / ±15 / ±20 K.
 - **Model error barely matters to the plan.** Planned with a model learned passively, with
   "Don't know", or from the wrong answers, and applied to the true house, Save some and Save the
   most landed within 0.2 points of the perfect-model result on both houses (e.g. radiator
@@ -1272,8 +1315,9 @@ Runs every 15 min and on new prices or weather. Horizon: 24–36 h of slots.
   (with only the cold side counted, the closed loop sat under it); and the stored heat the end is
   short of the setpoint's steady state at the last day's mean outdoor, bought back (ending warm is
   not credited: that made any cheaper-than-mean hour's heat look like a saving). Plus the firm
-  weight at a promised return. Profile `w` per K: Comfort 6, Save some 1.5, Save most 0.4
-  (`PROFILE_WEIGHT`, starting values to tune), the same in the live feed, the shadow and the DP.
+  weight at a promised return. Profile `w` per K: 3 in every range since 2026-12-04, from the
+  shift sweep (was Comfort 6, Save some 1.5, Save most 0.4, `PROFILE_WEIGHT`), the same in the
+  live feed, the shadow and the DP.
 - **No early exit on a thin spread.** Each move must still beat half the margin on the heat it
   moves, which a thin-spread arbitrage can't, but easing off ahead of sun saves outright and
   passes. The coast cap counts only slots below comfort: easing off while sun holds the house

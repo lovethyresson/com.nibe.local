@@ -38,7 +38,19 @@ several made the fit clearly worse.
   (basement about 21.3–22.2, upper floor 22.1–23.1, attic 21.6–22.4). So the profile is the whole
   house, not one room; the ground floor carries most of it. Separate finding: the 22.5 °C average
   hides a spread of about 3 °C between floors.
-- [ ] **Build plan (for Monday 7 Dec, with the range settings):**
+- [x] **Build plan (for Monday 7 Dec, with the range settings):** built 4 Dec on
+  `smart-heating/daily-profile` (not on the Homey, relaunch on the maintainer's OK). Details and
+  evidence in `docs/autopilot-plan.md` §6.7. What differs from the plan below: the pump's heat is
+  *not* reduced by the profile (taking it off the curve's heat cancels its effect on the air, so a
+  plan would not change at all, and the curve does not see the household). The profile needs a week of
+  learning days at least. Closed-loop replay of 1–3 Dec (`dev/replay-daily-profile.mts`, model house
+  plus its profile): nights 00–06 +0.30 → +0.25 K, 21–24 +0.11 → +0.03 K, daily mean unchanged
+  (+0.10 → +0.11), so it does not explain the warm daily means. The new range settings pre-heat
+  more than the old Comfortable and give some night warmth back (old settings with the profile:
+  00–06 +0.17 K and 0.3 % cheaper on these days). Watch the nights in the comfort week.
+  The range settings widened four closed-loop comfort tests on Comfortable (setback recovery up to
+  0.48 K on slab, an Away return day −0.34 K, all inside ±0.5): see §6.7 of the plan.
+  Plan as written:
   - Learn: in the collector's hourly fit, two harmonics of the local day fitted to the fitted
     model's 3 h open-loop errors over the last 14 days (the dev script's least squares), kept in
     the model file with its gain.

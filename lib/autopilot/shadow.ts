@@ -143,10 +143,11 @@ export function shadowStep(input: ShadowInput): ShadowOutput {
 
 /** The forecast from `from` on, as long as there is weather for it: outdoor corrected by what
  *  the wired sensor taught (outdoor.ts), and the price where known, else the last one known
- *  (flat: no shifting on a guess), else 1. */
+ *  (flat: no shifting on a guess), else 1. `gains`, the house's daily profile per slot, kW, only
+ *  once it has earned a place in plans (daily-profile.ts `profileTrusted`). */
 export function shadowForecast(from: number, weather: Map<number, {te: number; gtiS: number; gtiE: number; gtiW: number}>,
                                prices: Map<number, {price: number; spot?: number}>, correction: (slot: number) => number,
-                               n = HORIZON): ForecastSlot[] {
+                               n = HORIZON, gains?: (slot: number) => number): ForecastSlot[] {
     const out: ForecastSlot[] = [];
     let price = [...prices.entries()].filter(([s]) => s < from).sort((a, b) => b[0] - a[0])[0]?.[1].price ?? 1;
     for (let k = 0; k < n; k++) {
@@ -154,7 +155,8 @@ export function shadowForecast(from: number, weather: Map<number, {te: number; g
         if (!w || ![w.te, w.gtiS, w.gtiE, w.gtiW].every(Number.isFinite)) break;
         price = prices.get(from + k)?.price ?? price;
         const spot = prices.get(from + k)?.spot;
-        out.push({te: w.te + correction(from + k), sun: w.gtiS, sunE: w.gtiE, sunW: w.gtiW, price, ...(spot === undefined ? {} : {spot})});
+        out.push({te: w.te + correction(from + k), sun: w.gtiS, sunE: w.gtiE, sunW: w.gtiW, price, ...(spot === undefined ? {} : {spot}),
+            ...(gains ? {gains: gains(from + k)} : {})});
     }
     return out;
 }

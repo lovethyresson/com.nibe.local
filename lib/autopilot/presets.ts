@@ -72,9 +72,10 @@ export function limitsFor(s: ProfileSettings): Limits {
 }
 
 /** Per K: each profile's comfort weight (planner.ts `comfortPenalty`), one number for the live feed
- *  (live.ts `PROFILE_LIMITS`), the shadow and the DP, so all three weigh comfort alike. Starting
- *  values, to tune. */
-export const PROFILE_WEIGHT: Record<PresetId, number> = {comfortable: 6, save_some: 1.5, save_most: 0.4};
+ *  (live.ts `PROFILE_LIMITS`), the shadow and the DP, so all three weigh comfort alike. 3 in every
+ *  range: the shift sweep on four houses (docs/autopilot-plan.md §7.3, 2026-12-04) found it best
+ *  in each, and 0.4 the worst on every house. The ranges differ by their guardrail and shift. */
+export const PROFILE_WEIGHT: Record<PresetId, number> = {comfortable: 3, save_some: 3, save_most: 3};
 
 /** A preset's limits, with the live profile's weight. */
 export function presetLimits(id: PresetId): Limits {
