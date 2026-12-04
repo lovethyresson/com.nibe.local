@@ -31,6 +31,8 @@ export const MIN_COP_KWH = 0.5;
 const COP_RANGE = [1, 8] as const;
 /** A day the history covers at least this much of is built from the history. */
 const FULL_DAY = 0.9;
+/** Many indoor sensors log only when the value changes: a reading stands until this much later. */
+const SENSOR_HOLD_MS = 6 * 3_600_000;
 
 type Slot = Record<Field, number>;
 export type Point = {t: number; v: number};
@@ -197,7 +199,7 @@ export function insightsPayload(input: InsightsInput) {
         series.push({at, outdoor: or(of('te'), 'outdoor'), sent: or(of('bt1'), 'sent'), indoor: or(of('ti', 2), 'indoor', 2),
             supply: or(of('tsup'), 'supply'), calcSupply: or(of('tcalc'), 'calcSupply')});
     }
-    const sensors = (input.sensors ?? []).map(({name, points}) => ({name, values: series.map(({at}) => bucket(points, at, at + stepMs, Math.max(stepMs, 3_600_000), 2))}));
+    const sensors = (input.sensors ?? []).map(({name, points}) => ({name, values: series.map(({at}) => bucket(points, at, at + stepMs, Math.max(stepMs, SENSOR_HOLD_MS), 2))}));
 
     // ---- Degree minutes, the range's last 48 h ----
     const dmFrom = Math.max(first, last - DM_SLOTS + 1);

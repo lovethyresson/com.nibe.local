@@ -4501,9 +4501,19 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
                 counters.runHours = perDay(await points(mainId, 'measure_hour_NIBE.i1087_compressor_usage_total'), dateOf);
             }
             const sensors: SensorSeries[] = [];
-            for (const ref of config?.sensors ?? []) sensors.push({name: String(devices?.[ref.deviceId]?.name ?? 'Sensor'), points: await points(ref.deviceId, ref.capabilityId)});
+            // A sensor is named by its room, as setup lists it: several sensors are often the same
+            // product with the same name (one "Smoke alarm" per room). The device name is added
+            // only when two share a room.
+            const zones = await api.zones.getZones({$cache: false, $timeout: 10_000}).catch(() => ({}));
+            const refs = config?.sensors ?? [];
+            const roomOf = (id: string) => String((zones as any)?.[devices?.[id]?.zone]?.name ?? '');
+            for (const ref of refs) {
+                const device = String(devices?.[ref.deviceId]?.name ?? 'Sensor'), room = roomOf(ref.deviceId);
+                const shared = refs.filter((r) => roomOf(r.deviceId) === room).length > 1;
+                sensors.push({name: room ? (shared ? `${room}, ${device}` : room) : device, points: await points(ref.deviceId, ref.capabilityId)});
+            }
             return {counters, sensors, older};
-        }, PRIORITY.background);
+        }, PRIORITY.owner); // someone has Carnot open and is waiting for it
     }
 
     /** Hot water: the tank now and the next heating. */
