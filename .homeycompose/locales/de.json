@@ -385,8 +385,8 @@
       "test": "Simuliert",
       "range": {
         "comfortable": "Komfort priorisieren ±0,5 °C",
-        "save_some": "Ausgewogen ±3 °C",
-        "save_most": "Sparen priorisieren ±6 °C",
+        "save_some": "Ausgewogen ±1,5 °C",
+        "save_most": "Sparen priorisieren ±3 °C",
         "off": "Aus"
       },
       "hotwater": {

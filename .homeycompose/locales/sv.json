@@ -385,8 +385,8 @@
       "test": "Simulerad",
       "range": {
         "comfortable": "Prioritera komfort ±0,5 °C",
-        "save_some": "Balanserat ±3 °C",
-        "save_most": "Prioritera besparing ±6 °C",
+        "save_some": "Balanserat ±1,5 °C",
+        "save_most": "Prioritera besparing ±3 °C",
         "off": "Av"
       },
       "hotwater": {

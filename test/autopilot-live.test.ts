@@ -27,9 +27,9 @@ test('heating\'s Smart mode decides the feed mode', () => {
     assert.equal(liveMode('autopilot'), 'live');
 });
 
-test('profiles are indoor tolerances, ±0.5 / ±3 / ±6 °C, and widen the shift with them; unknown is Comfort', () => {
+test('profiles are indoor tolerances, ±0.5 / ±1.5 / ±3 °C, and widen the shift with them; unknown is Comfort', () => {
     assert.equal(profileLimits(undefined), PROFILE_LIMITS.comfortable);
-    assert.deepEqual(['comfortable', 'save_some', 'save_most'].map((id) => profileLimits(id).lower), [0.5, 3, 6]);
+    assert.deepEqual(['comfortable', 'save_some', 'save_most'].map((id) => profileLimits(id).lower), [0.5, 1.5, 3]);
     assert.ok(PROFILE_LIMITS.comfortable.maxBias < PROFILE_LIMITS.save_some.maxBias
         && PROFILE_LIMITS.save_some.maxBias < PROFILE_LIMITS.save_most.maxBias);
     assert.ok(PROFILE_LIMITS.comfortable.margin > PROFILE_LIMITS.save_most.margin);

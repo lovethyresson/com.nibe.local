@@ -3526,23 +3526,23 @@
             {
               "id": "save_some",
               "label": {
-                "en": "Balanced (±3 °C)",
-                "sv": "Balanserat (±3 °C)",
-                "de": "Ausgewogen (±3 °C)",
-                "nl": "Gebalanceerd (±3 °C)",
-                "no": "Balansert (±3 °C)",
-                "da": "Balanceret (±3 °C)"
+                "en": "Balanced (±1.5 °C)",
+                "sv": "Balanserat (±1,5 °C)",
+                "de": "Ausgewogen (±1,5 °C)",
+                "nl": "Gebalanceerd (±1,5 °C)",
+                "no": "Balansert (±1,5 °C)",
+                "da": "Balanceret (±1,5 °C)"
               }
             },
             {
               "id": "save_most",
               "label": {
-                "en": "Prioritize savings (±6 °C)",
-                "sv": "Prioritera besparing (±6 °C)",
-                "de": "Sparen priorisieren (±6 °C)",
-                "nl": "Besparen voorop (±6 °C)",
-                "no": "Prioriter sparing (±6 °C)",
-                "da": "Prioritér besparelse (±6 °C)"
+                "en": "Prioritize savings (±3 °C)",
+                "sv": "Prioritera besparing (±3 °C)",
+                "de": "Sparen priorisieren (±3 °C)",
+                "nl": "Besparen voorop (±3 °C)",
+                "no": "Prioriter sparing (±3 °C)",
+                "da": "Prioritér besparelse (±3 °C)"
               }
             }
           ]

@@ -829,8 +829,8 @@
       "charge": "Opvarmning",
       "range": {
         "comfortable": "Prioritér komfort ±0,5 °C",
-        "save_some": "Balanceret ±3 °C",
-        "save_most": "Prioritér besparelse ±6 °C",
+        "save_some": "Balanceret ±1,5 °C",
+        "save_most": "Prioritér besparelse ±3 °C",
         "off": "Fra"
       },
       "hotwater": {

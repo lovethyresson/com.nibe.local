@@ -1281,7 +1281,7 @@ The output per slot is `{bias, mode, reason}`. The reason is structured, e.g.
 ### 7.4 Profile (pure `presets.ts`)
 
 **As built (live, 2026-11-12):** the owner picks a Comfort range, an indoor tolerance: Comfortable
-±0.5 °C (the default), Save some ±3 °C, Save the most ±6 °C, with shifts up to 10 / 15 / 20 K
+±0.5 °C (the default), Save some ±3 °C, Save the most ±6 °C (halved to ±1.5 and ±3 °C on 2026-12-04, maintainer), with shifts up to 10 / 15 / 20 K
 (`live.ts` `PROFILE_LIMITS`). Custom is eight fields in Heating setup's Comfort range step
 (`CUSTOM_SETTINGS`: coldest, warmest, price ratio, coast hours, pre-heat and coast shift, comfort
 weight, pre-heat lead), not the five sliders below. `presets.ts` and the table below drive the

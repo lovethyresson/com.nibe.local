@@ -829,8 +829,8 @@
       "charge": "Oppvarming",
       "range": {
         "comfortable": "Prioriter komfort ±0,5 °C",
-        "save_some": "Balansert ±3 °C",
-        "save_most": "Prioriter sparing ±6 °C",
+        "save_some": "Balansert ±1,5 °C",
+        "save_most": "Prioriter sparing ±3 °C",
         "off": "Av"
       },
       "hotwater": {

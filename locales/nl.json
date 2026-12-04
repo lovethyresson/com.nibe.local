@@ -829,8 +829,8 @@
       "charge": "Opwarmen",
       "range": {
         "comfortable": "Comfort voorop ±0,5 °C",
-        "save_some": "Gebalanceerd ±3 °C",
-        "save_most": "Besparen voorop ±6 °C",
+        "save_some": "Gebalanceerd ±1,5 °C",
+        "save_most": "Besparen voorop ±3 °C",
         "off": "Uit"
       },
       "hotwater": {

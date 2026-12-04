@@ -34,15 +34,16 @@ export const LIVE_LIMITS: Limits = {
     maxBias: 3, maxCoastBias: 3, weight: 6,
 };
 
-/** The owner's profile is an indoor tolerance (maintainer, 2026-11-12): Comfort ±0.5 °C, Save
- *  ±3 °C, I'd rather freeze ±6 °C around the house's usual level. The outdoor shift, coast length
+/** The owner's profile is an indoor tolerance (maintainer, 2026-11-12): Comfort ±0.5 °C, Balanced
+ *  ±1.5 °C, Savings ±3 °C around the house's usual level (halved from ±3 / ±6, maintainer,
+ *  2026-12-04). The outdoor shift, coast length
  *  and price spread follow from it, sized like Ngenic's ±10 K and beyond; the tolerance, not the
  *  shift, is the owner's promise. The weight (per K, planner.ts `comfortPenalty`) is what each
  *  profile trades: steadiness around the thermostat against price. Starting values, to tune. */
 export const PROFILE_LIMITS: Record<PresetId, Limits> = {
     comfortable: {...LIVE_LIMITS, lower: 0.5, upper: 0.5, margin: 0.2, maxCoastH: 6, maxBias: 10, maxCoastBias: 10, weight: PROFILE_WEIGHT.comfortable},
-    save_some: {...LIVE_LIMITS, lower: 3, upper: 3, margin: 0.1, maxCoastH: 12, maxBias: 15, maxCoastBias: 15, weight: PROFILE_WEIGHT.save_some},
-    save_most: {...LIVE_LIMITS, lower: 6, upper: 6, margin: 0, maxCoastH: 24, maxBias: 20, maxCoastBias: 20, weight: PROFILE_WEIGHT.save_most},
+    save_some: {...LIVE_LIMITS, lower: 1.5, upper: 1.5, margin: 0.1, maxCoastH: 12, maxBias: 15, maxCoastBias: 15, weight: PROFILE_WEIGHT.save_some},
+    save_most: {...LIVE_LIMITS, lower: 3, upper: 3, margin: 0, maxCoastH: 24, maxBias: 20, maxCoastBias: 20, weight: PROFILE_WEIGHT.save_most},
 };
 export const DEFAULT_PROFILE: PresetId = 'comfortable';
 export function profileLimits(profile: unknown): Limits {
