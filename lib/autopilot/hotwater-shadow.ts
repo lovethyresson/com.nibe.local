@@ -1508,7 +1508,11 @@ export class HotwaterAutopilot {
     private bStart(input: ShadowStepInput, at: number, b: BCharge[]): ChargeEvent | {skip: string} {
         const c = b[0];
         if ((input.now.powerW ?? 0) > 0 || !c || c.at > at) return {skip: 'no start'};
-        return {at, by: 'autopilot', reason: c.reason, targetC: c.targetC, minutes: c.minutes, price: c.price,
+        // The day's mean price as A's start says it (`chargesOf`): the known prices of the next 24 h.
+        const day: number[] = [];
+        for (let k = input.slot; k < input.slot + DAY_MS / SLOT_MS; k++) { const p = input.prices.get(k)?.price; if (p !== undefined) day.push(p); }
+        const meanPrice = day.length ? round(day.reduce((a, p) => a + p, 0) / day.length) : undefined;
+        return {at, by: 'autopilot', reason: c.reason, targetC: c.targetC, minutes: c.minutes, price: c.price, meanPrice,
             litres: round(input.now.litres!, 0), top: input.now.top, reserveLitres: input.reserveLitres ?? DEFAULT_RESERVE_LITRES};
     }
 

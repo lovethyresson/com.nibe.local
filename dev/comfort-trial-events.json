@@ -11,5 +11,6 @@
   {"at": "2026-12-03T05:45:00Z", "text": "App relaunched; hot water trial on (B on alternate days from 4 Dec)"},
   {"at": "2026-12-03T14:45:00Z", "text": "App relaunched: Heating setup asks how the house is heated (no answer yet)"},
   {"at": "2026-12-03T15:45:00Z", "text": "App relaunched: Heating setup About your home (no answers yet)"},
-  {"at": "2026-12-04T05:15:00Z", "text": "App stopped by accident and restarted (about 10 min, 215b58e)"}
+  {"at": "2026-12-04T05:15:00Z", "text": "App stopped by accident and restarted (about 10 min, 215b58e)"},
+  {"at": "2026-12-04T05:30:00Z", "text": "App relaunched: hot water trial message fix only"}
 ]

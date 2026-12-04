@@ -305,6 +305,12 @@ listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0
 
 ## Autopilot hot water: built, live on the maintainer's Homey (2026-11-08 on, [docs/autopilot-hot-water.md](../docs/autopilot-hot-water.md))
 
+- [x] **B's first day (4 Dec, TEMP hw trial)**: B started at 06:00 to 56 °C for 2.5 h into the morning peak
+  (the tank read 57 L; A's plan would also have started, about 7.2 kWh for 12.44 kr). Its message said
+  "Today's average: 0.00 kr": `bStart` never set the day's mean; fixed. B's daytime top-up covers the
+  forecast through the next night; replayed against "until the night opens" and "until the cheapest night
+  hour" over 27 Nov–3 Dec: 103.5 / 101.7 / 103.9 kr, 19 / 22 / 19 starts, the same 0.8 kWh short. Kept as
+  built: under 2 kr a week is not worth changing the arm mid-trial.
 - [ ] **Shelved 2026-12-03: "Pause rescues at night"** (owner setting: no rescue from 22:00 to 06:00; mock in
   tasks/rescue-pause-mock.png). Since 15 Nov about 10 rescues: 3 daytime (10–13), 6 evening (17:45–20:45),
   1 at night (00:xx 24 Nov), so a night window would have held back one in three weeks. The costly ones are
