@@ -357,7 +357,21 @@ class NibeApp extends Homey.App {
   /** One Carnot route. Throws `CarnotError` (code first in the message) for Homey to answer 500. */
   async carnot(route: string, query: Record<string, unknown> = {}, body?: unknown) {
     const now = Date.now();
+    // Writes reach the pump, and the pump or a device can refuse for a reason the owner can act on
+    // ("Room-sensor control is off"): that reason goes back as `unavailable`, not a bare failure.
+    if (route === 'settings/write' || route === 'away' || route === 'hotwater/boost') {
+      try { return await this.carnotRoute(route, query, body, now); } catch (e) {
+        if (e instanceof CarnotError) throw e;
+        throw new CarnotError('unavailable', e instanceof Error ? e.message : String(e));
+      }
+    }
+    return this.carnotRoute(route, query, body, now);
+  }
+
+  private async carnotRoute(route: string, query: Record<string, unknown>, body: unknown, now: number) {
     if (route === 'meta') {
+      // Before the devices are up, an answer would say "no heat pump" and Carnot would keep it.
+      if (!this.pumps().size && process.uptime() < STARTING_S) throw new CarnotError('starting', 'the app is starting, try again shortly');
       const timezone = this.homey.clock.getTimezone();
       const pumps = [...this.pumps()].map(([host, devices]) => {
         const by = (role: string) => devices.find((d) => d.role === role);
@@ -403,6 +417,10 @@ class NibeApp extends Homey.App {
         if (patch.hotwater) this.carnotNeed(hotwater, 'Hot water');
         if (patch.away?.defaultTemperature !== undefined && !heating.carnotHasAwayTemperature())
           throw new CarnotError('unavailable', 'the Away temperature needs Autopilot heating');
+        // While Away holds the thermostat at the Away temperature, a setpoint written now would
+        // heat the empty house and be overwritten when Away ends (`applyAway` restores the kept one).
+        if (patch.heating?.setpoint !== undefined && heating.getStoreValue('autopilotHome') != null)
+          throw new CarnotError('unavailable', 'Away holds the thermostat until you are back.', 'heating.setpoint');
         if (patch.heating?.range !== undefined) await heating.setAutopilotProfile(patch.heating.range);
         if (patch.heating?.setpoint !== undefined) await heating.carnotSetSetpoint(patch.heating.setpoint);
         if (patch.hotwater?.reserve !== undefined) await hotwater.setReserve(patch.hotwater.reserve);

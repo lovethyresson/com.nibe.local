@@ -215,6 +215,8 @@ export const RANGES = ['off', 'comfortable', 'save_some', 'save_most'] as const;
 export type Range = typeof RANGES[number];
 export const AWAY_MIN_C = 10;
 export const AWAY_MAX_C = 20;
+/** The furthest return time Away accepts: a typo'd year would otherwise hold the house cool for one. */
+export const AWAY_MAX_DAYS = 90;
 export const RESERVE_STEP = 10;
 
 export interface SettingsPatch {
@@ -294,8 +296,8 @@ export function readAwayRequest(body: unknown, now: number): AwayRequest {
     const out: AwayRequest = {on: true};
     if (o.temperature !== undefined) out.temperature = awayTemperature(o.temperature, 'temperature');
     if (o.until !== undefined) {
-        if (o.until !== null && (!Number.isInteger(o.until) || (o.until as number) <= now))
-            throw new CarnotError('invalid', 'a future time in epoch ms, or null', 'until');
+        if (o.until !== null && (!Number.isInteger(o.until) || (o.until as number) <= now || (o.until as number) > now + AWAY_MAX_DAYS * 86_400_000))
+            throw new CarnotError('invalid', `a future time within ${AWAY_MAX_DAYS} days in epoch ms, or null`, 'until');
         out.until = o.until as number | null;
     }
     return out;

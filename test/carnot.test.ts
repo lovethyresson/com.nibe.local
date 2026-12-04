@@ -145,6 +145,7 @@ test('away: on with a future return or none, off with nothing else', () => {
     assert.deepEqual(readAwayRequest({on: true, until: null}, now), {on: true, until: null});
     assert.deepEqual(readAwayRequest({on: false}, now), {on: false});
     invalid(() => readAwayRequest({on: true, until: now}, now), 'until');
+    invalid(() => readAwayRequest({on: true, until: now + 91 * 86_400_000}, now), 'until');
     invalid(() => readAwayRequest({on: true, temperature: 25}, now), 'temperature');
     invalid(() => readAwayRequest({on: false, until: now + 1}, now), 'until');
     invalid(() => readAwayRequest({}, now), 'on');
