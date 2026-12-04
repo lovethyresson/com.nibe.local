@@ -1238,6 +1238,20 @@ Runs every 15 min and on new prices or weather. Horizon: 24–36 h of slots.
   (+0.1 K) and the extra heat is lost, so some days cost more than doing nothing. On the maintainer's
   house the old ranges (±3 / ±6 °C) give the same figures: indoor stays within 22.1–23.8 °C, so the
   range never binds.
+- **Settings from the goal, not the names (2026-12-04).** Each range is a guardrail (±0.5, ±1.5,
+  ±3 °C) with one goal: the most saved at the same average. Swept with `dev/evaluate-presets.mjs
+  --shift-grid bias:band:coast:margin:weight` on the four houses (same days and yardstick as above):
+  - The comfort weight decides it. A weight of about 3 with no minimum price difference is best in
+    every range; 0.4 (Savings until now) is the worst setting on every house, 6 (Comfortable) gives
+    up a few tenths.
+  - The guardrail rarely binds at today's spreads: the best of each range lands at 3.0 % (±0.5 °C,
+    shift ±10 K), 3.2 % (±1.5 °C, ±15 K) and 3.3 % (±3 °C, ±20 K). Longer coasts change nothing;
+    shifts past ±20 K save less.
+  - With twice the price spread the ranges separate: 5.6 % / 6.8 % / 7.1 %. The room pays off when
+    prices swing, as in a cold winter.
+  - Worst days: about 0 % for ±0.5 °C, −1.3 % for ±1.5 °C, −2.5 % for ±3 °C.
+  Simulation only (the house is its model, a perfect forecast, November's prices): the comfort weeks
+  on the house decide. Not applied while the Comfortable week runs (to 8 Dec).
 - **Model error barely matters to the plan.** Planned with a model learned passively, with
   "Don't know", or from the wrong answers, and applied to the true house, Save some and Save the
   most landed within 0.2 points of the perfect-model result on both houses (e.g. radiator
