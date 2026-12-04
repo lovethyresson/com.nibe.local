@@ -21,6 +21,32 @@ several made the fit clearly worse.
   - each indoor sensor on its own against the average (a kitchen or a room near a radiator);
   - a closed-loop replay of 1–3 Dec with and without the profile: does it remove the warm nights?
   - Stop if the gain is within the noise, or sits in one sensor only.
+- **Results, 4 Dec** (`dev/fit-daily-gains.mjs`, 3 h open-loop error on unseen days, four cut dates):
+  | Cut | No profile | Time of day | Change in heat | Both |
+  |---|---|---|---|---|
+  | 20 Nov | 0.247 | 0.233 | 0.279 | 0.240 |
+  | 24 Nov | 0.261 | 0.208 | 0.258 | 0.210 |
+  | 27 Nov | 0.277 | 0.215 | 0.265 | 0.211 |
+  | 30 Nov | 0.286 | 0.223 | 0.278 | 0.219 |
+  The time of day carries it; the change in heat delivered adds nothing (not the model's heat
+  response). Better on most unseen days (7 of 8 from the 27 Nov cut), worse on a few. A profile per
+  day type did not help (two days off to learn from): one profile for every day. Learned before
+  20 Nov it gains least, and makes 20–24 Nov worse: keep the learning window recent (14 days).
+  Per sensor: not run (the history has the average only; which two Homey sensors Autopilot reads
+  is in the Heating device's store).
+- [ ] **Build plan (for Monday 7 Dec, with the range settings):**
+  - Learn: in the collector's hourly fit, two harmonics of the local day fitted to the fitted
+    model's 3 h open-loop errors over the last 14 days (the dev script's least squares), kept in
+    the model file with its gain.
+  - Gate (like the sun): plans use it only while it beats no profile on the last 3 days, which it
+    does not learn from.
+  - Use: `ForecastSlot.gains?` (kW, mean zero over the day); `stepHouse` adds it to the heat that
+    warms the air, `pumpHeat` takes it off the heat the curve must give. The level is untouched:
+    the profile averages to zero over a day.
+  - Log: "Autopilot model:" says the profile's size, peak hours and gate; owner text unchanged.
+  - Tests: the fit recovers a known profile on a simulated house with a daily gain; the gate
+    passes and fails; a plan with an evening gain pre-heats less the night before.
+  - Range settings in the same build: weight 3 and margin 0 for all three, shifts ±10 / ±15 / ±20 K.
 - [ ] **3. If it holds**: the profile in the model as a learned term, gated like the sun (it plans only
   once it beats no profile on unseen days). In the shadow first; live only after the comfort week ends
   (8 Dec) and on the maintainer's OK. Mock any owner text first.
