@@ -1218,6 +1218,23 @@ Runs every 15 min and on new prices or weather. Horizon: 24–36 h of slots.
 
   Gross savings run 5–25 %; the rest is time spent cooler than doing nothing, which this
   yardstick charges for. Doubling the spot spread roughly doubles the result.
+- **Rerun 2026-12-04 on the live ranges** (`dev/evaluate-presets.mjs --shift-only`: Comfortable
+  ±0.5, Balanced ±1.5, Prioritize savings ±3 °C, the live shift limits and weights; 26 real days
+  7 Nov – 2 Dec at the all-in prices in the maintainer's history, a fixed weather shape around 3 °C,
+  comfort 22.5 °C). "Fair" as above; the table above used the old presets and is superseded.
+
+  | House | Comfortable | Balanced | Prioritize savings | worst day, savings |
+  |---|---|---|---|---|
+  | maintainer's (fitted model, learned curve) | 2.2 % | 2.7 % | 1.0 % | −14.4 % |
+  | radiator (sim, lever 0.45·H) | 1.9 % | 2.8 % | 1.7 % | −8.5 % |
+  | slab (sim) | 2.4 % | 3.6 % | 2.5 % | −8.0 % |
+  | west-facing (sim) | 1.4 % | 2.3 % | 1.1 % | −11.2 % |
+
+  On the maintainer's house the old ranges (±3 / ±6 °C) give the same figures to the decimal:
+  indoor stays within 22.1–23.8 °C either way, so the range never binds and halving it costs
+  nothing here. Prioritize savings scores below Balanced on every house, with bad worst days: its
+  low comfort weight (0.4) lets it swing, and the fair yardstick charges the swings. That, not the
+  range, is what its weeks from 11 Dec test.
 - **Model error barely matters to the plan.** Planned with a model learned passively, with
   "Don't know", or from the wrong answers, and applied to the true house, Save some and Save the
   most landed within 0.2 points of the perfect-model result on both houses (e.g. radiator
