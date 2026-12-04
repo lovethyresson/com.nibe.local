@@ -22,11 +22,11 @@ import {KWH_PER_LITRE, LearnedHousehold, STARTER_DAYS, learn, learnedHousehold, 
 import {fetchTankInsights, pointsFromInsights} from './autopilot/hotwater-insights';
 import {DAY_TYPE_SETTING, DEFAULT_DAY_TYPE, DayTypeState, awayOn, dayTypeAt, homeDayTypeAt, readDayType, typeSet} from './autopilot/day-type';
 import {Sample} from './autopilot/history';
-import {DEFAULT_PROFILE, HeatingFeed, LiveMode, PumpFacts, StopReason, VERIFY_GAP_MS, VERIFY_TRIES, liveMode, profileLimits, rangeFacts, readResume, storedRange, sunTrust, surplusPrices, withHotwater} from './autopilot/live';
+import {DEFAULT_PROFILE, FeedSnapshot, HeatingFeed, LiveMode, PumpFacts, StopReason, VERIFY_GAP_MS, VERIFY_TRIES, liveMode, profileLimits, rangeFacts, readResume, storedRange, sunTrust, surplusPrices, withHotwater} from './autopilot/live';
 import {AUTOPILOT_FUNCTIONS, SMART_MODE_STORE, SmartFunction, SmartMode, autopilotRuns, shownSmartMode, smartMode, smartModeWrites, spaOn} from './autopilot/smart-mode';
 import {HeatingStatus, heatingStatus, learningText, priceShift} from './autopilot/heating-status';
 import {PeriodWatch, pricePeriods, startedTrigger} from './autopilot/heating-flows';
-import {AWAY_UNTIL_SETTING, awayUntilLabel, readAwayUntil} from './autopilot/away';
+import {AWAY_DEFAULT_C, AWAY_UNTIL_SETTING, awayUntilLabel, readAwayUntil} from './autopilot/away';
 import {forecastCorrection} from './autopilot/outdoor';
 import {awayAt, handOver, readLevel, restartResponse} from './autopilot/level';
 import {CurveStore, DEFAULT_STEP_K, RECOMMEND_MIN_DAYS, RECOMMEND_WINDOW_DAYS, REPEAT_DAYS, curveVerdict, isNews, noteDay, choiceAppliesStart, readCurveStore, startCurve, startFineTune, startRecommendation, trimShiftFor} from './autopilot/curve-advice';
@@ -37,6 +37,7 @@ import {ComfortDay, ComfortSlot, addComfortSlot, readComfortDays} from './autopi
 import {ENERGY_ROLES, EnergyWidgetData, HeatingGraph, dayCostText, energyChart, heatingSeries, useToday} from './autopilot/energy';
 import {NowKind, OVERVIEW_KINDS, OverviewData, OverviewFact, OverviewKind, OverviewNow, OverviewTile, overviewData, plannedAhead} from './autopilot/overview';
 import {SLOT_MS, localDate, localMinutes, slotOf} from './autopilot/prices';
+import {CarnotError, PlanCharge, dayPayload, heatingReason, monthPayload, planPayload, slotsOfDate} from './carnot';
 import {CALIBRATE_MAX_DAYS, CHECK_DAYS, CurveView, SettleEvent, SettleState, Step, calibrateDay, change, checkedWhileSettling, daysAfter, daysBetween, readSettle,
     changedSince, scoreDay, projectSettle, settleDone, settleProgress, stepOf, streak, MIN_COVERAGE, SETPOINT_MOVED_K, SETTLED_DAYS} from './autopilot/settling';
 import {CostCheckData, CostDay, PlannedCost, addDay, chargeCosts, costCheckData, costDay, fillActual} from './autopilot/cost-check';
@@ -94,8 +95,6 @@ const STUCK_DAYS = 14;
 const RESUME_STORE = 'autopilotHeatingResume';
 // The Away return whose warm-up has started (live.ts `warmingFor`).
 const WARMING_STORE = 'autopilotWarmingFor';
-// The Away temperature until the owner sets one.
-const AWAY_DEFAULT_C = 17;
 /** Device store key (Hot water): setup's household answers, Autopilot hot water's starting profile. */
 const HOUSEHOLD_STORE = 'autopilotHotwaterHousehold';
 /** Hot water device store: "Always keep at least", litres of 40 °C water; 0 leaves it to the pump.
@@ -4288,6 +4287,136 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             season: this.role === 'heating' ? this.heatingSeason(today) : undefined,
             spread: priceHistoryFor(this.homey, (...args) => this.log(...args)).spreads(),
         });
+    }
+
+    // ---- Carnot API v1 (lib/carnot.ts, app.ts `carnot`): reads, and writes through the owner's paths ----
+
+    /** Heating: the status the Heating device shows, as codes. */
+    carnotHeating(now: number) {
+        const setpoint = Number(this.getCapabilityValue('target_temperature'));
+        const indoor = Number(this.getCapabilityValue('measure_temperature'));
+        const range = this.heatingRange();
+        const state = this.smartMode() !== 'off' ? this.heatingFeed?.state : undefined;
+        const house = this.autopilot?.houseSummary();
+        const {status, reason} = state ? this.carnotReason(state, now)
+            : {status: 'off' as const, reason: {code: 'off', params: {}, text: this.homey.__('autopilot.heating.status_name.off')}};
+        return {
+            indoor: Number.isFinite(indoor) ? Math.round(indoor * 10) / 10 : null,
+            setpoint: Number.isFinite(setpoint) ? setpoint : null,
+            status, reason, range,
+            ...status === 'learning' && house ? {learning: {day: house.day, of: house.expect}} : {},
+            ...status === 'paused' && state?.stopped ? {paused: {code: state.stopped, text: reason.text}} : {},
+        };
+    }
+
+    private carnotReason(state: FeedSnapshot, at: number) {
+        return heatingReason(state, at, this.autopilot?.houseSummary(), {
+            t: (key, tokens) => this.homey.__(`autopilot.heating.status.${key}`, tokens),
+            time: this.clock, on: (ms) => this.clockOn(ms), temp: (c) => this.celsius(c)});
+    }
+
+    /** Heating: the plan in force, with hot water's heatings beside it. Undefined without one. */
+    carnotPlan(now: number, hotwater: PlanCharge[], pricesUntil?: number) {
+        const state = this.smartMode() !== 'off' ? this.heatingFeed?.state : undefined;
+        const setpoint = Number(this.getCapabilityValue('target_temperature'));
+        if (!state || !Number.isFinite(setpoint)) return undefined;
+        return planPayload({state, now, setpoint, limits: this.heatingLimits(), pricesUntil, hotwater,
+            reason: (at) => this.carnotReason(state, at).reason});
+    }
+
+    /** Heating: the plan's prices from now, for the price summary. */
+    carnotPrices(): {at: number; price: number | undefined}[] {
+        // A feed stopped by Smart mode Off keeps its last forecast: not today's prices.
+        const state = this.smartMode() !== 'off' ? this.heatingFeed?.state : undefined;
+        if (state?.slot === undefined || !state.forecast) return [];
+        return state.forecast.map((f, k) => ({at: (state.slot! + k) * SLOT_MS, price: f.price}));
+    }
+
+    /** Heating: the setpoint's limits, from the thermostat capability. */
+    carnotSetpointLimits(): {min: number; max: number} {
+        const options = this.getCapabilityOptions('target_temperature') ?? {};
+        return {min: Number.isFinite(options.min) ? options.min : 5, max: Number.isFinite(options.max) ? options.max : 30};
+    }
+
+    /** Heating: the thermostat, as the owner sets it in Homey. */
+    async carnotSetSetpoint(celsius: number) {
+        await this.triggerCapabilityListener('target_temperature', celsius);
+    }
+
+    /** Heating: the Away temperature, and setting it as the owner does on the device. */
+    carnotAwayTemperature(): number {
+        const c = Number(this.getCapabilityValue(AUTOPILOT_AWAY_TEMPERATURE_CAPABILITY));
+        return Number.isFinite(c) ? c : AWAY_DEFAULT_C;
+    }
+
+    /** Whether this device keeps an Away temperature: Autopilot heating is on. */
+    carnotHasAwayTemperature(): boolean {
+        return this.hasCapability(AUTOPILOT_AWAY_TEMPERATURE_CAPABILITY);
+    }
+
+    async carnotSetAwayTemperature(celsius: number) {
+        if (!this.hasCapability(AUTOPILOT_AWAY_TEMPERATURE_CAPABILITY)) throw new CarnotError('unavailable', 'Autopilot heating is off');
+        await this.triggerCapabilityListener(AUTOPILOT_AWAY_TEMPERATURE_CAPABILITY, celsius);
+    }
+
+    /** Heating or hot water: the savings ledger's month. */
+    carnotMonth(month: string) {
+        const days: SavingsDay[] = Array.isArray(this.getStoreValue(SAVINGS_STORE)) ? this.getStoreValue(SAVINGS_STORE) : [];
+        const firstLive = this.getStoreValue(FIRST_LIVE_STORE);
+        const baseline = this.getStoreValue(BASELINE_STORE) as Baseline | null;
+        const live = typeof firstLive === 'number' ? firstLive : undefined;
+        return monthPayload(days, month, baseline ?? undefined, live,
+            live === undefined ? undefined : localDate(live, this.homey.clock.getTimezone()));
+    }
+
+    /** Heating: a local date's hours from the 15-minute history. */
+    carnotDay(date: string) {
+        const history = this.autopilot?.snapshot();
+        if (!history) throw new CarnotError('unavailable', 'no heating history on this heat pump');
+        const timeZone = this.homey.clock.getTimezone();
+        return dayPayload(slotsOfDate(date, (ms) => localDate(ms, timeZone)), (slot) => history.get(slot));
+    }
+
+    /** Hot water: the tank now and the next heating. */
+    carnotHotwater(now: number) {
+        const o = autopilotRuns(this.smartMode()) ? this.hotwaterAutopilot?.outlook(Math.floor(now / SLOT_MS), 1) : undefined;
+        const litres = this.tankLitresNow(o?.litres);
+        const n = o?.next;
+        return {
+            litres: Number.isFinite(litres) ? Math.round(litres!) : null,
+            next: n ? {at: n.at, until: n.at + n.minutes * 60_000, targetC: n.targetC ?? null, reason: n.reason, running: n.running} : null,
+        };
+    }
+
+    /** Hot water: the plan's heatings, and where its known prices end. */
+    carnotCharges(now: number): {charges: PlanCharge[]; pricesUntil?: number} {
+        if (!autopilotRuns(this.smartMode()) || !this.hotwaterAutopilot) return {charges: []};
+        const charges = this.hotwaterAutopilot.plannedCharges(now).map((c) => ({from: c.at, to: c.at + c.minutes * 60_000,
+            targetC: Number.isFinite(c.targetC) ? c.targetC : null, reason: c.reason, solar: c.surplusShare, done: c.done}));
+        return {charges, pricesUntil: this.hotwaterAutopilot.pricesUntil()};
+    }
+
+    /** Hot water: the prices it plans with, for the price summary when heating has none. */
+    carnotHotwaterPrices(now: number): {at: number; price: number | undefined}[] {
+        const from = Math.floor(now / SLOT_MS);
+        const o = this.hotwaterAutopilot?.outlook(from, 96);
+        return (o?.slots ?? []).map((s, k) => ({at: (from + k) * SLOT_MS, price: s.price}));
+    }
+
+    /** The currency the savings ledger counts in, as the savings widgets show it. */
+    carnotCurrency(): string {
+        return String(this.getStoreValue(SAVINGS_CURRENCY_STORE) ?? '');
+    }
+
+    carnotReserveMax(): number {
+        return MAX_RESERVE_LITRES;
+    }
+
+    /** Hot water: More hot water on or off, as the owner switches it on the device. */
+    async carnotBoost(on: boolean) {
+        const name = this.profile.autopilotHotwater?.more;
+        if (!name || !this.hasCapability(name)) throw new CarnotError('unavailable', 'More hot water is not on this device');
+        await this.triggerCapabilityListener(name, on);
     }
 
     // ---- Away: the thermostat goes to the Away temperature and comes back ----

@@ -1,4 +1,4 @@
-/** The app's Web API: one read-only endpoint that returns exactly what a dashboard widget is sent,
+/** The app's Web API: Carnot's routes (below), and one read-only endpoint that returns exactly what a dashboard widget is sent,
  *  so the maintainer (or Claude) can check a widget against live data without a phone:
  *  GET /api/app/com.nibe.local/widget/<savings|savings_hotwater|autopilot|hotwater_use|hotwater_tank|energy|cost_check|day_plan|overview|crashes>?device=<data id>.
  *  It needs an owner's token like any app endpoint, and writes nothing. */
@@ -19,5 +19,25 @@ module.exports = {
       case 'crashes': return app.crashJournal();
       default: throw new Error(`No widget ${params.id}`);
     }
+  },
+
+  // Carnot API v1 (lib/carnot.ts, app.ts `carnot`): the companion web app's routes. Not public:
+  // Homey checks the owner's session, which needs `homey.app.control`.
+  async carnotGet({homey, params, query}: {homey: any; params: {route: string}; query: Record<string, unknown>}) {
+    if (!['meta', 'status', 'plan', 'settings'].includes(params.route)) throw new Error(`not_found: no route ${params.route}`);
+    return homey.app.carnot(params.route, query);
+  },
+  async carnotHistory({homey, params, query}: {homey: any; params: {kind: string}; query: Record<string, unknown>}) {
+    if (params.kind !== 'month' && params.kind !== 'day') throw new Error(`not_found: no route history/${params.kind}`);
+    return homey.app.carnot(`history/${params.kind}`, query);
+  },
+  async carnotSettings({homey, query, body}: {homey: any; query: Record<string, unknown>; body: unknown}) {
+    return homey.app.carnot('settings/write', query, body);
+  },
+  async carnotAway({homey, query, body}: {homey: any; query: Record<string, unknown>; body: unknown}) {
+    return homey.app.carnot('away', query, body);
+  },
+  async carnotBoost({homey, query, body}: {homey: any; query: Record<string, unknown>; body: unknown}) {
+    return homey.app.carnot('hotwater/boost', query, body);
   },
 };

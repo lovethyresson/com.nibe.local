@@ -67,6 +67,26 @@
     "getWidgetData": {
       "method": "GET",
       "path": "/widget/:id"
+    },
+    "carnotHistory": {
+      "method": "GET",
+      "path": "/carnot/v1/history/:kind"
+    },
+    "carnotGet": {
+      "method": "GET",
+      "path": "/carnot/v1/:route"
+    },
+    "carnotSettings": {
+      "method": "POST",
+      "path": "/carnot/v1/settings"
+    },
+    "carnotAway": {
+      "method": "POST",
+      "path": "/carnot/v1/away"
+    },
+    "carnotBoost": {
+      "method": "POST",
+      "path": "/carnot/v1/hotwater/boost"
     }
   },
   "flow": {

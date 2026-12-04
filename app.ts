@@ -2,6 +2,11 @@ import Homey from 'homey';
 import {announceRelease} from './lib/release-announcements';
 import {errorEntry, readJournal, record} from './lib/crash-journal';
 import {CONSENT_SETTING, SHOWN_SETTING, analyticsConsent, appVersion, initAnalytics, noteShown, refreshConsent, track} from './lib/analytics';
+import {API_VERSIONS, CarnotError, fresh, priceSummary, readAwayRequest, readBoostRequest, readDateQuery, readSettingsPatch} from './lib/carnot';
+import {DAY_TYPE_SETTING, awayOn, readDayType} from './lib/autopilot/day-type';
+import {AWAY_DEFAULT_C, AWAY_UNTIL_SETTING, readAwayUntil} from './lib/autopilot/away';
+
+const STARTING_S = 120;
 
 class NibeApp extends Homey.App {
 
@@ -294,6 +299,131 @@ class NibeApp extends Homey.App {
     } catch (error) {
       this.error('Getting started widget:', error);
       return line('autopilot.widget.error');
+    }
+  }
+
+  // ---- Carnot API v1 (api.ts, lib/carnot.ts): the companion web app's own routes ----
+
+  /** Every device of every pump, by pump host (the address setting). */
+  private pumps(): Map<string, any[]> {
+    const out = new Map<string, any[]>();
+    for (const d of Object.values(this.homey.drivers.getDrivers()).flatMap((driver: any) => driver.getDevices() as any[])) {
+      const host = String(d.getSettings?.().address ?? '');
+      if (!host) continue;
+      out.set(host, [...out.get(host) ?? [], d]);
+    }
+    return out;
+  }
+
+  /** One pump's devices by role: `pump` names its host, the first pump when left out. */
+  private carnotPump(pump: unknown): {host: string; by: (role: string) => any} {
+    const pumps = this.pumps();
+    if (!pumps.size && process.uptime() < STARTING_S) throw new CarnotError('starting', 'the app is starting, try again shortly');
+    const host = pump === undefined || pump === '' ? [...pumps.keys()][0] : String(pump);
+    const devices = host === undefined ? undefined : pumps.get(host);
+    if (!devices) throw new CarnotError('not_found', 'no such heat pump', 'pump');
+    return {host, by: (role) => devices.find((d) => d.role === role)};
+  }
+
+  private carnotNeed(device: any, what: string): any {
+    if (!device) throw new CarnotError('unavailable', `${what} is not paired on this heat pump`);
+    return device;
+  }
+
+  /** The home's Away, as Main's switch and the Flow cards hold it. */
+  private carnotAway(heating: any) {
+    const on = awayOn(readDayType(this.homey.settings.get(DAY_TYPE_SETTING)));
+    const until = on ? readAwayUntil(this.homey.settings.get(AWAY_UNTIL_SETTING)) : undefined;
+    return {on, until: until ?? null, temperature: heating ? heating.carnotAwayTemperature() : AWAY_DEFAULT_C};
+  }
+
+  private carnotSettings(heating: any, hotwater: any) {
+    return {
+      heating: heating ? {range: heating.heatingRange(), setpoint: Number(heating.getCapabilityValue('target_temperature')), sensors: []} : null,
+      hotwater: hotwater ? {reserve: hotwater.reserveLitres(), maxC: null} : null,
+      away: {defaultTemperature: heating ? heating.carnotAwayTemperature() : AWAY_DEFAULT_C},
+    };
+  }
+
+  /** One Carnot route. Throws `CarnotError` (code first in the message) for Homey to answer 500. */
+  async carnot(route: string, query: Record<string, unknown> = {}, body?: unknown) {
+    const now = Date.now();
+    if (route === 'meta') {
+      const timezone = this.homey.clock.getTimezone();
+      const pumps = [...this.pumps()].map(([host, devices]) => {
+        const by = (role: string) => devices.find((d) => d.role === role);
+        return {pump: host, model: String(devices[0]?.getSettings?.().heatpump_type ?? ''),
+          functions: devices.map((d) => d.role),
+          autopilot: {...by('heating') ? {heating: by('heating').smartMode()} : {}, ...by('hotwater') ? {hotwater: by('hotwater').smartMode()} : {}}};
+      });
+      const ledger = [...this.pumps().values()].flat().find((d) => d.role === 'heating' || d.role === 'hotwater');
+      return {api: API_VERSIONS, app: {version: appVersion()},
+        homey: {name: '', language: this.homey.i18n.getLanguage(), timezone, currency: ledger?.carnotCurrency() ?? ''}, pumps};
+    }
+    const {by} = this.carnotPump(query.pump);
+    const heating = by('heating'), hotwater = by('hotwater');
+    switch (route) {
+      case 'status': {
+        const prices = heating?.carnotPrices() ?? [];
+        return fresh({
+          heating: heating ? heating.carnotHeating(now) : null,
+          hotwater: hotwater ? hotwater.carnotHotwater(now) : null,
+          away: this.carnotAway(heating),
+          price: priceSummary(prices.length ? prices : hotwater?.carnotHotwaterPrices(now) ?? [], now),
+        }, now);
+      }
+      case 'plan': {
+        const h = this.carnotNeed(heating, 'Heating');
+        const water = hotwater?.carnotCharges(now) ?? {charges: []};
+        const plan = h.carnotPlan(now, water.charges, water.pricesUntil);
+        if (!plan) throw new CarnotError('unavailable', 'Autopilot heating has no plan yet');
+        return fresh(plan, now);
+      }
+      case 'history/month':
+        // Heating's savings, or hot water's on a pump without Heating.
+        return fresh(this.carnotNeed(heating ?? hotwater, 'Heating or Hot water').carnotMonth(readDateQuery(query.month, 'month')), now);
+      case 'history/day':
+        return fresh(this.carnotNeed(heating, 'Heating').carnotDay(readDateQuery(query.date, 'date')), now);
+      case 'settings':
+        return this.carnotSettings(heating, hotwater);
+      case 'settings/write': {
+        const patch = readSettingsPatch(body, {setpoint: heating?.carnotSetpointLimits() ?? {min: 5, max: 30},
+          reserveMax: hotwater?.carnotReserveMax() ?? 0});
+        // Every device a field needs, before anything is written.
+        if (patch.heating || patch.away) this.carnotNeed(heating, 'Heating');
+        if (patch.hotwater) this.carnotNeed(hotwater, 'Hot water');
+        if (patch.away?.defaultTemperature !== undefined && !heating.carnotHasAwayTemperature())
+          throw new CarnotError('unavailable', 'the Away temperature needs Autopilot heating');
+        if (patch.heating?.range !== undefined) await heating.setAutopilotProfile(patch.heating.range);
+        if (patch.heating?.setpoint !== undefined) await heating.carnotSetSetpoint(patch.heating.setpoint);
+        if (patch.hotwater?.reserve !== undefined) await hotwater.setReserve(patch.hotwater.reserve);
+        if (patch.away?.defaultTemperature !== undefined) await heating.carnotSetAwayTemperature(patch.away.defaultTemperature);
+        return this.carnotSettings(heating, hotwater);
+      }
+      case 'away': {
+        const request = readAwayRequest(body, now);
+        const main = by('main') ?? heating ?? hotwater;
+        const driver = this.carnotNeed(main, 'Main')?.driver;
+        if (!request.on) {
+          await driver.setAway(false, undefined, 'device');
+          return this.carnotAway(heating);
+        }
+        // The trip's temperature first, so the thermostat goes straight to it. Without Autopilot
+        // heating there is no Away temperature: Away is hot water's alone, and the temperature moot.
+        if (request.temperature !== undefined && heating?.carnotHasAwayTemperature()) await heating.carnotSetAwayTemperature(request.temperature);
+        const kept = this.carnotAway(heating);
+        const until = request.until === undefined ? (kept.on ? kept.until : null) : request.until;
+        await driver.setAway(true, until ?? undefined, 'device');
+        return this.carnotAway(heating);
+      }
+      case 'hotwater/boost': {
+        const request = readBoostRequest(body);
+        const water = this.carnotNeed(hotwater, 'Hot water');
+        await water.carnotBoost(request.on);
+        return water.carnotHotwater(Date.now());
+      }
+      default:
+        throw new CarnotError('not_found', `no route ${route}`);
     }
   }
 

@@ -1092,6 +1092,17 @@ export class HotwaterAutopilot {
         };
     }
 
+    /** The plan's charges for Carnot's Plan page (lib/carnot.ts), each with whether it is over.
+     *  Reads only. */
+    plannedCharges(now: number): (ChargeFacts & {done: boolean})[] {
+        return (this.morningPlan?.charges ?? []).map((c) => ({...c, done: c.at + c.minutes * 60_000 <= now}));
+    }
+
+    /** Where the known prices end, as the plan in force saw them. */
+    pricesUntil(): number | undefined {
+        return this.morningPlan?.until;
+    }
+
     /** The slots [from, from + n) for the hot water widgets: the charges (`outlook`), the litres
      *  read behind now and planned from now, and per hour the litres drawn and expected. */
     tank(from: number, n: number): TankView | undefined {

@@ -6,6 +6,8 @@
 import {dateFormat, localeDate, localeTime} from '../intl';
 
 export const AWAY_UNTIL_SETTING = 'autopilotAwayUntil';
+/** The Away temperature until the owner sets one, °C. */
+export const AWAY_DEFAULT_C = 17;
 
 /** The stored end time, or undefined when Away has none. */
 export function readAwayUntil(stored: unknown): number | undefined {
