@@ -1221,20 +1221,23 @@ Runs every 15 min and on new prices or weather. Horizon: 24–36 h of slots.
 - **Rerun 2026-12-04 on the live ranges** (`dev/evaluate-presets.mjs --shift-only`: Comfortable
   ±0.5, Balanced ±1.5, Prioritize savings ±3 °C, the live shift limits and weights; 26 real days
   7 Nov – 2 Dec at the all-in prices in the maintainer's history, a fixed weather shape around 3 °C,
-  comfort 22.5 °C). "Fair" as above; the table above used the old presets and is superseded.
+  comfort 22.5 °C). The table above used the old presets and is superseded. Measured **at the same
+  average**, the owner's promise: a day owes heat only when its mean indoor ends under doing
+  nothing's, or less heat is stored at the end; warm hours pay back cold ones.
 
-  | House | Comfortable | Balanced | Prioritize savings | worst day, savings |
-  |---|---|---|---|---|
-  | maintainer's (fitted model, learned curve) | 2.2 % | 2.7 % | 1.0 % | −14.4 % |
-  | radiator (sim, lever 0.45·H) | 1.9 % | 2.8 % | 1.7 % | −8.5 % |
-  | slab (sim) | 2.4 % | 3.6 % | 2.5 % | −8.0 % |
-  | west-facing (sim) | 1.4 % | 2.3 % | 1.1 % | −11.2 % |
+  | House | Comfortable | Balanced | Prioritize savings | worst day, savings | savings' day mean |
+  |---|---|---|---|---|---|
+  | maintainer's (fitted model, learned curve) | 2.4 % | 3.0 % | 1.2 % | −14.4 % | +0.13 K |
+  | radiator (sim, lever 0.45·H) | 2.0 % | 3.3 % | 2.2 % | −8.5 % | +0.10 K |
+  | slab (sim) | 2.5 % | 3.8 % | 2.7 % | −8.0 % | 0.00 K |
+  | west-facing (sim) | 1.5 % | 2.7 % | 1.6 % | −11.2 % | +0.13 K |
 
-  On the maintainer's house the old ranges (±3 / ±6 °C) give the same figures to the decimal:
-  indoor stays within 22.1–23.8 °C either way, so the range never binds and halving it costs
-  nothing here. Prioritize savings scores below Balanced on every house, with bad worst days: its
-  low comfort weight (0.4) lets it swing, and the fair yardstick charges the swings. That, not the
-  range, is what its weeks from 11 Dec test.
+  The earlier "fair" yardstick (cold hours owed, warm hours not credited) gave 0.1–0.5 points less;
+  it did not cause Prioritize savings' low score. That range spends more than Balanced: its low comfort
+  weight (0.4) lets the planner store heat it credits at the mean price, the day's mean runs warmer
+  (+0.1 K) and the extra heat is lost, so some days cost more than doing nothing. On the maintainer's
+  house the old ranges (±3 / ±6 °C) give the same figures: indoor stays within 22.1–23.8 °C, so the
+  range never binds.
 - **Model error barely matters to the plan.** Planned with a model learned passively, with
   "Don't know", or from the wrong answers, and applied to the true house, Save some and Save the
   most landed within 0.2 points of the perfect-model result on both houses (e.g. radiator

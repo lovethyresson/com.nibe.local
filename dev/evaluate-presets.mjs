@@ -2,6 +2,9 @@
 // Offline: no pump, no Homey writes. Closed loop: replan every hour over 24 h (the next day's
 // prices as look-ahead), apply the first hour through the actuator, step the house, repeat.
 //
+// --shift-only leads with the saving at the same average: the plan's electricity plus, only when the
+// day's mean indoor ends under the reference's or less heat is stored at the end, that heat bought
+// back at the day's mean price (warm hours pay back cold ones, as the owner is promised).
 // Saving is "fair": the plan's electricity plus any warmth it leaves owing (lower mean indoor,
 // less stored heat at the end) bought back at the day's mean price, against doing nothing
 // (lib/autopilot/planner.ts `fairCost`). A cooler house saves nothing here. Steadiness is reported
@@ -158,8 +161,16 @@ function score(house, run, ref) {
         + run.ti.reduce((a, t, k) => a + house.heatLoss * 0.25 * Math.max(0, refTi[k] - t), 0);
     const owed = owedAgainst(ref.ti, ref.tiEnd, ref.tmEnd);
     const capped = owedAgainst(ref.ti.map((t) => Math.min(t, comfort)), Math.min(ref.tiEnd, comfort), ref.tmEnd);
+    // Same average (the owner's promise: the day's average stays at the temperature, the range is
+    // how far it may move): heat is owed only when the day's mean indoor ends under the reference's,
+    // or the house ends the day with less heat stored. Warm hours pay back cold ones.
+    const meanShort = Math.max(0, mean(ref.ti) - mean(run.ti));
+    const sameAvgOwed = house.heatLoss * 0.25 * run.ti.length * meanShort
+        + Math.max(0, house.ci * (ref.tiEnd - run.tiEnd) + house.cm * (ref.tmEnd - run.tmEnd));
     return {fair: 1 - (run.cost + owed / COP * mean(run.prices)) / ref.cost, gross: 1 - run.cost / ref.cost,
-        atComfort: 1 - (run.cost + capped / COP * mean(run.prices)) / ref.cost};
+        atComfort: 1 - (run.cost + capped / COP * mean(run.prices)) / ref.cost,
+        sameAvg: 1 - (run.cost + sameAvgOwed / COP * mean(run.prices)) / ref.cost, meanShort,
+        meanDiff: mean(run.ti) - mean(ref.ti)};
 }
 
 console.log(`${days.length - 1} days with look-ahead, ${days[0]?.date} → ${days.at(-2)?.date}, price = ${formula}, lever ${leverShare}·H, ${auto ? `Auto, stop ${thresholds.stopHeating} °C` : 'Manual'}, comfort ${comfort} °C, `
@@ -193,7 +204,11 @@ for (const [name, house] of Object.entries(houses)) {
         const s = runs.map((r, i) => score(house, r, held[i]));
         const all = runs.flatMap((r) => r.biases);
         const heatDiff = runs.map((r, i) => r.heat / held[i].heat - 1);
-        console.log(`${name.padEnd(9)} ${('live ' + id).padEnd(16)} lever ${(pump.lever * 1000).toFixed(0)} W/K; fair ${pct(mean(s.map((r) => r.fair)))}`
+        console.log(`${name.padEnd(9)} ${('live ' + id).padEnd(16)} same average ${pct(mean(s.map((r) => r.sameAvg)))}`
+            + ` (best day ${pct(Math.max(...s.map((r) => r.sameAvg)))}, worst ${pct(Math.min(...s.map((r) => r.sameAvg)))},`
+            + ` days under the reference's average ${s.filter((r) => r.meanShort > 0.05).length}/${s.length},`
+            + ` day mean vs reference ${(mean(s.map((r) => r.meanDiff)) >= 0 ? '+' : '')}${mean(s.map((r) => r.meanDiff)).toFixed(2)} K);`
+            + ` lever ${(pump.lever * 1000).toFixed(0)} W/K; fair ${pct(mean(s.map((r) => r.fair)))}`
             + ` (best day ${pct(Math.max(...s.map((r) => r.fair)))}, worst ${pct(Math.min(...s.map((r) => r.fair)))}),`
             + ` gross ${pct(mean(s.map((r) => r.gross)))}; bias ${Math.min(...all)}…${Math.max(...all)} K,`
             + ` pre-heating ${pct(all.filter((b) => b > 0).length / all.length)}, easing off ${pct(all.filter((b) => b < 0).length / all.length)};`
