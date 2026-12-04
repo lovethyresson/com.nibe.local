@@ -32,8 +32,12 @@ several made the fit clearly worse.
   response). Better on most unseen days (7 of 8 from the 27 Nov cut), worse on a few. A profile per
   day type did not help (two days off to learn from): one profile for every day. Learned before
   20 Nov it gains least, and makes 20–24 Nov worse: keep the learning window recent (14 days).
-  Per sensor: not run (the history has the average only; which two Homey sensors Autopilot reads
-  is in the Heating device's store).
+  Per sensor (4 Dec, Homey Insights, the four Brandlarm hall sensors Autopilot averages, 28 Nov –
+  4 Dec, local time): the same daily shape on every floor, warmest around 04–06, coldest around
+  09–11. Ground floor swings most (about 23.5–25.3 °C) and sits about 2 °C above the others
+  (basement about 21.3–22.2, upper floor 22.1–23.1, attic 21.6–22.4). So the profile is the whole
+  house, not one room; the ground floor carries most of it. Separate finding: the 22.5 °C average
+  hides a spread of about 3 °C between floors.
 - [ ] **Build plan (for Monday 7 Dec, with the range settings):**
   - Learn: in the collector's hourly fit, two harmonics of the local day fitted to the fitted
     model's 3 h open-loop errors over the last 14 days (the dev script's least squares), kept in
