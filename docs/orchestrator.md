@@ -152,6 +152,18 @@ App setting `autopilotOrchestratorShadow` = `false` turns it off. About 16 ms a 
 | Save some | 183.4, 6 starts | 183.1, 5 starts | 181.4, tank short 4.4 kWh |
 | Save most | 171.8, 6 starts | 170.4, 5 starts | 170.1, tank short 4.4 kWh |
 
+**Rerun 4 Dec on the halved ranges (Balanced ±1.5, Prioritize savings ±3 °C), 27 Nov – 3 Dec (154 h):**
+
+| Profile | Today (sequential) | v3 | Holistic (try ±3 h) |
+|---|---|---|---|
+| Comfortable | 128.6 kr/day, 17 starts, min 21.74 °C | 128.7, 19 starts, min 21.70 | 127.7, 12 starts, tank short 3.7 kWh |
+| Balanced | 125.3, 17 starts, min 21.46 | 125.1, 18 starts, tank short 2.6 kWh | 124.3, 12 starts, tank short 4.3 kWh |
+| Prioritize savings | 121.2, 18 starts, min 21.05 | 120.8, 16 starts | 120.1, 13 starts, tank short 5.6 kWh |
+
+A milder week, so the daily cost is lower than the first result's; the ranking is the same. v3
+again stays within ±0.5 % of today, and the predicted gain per kept round (1.3–1.9 kr) is still not
+realized. Indoor stays well inside the halved ranges (lowest 21.05 °C under ±3).
+
 v3 is within ±0.5 % of today on this house, as the design expected; its gain has to come from the
 next consumers. **Known flaw, next loop:** each round's score predicts about 2 kr in favour of the
 allocation it keeps, which the closed loop does not realize. Valuing the end heat at the joint cost
