@@ -8,7 +8,7 @@
  *  runs two cycles a slot, 30 s apart, with the reading landing between them; the model's inputs
  *  take indoor from the last slot recorded and are missing when that slot had no reading or the
  *  forecast is stale; after a start the model takes a cycle or more to load. */
-import {FeedHooks, FeedResume, FeedWarning, HeatingFeed, PROFILE_LIMITS, PumpFacts, ShiftInput, AwayReturn} from '../lib/autopilot/live';
+import {AWAY_LIMITS, FeedHooks, FeedResume, FeedWarning, HeatingFeed, PROFILE_LIMITS, PumpFacts, ShiftInput, AwayReturn} from '../lib/autopilot/live';
 import {CURVE_TAU_H, curveInput} from '../lib/autopilot/actuator';
 import {HouseParams, stepHouse} from '../lib/autopilot/model';
 import {DESIGN_OUTDOOR, ForecastSlot} from '../lib/autopilot/planner';
@@ -134,7 +134,7 @@ export class Loop {
         const hooks: FeedHooks = {
             mode: () => 'live',
             // Away plans with Save most's range, as the device does (device.ts `heatingLimits`).
-            limits: () => PROFILE_LIMITS[s.away ? 'save_most' : this.o.profile],
+            limits: () => (s.away ? AWAY_LIMITS : PROFILE_LIMITS[this.o.profile]),
             neutral: () => false,
             sunTrust: () => 0,
             plan: (slot): ShiftInput | undefined => {

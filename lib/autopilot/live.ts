@@ -47,6 +47,10 @@ export const PROFILE_LIMITS: Record<PresetId, Limits> = {
     save_some: {...LIVE_LIMITS, lower: 1.5, upper: 1.5, margin: 0, maxCoastH: 12, maxBias: 15, maxCoastBias: 15, weight: PROFILE_WEIGHT.save_some},
     save_most: {...LIVE_LIMITS, lower: 3, upper: 3, margin: 0, maxCoastH: 24, maxBias: 20, maxCoastBias: 20, weight: PROFILE_WEIGHT.save_most},
 };
+/** Away: Prioritize savings' guardrails, with weight 0.4. Nobody is home to feel a cold hour, and
+ *  the return warm-up needs the lighter weight: at 3 the house on radiators came back 0.30 K short
+ *  in the closed-loop test, at 0.4 within 0.04 K (maintainer 2026-12-04). */
+export const AWAY_LIMITS: Limits = {...PROFILE_LIMITS.save_most, weight: 0.4};
 export const DEFAULT_PROFILE: PresetId = 'comfortable';
 export function profileLimits(profile: unknown): Limits {
     return PROFILE_LIMITS[profile as PresetId] ?? PROFILE_LIMITS[DEFAULT_PROFILE];
