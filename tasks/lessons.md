@@ -687,3 +687,11 @@ A missing log line ("not started (daily limit)") led me to a hang theory and a g
 the Homey (`/userdata/autopilot-….shadow.jsonl`, `ctx.starts`) had the answer all along. Rule: when a
 conclusion rests on something *not* being logged, first confirm the log source had no gap, and read
 the app's own per-slot log before theorising or building.
+
+## Pump thresholds: the pump's own rule, not the app's cap (2026-12-05)
+I twice said a pump in Auto "would have stopped heating" because a fed value passed the stop limit,
+and called 15 °C "the" limit. Wrong on both: Auto judges auto-stop (184) on the moving average (37),
+and 184 is each owner's setting. The fed-value clamp in `actuator.ts` is the app's deliberately
+stricter cap, not the pump's behaviour. Rule: when describing what the pump does, name the register
+the pump itself reads and say the threshold is the owner's setting; keep "what the pump does" and
+"what the app caps" apart.
