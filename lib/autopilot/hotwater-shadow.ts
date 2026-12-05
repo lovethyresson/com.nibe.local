@@ -588,7 +588,7 @@ export function againstPlan(at: number, morning?: DailyPlan, canMove = true, ran
 
 /** The wording key for a start against the plan (under `plan.` and `recap.`), or undefined.
  *  Autopilot heating for use, or under the owner's minimum, ahead of every charge its plan had:
- *  more was used than it expected, since the plan keeps the tank above the minimum. The pump's
+ *  the water went sooner than it planned, since the plan keeps the tank above the minimum. The pump's
  *  own start, excess and legionella say why themselves. Pure. */
 export function planKey(e: ChargeEvent): string | undefined {
     if (!e.plan) return undefined;
