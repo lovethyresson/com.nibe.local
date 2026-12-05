@@ -49,8 +49,6 @@ const eta = Number(option('eta', 0.5));
 const source = option('source', 'ground');
 const brine = Number(option('brine', 1));
 const etaError = Number(option('eta-error', 1));
-const auto = option('mode', 'auto') === 'auto';
-const thresholds = {stopHeating: Number(option('stop', 17)), startCooling: 25};
 const runDp = !flag('no-dp');
 const maxDays = Number(option('days', 1000));
 
@@ -125,7 +123,7 @@ async function runDay(house, truth, day, ahead, limits, arm) {
         let previous = state.bias;
         for (let j = 0; j < m; j++) {
             const fed = arm ? fedValue({real: truthSlots[k + j].te, bias: want[j], previousBias: previous, comfortBias: 0,
-                maxBias: limits.maxBias, maxCoastBias: limits.maxCoastBias, auto, thresholds,
+                maxBias: limits.maxBias, maxCoastBias: limits.maxCoastBias,
                 // --no-ramp: an experiment, how much the actuator's 2 K a slot costs a plan that ignores it.
                 ...(flag('no-ramp') ? {slots: 100} : {})}) : {bias: 0};
             applied.push(fed.bias);
@@ -161,7 +159,7 @@ const daily = (v) => 1 - v.paid / v.ref;
 const pct = (v) => `${(v * 100).toFixed(2)} %`;
 console.log(`${days.length - 1} days, ${days[0]?.date} → ${days.at(-2)?.date}, price = ${formula}, `
     + `${weather ? 'real weather' : `weather shape around ${outdoor} °C`}, pump η ${eta} ${source}${source === 'ground' ? ` (brine ${brine} °C)` : ''}, `
-    + `planner's η ×${etaError}${flag('wrong-house') ? ', planned on a house 30 % off' : ''}, ${auto ? `Auto, stop ${thresholds.stopHeating} °C` : 'Manual'}`);
+    + `planner's η ×${etaError}${flag('wrong-house') ? ', planned on a house 30 % off' : ''}`);
 // One day at a time: run together, the DP's solves would share the clock.
 const each = async (f) => {
     const out = [];

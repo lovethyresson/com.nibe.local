@@ -54,12 +54,10 @@ test('a comfort bias past what a house can need is held at the range', () => {
 });
 
 test('the profile\'s limits are on the shift from the comfort bias', () => {
-    const out = fedValue({real: 0, bias: 12, previousBias: 12, comfortBias: 10, maxBias: 1, maxCoastBias: 1,
-        auto: false, thresholds: {}});
+    const out = fedValue({real: 0, bias: 12, previousBias: 12, comfortBias: 10, maxBias: 1, maxCoastBias: 1});
     assert.equal(out.bias, 11);
     assert.deepEqual(out.clamped, ['max_bias']);
-    const held = fedValue({real: 0, bias: 10, previousBias: 10, comfortBias: 10, maxBias: 0, maxCoastBias: 0,
-        auto: false, thresholds: {}});
+    const held = fedValue({real: 0, bias: 10, previousBias: 10, comfortBias: 10, maxBias: 0, maxCoastBias: 0});
     assert.equal(held.bias, 10);
     assert.deepEqual(held.clamped, []);
 });

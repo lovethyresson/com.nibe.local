@@ -16,7 +16,7 @@
 import {HouseParams} from './model';
 import {ForecastSlot, PlanState, PumpCurve, planShift, simulate} from './planner';
 import {PresetId, presetLimits} from './presets';
-import {ClampReason, PumpThresholds, curveInput, fedValue} from './actuator';
+import {ClampReason, curveInput, fedValue} from './actuator';
 import {FLAG, History} from './history';
 import {WIRED_TAU_H, WiredModel, wiredModel} from './outdoor';
 
@@ -66,9 +66,6 @@ export interface ShadowInput {
     comfort: number;
     /** The real outdoor temperature now. */
     real: number;
-    /** Operating mode Auto (237 = 0). */
-    auto: boolean;
-    thresholds: PumpThresholds;
     /** From the next slot on; sun not yet discounted by any preset's trust. */
     forecast: ForecastSlot[];
     memory: ShadowMemory;
@@ -119,7 +116,7 @@ export function shadowStep(input: ShadowInput): ShadowOutput {
         const plan = planShift(input.house, input.comfort, state, discounted, limits, pump,
             previous.plan.slice(steps - 1));
         const applied = fedValue({real: input.real, bias: plan.biases[0], previousBias: previous.bias,
-            comfortBias: plan.comfort[0], maxBias: limits.maxBias, maxCoastBias: limits.maxCoastBias, auto: input.auto, thresholds: input.thresholds, slots: steps});
+            comfortBias: plan.comfort[0], maxBias: limits.maxBias, maxCoastBias: limits.maxCoastBias, slots: steps});
         out.presets[id] = {
             bias: applied.bias, comfortBias: round(plan.comfort[0], 1), fed: applied.fed, clamped: applied.clamped, reason: plan.reason,
             ahead: AHEAD.map((k) => round(plan.plan.ti[k - 1] ?? NaN)),

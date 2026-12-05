@@ -1,5 +1,13 @@
-/** Bias → the value fed to BT1 (5217), with the profile's limit, the ramp limit and the pump's
- *  auto-stop clamps. Pure. Design: docs/autopilot-plan.md §4.1, §4.5.
+/** Bias → the value fed to BT1 (5217), with the profile's limit and the ramp limit. Pure.
+ *  Design: docs/autopilot-plan.md §4.1, §4.5.
+ *
+ *  No clamp on the pump's Auto thresholds (184 auto-stop heating, 183 start cooling, 185 auto-stop
+ *  additional heat): the pump judges all three on its moving average (37), not on a value fed.
+ *  Price shifting nets out over a day, so the average stays near the real outdoor (on the
+ *  maintainer's pump at most 3.4 K above it, 29 Nov – 5 Dec). Per-value clamps at the owner's
+ *  settings cut Prioritize savings' ease-off on every November day and, with 185 at 5 °C, every
+ *  pre-heat above 5 °C outside, while the pump's own rule would rarely have acted (removed
+ *  2026-12-05). The immersion heater also needs a degree-minute deficit (679) to start.
  *
  *  `bias > 0` pre-heats (the pump sees a colder day), `bias < 0` coasts. Fed = real − bias. */
 
@@ -8,21 +16,6 @@
 export const RAMP_K_PER_SLOT = 2;
 /** The app's guardrail on what 5217 is ever given. */
 export const FED_RANGE = [-50, 60] as const;
-/** The bias the pump takes at outdoor `te` in Auto, as `fedValue` clamps it: no fed value at or
- *  above the stop limit (a mild day past it: no bias at all), and none so cold it unlocks the
- *  immersion heater. Undefined bounds: no limit. The planner plans within them (planner.ts
- *  `ForecastSlot.biasMin`), so it never counts on an ease-off the clamp will cut. */
-export function pumpBounds(te: number, t: PumpThresholds): {biasMin?: number; biasMax?: number} {
-    const warmLimit = Math.min(t.stopHeating ?? Infinity, t.startCooling ?? Infinity) - THRESHOLD_MARGIN;
-    if (te >= warmLimit) return {biasMin: 0, biasMax: 0};
-    const out: {biasMin?: number; biasMax?: number} = Number.isFinite(warmLimit) ? {biasMin: te - warmLimit} : {};
-    if (t.stopAddHeat !== undefined && te > t.stopAddHeat) out.biasMax = Math.max(0, te - (t.stopAddHeat + THRESHOLD_MARGIN));
-    return out;
-}
-
-/** Distance kept from the auto-stop thresholds. */
-export const THRESHOLD_MARGIN = 1;
-
 export interface PumpThresholds {
     /** 184: auto-stop heating, °C. */
     stopHeating?: number;
@@ -44,14 +37,11 @@ export interface ActuatorInput {
     maxCoastBias: number;
     /** The bias that holds comfort (trim.ts); the profile's limits are on the shift from it. */
     comfortBias?: number;
-    /** Operating mode Auto (237 = 0): only then do the thresholds act, so only then clamp. */
-    auto: boolean;
-    thresholds: PumpThresholds;
     /** Slots since the previous decision, for the ramp. */
     slots?: number;
 }
 
-export type ClampReason = 'max_bias' | 'ramp' | 'stop_heating' | 'add_heat' | 'pass_through' | 'range';
+export type ClampReason = 'max_bias' | 'ramp' | 'range';
 
 export interface ActuatorOutput {
     fed: number;
@@ -76,27 +66,6 @@ export function fedValue(input: ActuatorInput): ActuatorOutput {
         clamped.push('ramp');
     }
     let fed = input.real - bias;
-    if (input.auto) {
-        const t = input.thresholds;
-        // Never make the pump think it is warm enough to stop heating or start cooling. The
-        // thresholds are judged on the slow average (37), which is a weighted mean of what was
-        // fed, so keeping every fed value under the limit keeps 37 and its prediction under it.
-        const warmLimit = Math.min(t.stopHeating ?? Infinity, t.startCooling ?? Infinity) - THRESHOLD_MARGIN;
-        if (input.real >= warmLimit) {
-            // Already beyond it for real (a mild day): pass the real value through, no bias.
-            if (bias !== 0) clamped.push('pass_through');
-            bias = 0;
-            fed = input.real;
-        } else if (fed > warmLimit) {
-            fed = warmLimit;
-            clamped.push('stop_heating');
-        }
-        // Never make it think it is cold enough to unlock the immersion heater.
-        if (t.stopAddHeat !== undefined && input.real > t.stopAddHeat && fed < t.stopAddHeat + THRESHOLD_MARGIN) {
-            fed = Math.min(input.real, t.stopAddHeat + THRESHOLD_MARGIN);
-            clamped.push('add_heat');
-        }
-    }
     if (fed < FED_RANGE[0] || fed > FED_RANGE[1]) {
         fed = Math.min(FED_RANGE[1], Math.max(FED_RANGE[0], fed));
         clamped.push('range');

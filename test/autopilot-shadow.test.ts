@@ -13,7 +13,7 @@ const peak = (k: number) => (k >= 24 && k < 40 ? 4 : 1);
 const forecastFrom = (from: number): ForecastSlot[] => Array.from({length: 96}, (_, k) => ({te: 2, sun: 0, price: peak(from + k)}));
 const start = steadyState(house, 21, 2);
 const input = (from: number, memory: ShadowMemory) => ({house, pump: {lever: 0.45 * house.heatLoss}, ti: start.ti, tm: start.tm,
-    comfort: 21, real: 2, auto: false, thresholds: {}, forecast: forecastFrom(from), memory});
+    comfort: 21, real: 2, forecast: forecastFrom(from), memory});
 
 test('each slot plans all three presets and carries each one\'s would-be feed', () => {
     let memory: ShadowMemory = {};
@@ -36,18 +36,6 @@ test('each slot plans all three presets and carries each one\'s would-be feed', 
     assert.ok(Math.min(...biases.save_most) < Math.min(...biases.comfortable));
 });
 
-test('in Auto the would-be feed keeps clear of the auto-stop threshold', () => {
-    let memory: ShadowMemory = {};
-    let fed = -Infinity;
-    for (let k = 0; k < 36; k++) {
-        const out = shadowStep({...input(k, memory), real: 12, auto: true, thresholds: {stopHeating: 15},
-            forecast: forecastFrom(k).map((s) => ({...s, te: 12}))});
-        fed = Math.max(fed, ...Object.values(out.presets).map((p) => p!.fed));
-        memory = out.memory;
-    }
-    assert.ok(fed <= 14, `fed ${fed}`);
-});
-
 test('the forecast runs as far as the weather does, with the outdoor correction and the last price carried', () => {
     const weather = new Map([10, 11, 12].map((s) => [s, {te: 1, gtiS: 100, gtiE: 50, gtiW: 0}]));
     const prices = new Map([[8, {price: 3}], [11, {price: 5}]]);
@@ -67,8 +55,8 @@ test('with a learned curve, presets plan on top of the bias that holds comfort',
     // plan buys the cold mass's heat as well (15.8 K against a 9.8 K comfort bias): the end owes
     // the stored heat short of the steady state.
     const tm = steadyState(house, 21, 0, pump).tm;
-    const step = (memory: ShadowMemory) => shadowStep({house, pump, ti: 21, tm, comfort: 21, real: 0, auto: false,
-        thresholds: {}, forecast: cold, memory, curveNow: 0});
+    const step = (memory: ShadowMemory) => shadowStep({house, pump, ti: 21, tm, comfort: 21, real: 0,
+        forecast: cold, memory, curveNow: 0});
     const held = comfortBias(house, pump, 21, 0);
     assert.ok(held > 3, `${held}: the curve alone is short, so holding comfort pre-heats`);
     // Flat prices: nothing to shift, so each preset ramps onto the comfort bias and settles there.
@@ -94,7 +82,7 @@ test('doing nothing feeds the wired BT1, which trails the outdoor temperature', 
     const supply = fitSupplyCurve(Array.from({length: 200}, (_, i) => ({x: -10 + i * 0.15, supply: 40 - 0.5 * (-10 + i * 0.15)})))!;
     const pump = {supply, heatPerSupplyK: 0.25};
     const falling = Array.from({length: 96}, (_, k) => ({te: 5 - k * 0.1, sun: 0, price: 1}));
-    const base = {house, pump, ti: 21, tm: 21, comfort: 21, real: 5, auto: false, thresholds: {}, forecast: falling, memory: {}, curveNow: 5};
+    const base = {house, pump, ti: 21, tm: 21, comfort: 21, real: 5, forecast: falling, memory: {}, curveNow: 5};
     const plain = shadowStep(base).baseline;
     const lagged = shadowStep({...base, wired: {lag: 5, offset: 0}}).baseline;
     // The wired sensor still reads warm as it turns colder, so the pump gives less heat.

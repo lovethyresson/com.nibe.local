@@ -668,7 +668,7 @@ export class AutopilotCollector {
         const out = shadowStep({
             house: fit.params, pump: fit.pump, ti: values.ti,
             // The mass moves slowly: the hourly fit's is close enough, the air is the reading.
-            tm: fit.state.tm, comfort, real: values.te, auto: c.mode === 0, thresholds: c.thresholds,
+            tm: fit.state.tm, comfort, real: values.te,
             forecast, memory: this.shadowMemory, wired: wiredOf(this.history), curveNow, slots,
         });
         this.shadowMemory = out.memory;

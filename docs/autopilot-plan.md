@@ -413,7 +413,7 @@ maintainer's S1155 (ground source, radiators); details in [external-sensors.md](
 | 0.2 | Expiry holds across a Modbus disconnect | No special crash handling |
 | 0.3 | No physical-BT1 copy while feeding | Real outdoor comes from a Homey sensor or the forecast (§4.2) |
 | 0.4 | Calculated supply follows the fed value: τ ≈ 49 min, gain ≈ 0.50 K per K (0.47–0.55, two days, both directions) | Actuator model (§4.5); bias ±20 K buys about ±10 K of supply |
-| 0.5 | Not tested, known: auto-stop 184/185 act in Auto only, on the average 37 | Clamp on 37 in Auto; nothing to clamp in Manual (§4.1) |
+| 0.5 | Not tested, known: auto-stop 184/185 act in Auto only, on the average 37 | No clamps: the pump judges 184/185 on its own average (§4.1, 2026-12-05) |
 | 0.6 | SPA switched off at the display reads 843 = 0 at once, and supply settles flat within 35 min | Mode switch reads 843 back. An app-side write of 843 is first exercised by Repair Verify in M3 |
 | 0.7 | 30 s feed, 1 h and 3 h runs, 0 failures (351 writes in the longest) | 30 s cadence |
 
@@ -514,14 +514,15 @@ Rules:
     That is the authority a ±3 offset never had.
 - **Ramp limit:** at most 2 K per 15 min. Radiators react within an hour, and a hard jump produces
   overshoot and compressor spikes.
-- **Clamps**, in operating mode Auto only (237 = 0; in Manual the thresholds do nothing). Keep the
-  pump's average (37), read live, and its prediction over the planning horizon:
-  - below `min(184 auto-stop heating, 183 cooling start) − 1 K`, so the app never stops heating or
-    starts cooling by accident;
-  - above `185 auto-stop add heat + 1 K` when the real temperature is above it, so the app never
-    unlocks add heat;
-  - when the real temperature is already beyond a threshold, let it pass through unchanged
-    (bias 0).
+- **No clamps on the pump's Auto thresholds (removed 2026-12-05).** 184 auto-stop heating, 183
+  start cooling and 185 auto-stop additional heat are owner settings the pump judges on its moving
+  average (37), not on a value fed. Price shifting nets out over a day, so the average stays near
+  the real outdoor: on the maintainer's pump at most 3.4 K above it (29 Nov – 5 Dec). Per-value
+  clamps at the settings cut Prioritize savings' ease-off on every November day (outdoor above
+  −6 °C all month with 184 at 15 °C) and, with 185 at 5 °C, every pre-heat above 5 °C outside, while
+  the pump's own rule would rarely have acted: near 184 only on a mild day, when it stops heating
+  anyway. Only a long one-sided shift moves the average far (the 29 Nov catch-up pulled it 12 K
+  below the real outdoor); the immersion heater also needs a degree-minute deficit (679).
 - **Neutral** is `bias = 0`, i.e. feeding the real outdoor temperature.
 - **Cadence:** 5217 is a RAM mailbox, so there is no EEPROM wear. The 30 s cadence matches the
   BT50 feed and is verified by M0.7. Write the same value again even when nothing changed: the
@@ -1089,7 +1090,7 @@ pending ──Repair verify──▶ learning ──model ready──▶ active
 | Pump connection down | `onConnectionDown` | pause `pump_offline`. No writes are possible, and the pump holds or falls back per M0.1/0.2. On reconnect, feed the real temperature first |
 | Indoor stale > 30 min / BT50 feed in error | Heating indoor age, `indoorStatus` | pause `indoor_missing` (neutral) |
 | Real outdoor missing | §4.2 | degrade to the forecast for 6 h, then pause `outdoor_missing` (stop feeding) |
-| Operating mode "Immersion heater only" | 237 = 2 | pause `manual_mode`: no compressor, nothing to steer. Auto (0) and Manual (1) both run; the 184/185 clamps apply in Auto only (§4.1) |
+| Operating mode "Immersion heater only" | 237 = 2 | pause `manual_mode`: no compressor, nothing to steer. Auto (0) and Manual (1) both run; no clamps on the Auto thresholds (§4.1) |
 | Real outdoor above auto-stop heating | 184 vs real | `idle`: neutral feed, no warning (summer) |
 | Cooling active | 1028 | `idle` |
 | SPA switched on elsewhere (display, myUplink, Greenely) | 843 | pause `spa_on`, warning "SPA was turned on at the pump; choose SPA or Autopilot in Repair". Never switch it off again |
@@ -1299,10 +1300,11 @@ Runs every 15 min and on new prices or weather. Horizon: 24–36 h of slots.
   the closed-loop test, at 0.4 within 0.04 K.
 - **Prioritize savings at weight 1 (2026-12-05).** At weight 3 Savings saved no more than Balanced,
   and in Auto less (1.6 % against 2.0 % on 28 Nov – 4 Dec). Two causes, both fixed:
-  - The planner did not know the stop limit in Auto: the actuator never feeds past it, so on a mild
-    day the ease-off is capped near 10–14 K. With ±20 K the plan pre-heated for an ease-off that
-    never came. Each slot now carries the bias the pump takes (`pumpBounds`): Savings 2.2 %,
-    Balanced 2.1 % on the same week. Manual (the maintainer's pump, 237 = 1) is unchanged.
+  - The planner did not know the stop limit in Auto: the actuator never fed past it, so on a mild
+    day the ease-off was capped near 10–14 K. With ±20 K the plan pre-heated for an ease-off that
+    never came. First fixed by giving each slot the bias the pump takes (Savings 2.2 %, Balanced
+    2.1 %), then by removing the Auto clamps altogether (§4.1, same day): the pump judges its own
+    thresholds on its average. Manual (the maintainer's pump, 237 = 1) is unchanged.
   - The sweep scored each simulated day on its own, from a steady start: heat stored at a day's end
     for tomorrow's peak was paid for and never used, which counted against low weights.
     `dev/evaluate-presets.mjs` now also reports it credited (`carried`).

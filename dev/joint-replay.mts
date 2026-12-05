@@ -175,7 +175,7 @@ function run(mode: 'sequential' | 'holistic' | 'v3'): Totals {
         let previous = state.bias;
         for (let j = 0; j < 4; j++) {
             const o = fedValue({real: truth[j].te, bias: plan.biases[j], previousBias: previous, comfortBias: 0,
-                maxBias: limits.maxBias, maxCoastBias: limits.maxCoastBias, auto: false, thresholds: {stopHeating: 17, startCooling: 25}} as any);
+                maxBias: limits.maxBias, maxCoastBias: limits.maxCoastBias} as any);
             applied.push(o.bias); previous = o.bias;
         }
         const sim = simulate(house, comfort, state, truth, applied, pump);

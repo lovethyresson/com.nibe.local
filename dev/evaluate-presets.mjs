@@ -13,7 +13,7 @@
 //   for d in $(seq 1 30); do D=$(date -v-${d}d +%F)
 //     homey api energy fetch-dynamic-electricity-prices --date $D --json > prices/$D.json; done
 //   node --import tsx dev/evaluate-presets.mjs prices/ [--model <url or file of autopilot-….model.json>]
-//       [--formula "(p+0.609)*1.25"] [--outdoor 2] [--lever 0.45] [--mode auto|manual] [--stop 17]
+//       [--formula "(p+0.609)*1.25"] [--outdoor 2] [--lever 0.45]
 //       [--comfort 21] [--max-bias 20] [--weather actual.json [--forecast day-ahead.json]]
 //
 // Without --model it runs the simulated houses from test/autopilot-house-sim.ts. Weather is a fixed
@@ -31,7 +31,7 @@
 import fs from 'node:fs';
 import {COP, planShift, simulate, steadyState} from '../lib/autopilot/planner.ts';
 import {PRESETS, limitsFor} from '../lib/autopilot/presets.ts';
-import {fedValue, pumpBounds} from '../lib/autopilot/actuator.ts';
+import {fedValue} from '../lib/autopilot/actuator.ts';
 import {comfortBias} from '../lib/autopilot/trim.ts';
 import {weatherSlots} from '../lib/autopilot/weather.ts';
 import {PROFILE_LIMITS} from '../lib/autopilot/live.ts';
@@ -50,9 +50,6 @@ const formula = option('formula', '(p+0.609)*1.25');
 const allIn = new Function('p', `return ${formula};`);
 const outdoor = Number(option('outdoor', 2));
 const leverShare = Number(option('lever', 1));
-// Operating mode (237) and auto-stop heating (184): the clamps act in Auto only (actuator.ts).
-const auto = option('mode', 'auto') === 'auto';
-const thresholds = {stopHeating: Number(option('stop', 17)), startCooling: 25};
 const comfort = Number(option('comfort', 21));
 const maxBias = option('max-bias');
 const shiftOnly = process.argv.includes('--shift-only');
@@ -112,9 +109,7 @@ function runDay(house, pump, day, ahead, limits, trim) {
     const truth = all.map((price, k) => ({price, ...weatherAt(actual, day.slot, k)}));
     const trustOf = limits?.forecastTrust ?? 1;
     const trust = (w) => ({...w, sun: w.sun * trustOf, sunE: (w.sunE ?? 0) * trustOf, sunW: (w.sunW ?? 0) * trustOf});
-    // In Auto the planner knows what the pump takes each slot, as the live feed does (live.ts `withPumpBounds`).
-    const forecast = all.map((price, k) => { const w = trust(weatherAt(forecasted, day.slot, k));
-        return {price, ...w, ...(auto ? pumpBounds(w.te, thresholds) : {})}; });
+    const forecast = all.map((price, k) => ({price, ...trust(weatherAt(forecasted, day.slot, k))}));
     const start = steadyState(house, comfort, truth[0].te, pump);
     let state = {...start};
     let lastPlan;
@@ -136,7 +131,7 @@ function runDay(house, pump, day, ahead, limits, trim) {
         for (let j = 0; j < m; j++) {
             const out = limits || trim
                 ? fedValue({real: truth[k + j].te, bias: want[j], previousBias: previous, comfortBias: held[j],
-                    maxBias: limits?.maxBias ?? 0, maxCoastBias: limits?.maxCoastBias ?? 0, auto, thresholds})
+                    maxBias: limits?.maxBias ?? 0, maxCoastBias: limits?.maxCoastBias ?? 0})
                 : {bias: 0};
             applied.push(out.bias);
             previous = out.bias;
@@ -180,7 +175,7 @@ function score(house, run, ref) {
         meanDiff: mean(run.ti) - mean(ref.ti)};
 }
 
-console.log(`${days.length - 1} days with look-ahead, ${days[0]?.date} → ${days.at(-2)?.date}, price = ${formula}, lever ${leverShare}·H, ${auto ? `Auto, stop ${thresholds.stopHeating} °C` : 'Manual'}, comfort ${comfort} °C, `
+console.log(`${days.length - 1} days with look-ahead, ${days[0]?.date} → ${days.at(-2)?.date}, price = ${formula}, lever ${leverShare}·H, comfort ${comfort} °C, `
     + (actual ? `real weather${option('forecast') ? ', planned on the day-ahead forecast' : ', perfect forecast'}` : `weather shape around ${outdoor} °C`));
 const pct = (v) => `${(v * 100).toFixed(1)} %`;
 const indoor = (runs) => `indoor ${Math.min(...runs.map((r) => r.min)).toFixed(1)}–${Math.max(...runs.map((r) => r.max)).toFixed(1)} °C`

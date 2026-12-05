@@ -70,7 +70,7 @@ function run(knows: boolean) {
         let last = state.bias;
         for (let j = 0; j < 4; j++) {
             const o = fedValue({real: forecast[j].te, bias: plan.biases[j], previousBias: last, comfortBias: 0, maxBias: limits.maxBias,
-                maxCoastBias: limits.maxCoastBias, auto: false, thresholds: {stopHeating: 17, startCooling: 25}} as any);
+                maxCoastBias: limits.maxCoastBias} as any);
             applied.push(o.bias); last = o.bias; preheat += Math.max(0, o.bias) / 4;
         }
         // The house always has its daily rhythm: that is what the profile stands for.

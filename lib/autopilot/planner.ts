@@ -57,10 +57,6 @@ export interface ForecastSlot {
      *  gives: the curve does not see the household, so an evening's cooking warms the house above
      *  what doing nothing holds, and the plan coasts ahead of it instead of pre-heating. */
     gains?: number;
-    /** The total bias the pump takes this slot (actuator.ts `pumpBounds`, in Auto): the plan stays
-     *  within it, since the actuator cuts anything beyond. Undefined: no limit but the range's. */
-    biasMin?: number;
-    biasMax?: number;
 }
 
 export interface PlanState {
@@ -410,11 +406,7 @@ export function planShift(house: HouseParams, comfort: Comfort, state: PlanState
     // it (the level's rounding, the outdoor moving while a restart read the held value back) would
     // otherwise move the whole ramp by a step (the actuator ramps the rest, `fedValue`).
     const shiftNow = Math.round(state.bias - held[0]);
-    // The shift each slot may take: the range's, within what the pump takes there (`biasMin`),
-    // rounded inwards to the plan's 1 K grid so no step lands past it.
-    const shiftHi = forecast.map((f, k) => Math.min(limits.maxBias, Math.floor((f.biasMax ?? Infinity) - held[k] + 1e-9)));
-    const shiftLo = forecast.map((f, k) => Math.min(shiftHi[k], Math.max(-limits.maxCoastBias, Math.ceil((f.biasMin ?? -Infinity) - held[k] - 1e-9))));
-    const biases = startingPoint(shiftNow, n, limits, previous?.map((b, k) => b - (held[k] ?? held[n - 1])), {lo: shiftLo, hi: shiftHi});
+    const biases = startingPoint(shiftNow, n, limits, previous?.map((b, k) => b - (held[k] ?? held[n - 1])));
     const ti = [...baseline.ti];
     const tm = [...baseline.tm];
     biases.forEach((b, j) => {
@@ -440,7 +432,7 @@ export function planShift(house: HouseParams, comfort: Comfort, state: PlanState
     };
 
     const shapeOk = (j: number, value: number) => {
-        if (value > shiftHi[j] + 1e-9 || value < shiftLo[j] - 1e-9) return false;
+        if (value > limits.maxBias + 1e-9 || value < -limits.maxCoastBias - 1e-9) return false;
         const before = j === 0 ? shiftNow : biases[j - 1];
         if (Math.abs(value - before) > RAMP_K_PER_SLOT + 1e-9) return false;
         if (j + 1 < n && Math.abs(biases[j + 1] - value) > RAMP_K_PER_SLOT + 1e-9) return false;
@@ -506,14 +498,13 @@ export function estimateLever(hours: {heatKw: number; tcalc: number; ti: number}
 
 /** A feasible schedule to search from: `previous` clipped to the limits and repaired to respect
  *  the ramp from `bias`, or a ramp from `bias` to zero. */
-export function startingPoint(bias: number, n: number, limits: Limits, previous?: number[],
-                              bounds?: {lo: number[]; hi: number[]}): number[] {
+export function startingPoint(bias: number, n: number, limits: Limits, previous?: number[]): number[] {
     const out = new Array(n).fill(0);
     let last = bias;
     const maxCoast = Math.round(limits.maxCoastH / SLOT_H);
     let run = 0;
     for (let k = 0; k < n; k++) {
-        let want = Math.max(bounds?.lo[k] ?? -limits.maxCoastBias, Math.min(bounds?.hi[k] ?? limits.maxBias, previous?.[k] ?? 0));
+        let want = Math.max(-limits.maxCoastBias, Math.min(limits.maxBias, previous?.[k] ?? 0));
         want = Math.max(last - RAMP_K_PER_SLOT, Math.min(last + RAMP_K_PER_SLOT, want));
         if (want < 0 && run >= maxCoast) want = Math.min(0, last + RAMP_K_PER_SLOT);
         run = want < 0 ? run + 1 : 0;
