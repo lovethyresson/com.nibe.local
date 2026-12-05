@@ -4,6 +4,16 @@ Open work first. What has shipped is in the commits and in the **Releases** tabl
 [`docs/releases.md`](../docs/releases.md), the durable rules are in
 [`CLAUDE.md`](../CLAUDE.md), and the design write-ups are under [`docs/`](../docs).
 
+## Range weeks (plan, 2026-12-05)
+
+- [ ] Comfort week Wed 2 – Sun 6 Dec (scored Fri–Sun): the reference.
+- [ ] Mon 7 Dec, on the maintainer's OK: install m1-data (daily profile, stop-limit fix, Curve check
+  fix, Balanced weight 3, Savings weight 1.5, Away 0.4), switch to Balanced. Balanced week Mon 7 –
+  Sun 13 Dec, Monday and Tuesday settling.
+- [ ] Prioritize savings week Mon 14 – Sun 20 Dec, same rules.
+- [ ] Thermostat test (+0.5 °C a day) Mon 21 – Tue 22 Dec, after the scored weeks. Decision ~23 Dec.
+- [ ] The hourly check is a session cron (expires 12 Dec): recreate it before then.
+
 ## Warm drift and About your home (plan, rewritten 2026-12-03 after the critique)
 
 What is known: on the maintainer's house the model's 3 h error follows the time of day (mornings colder,
