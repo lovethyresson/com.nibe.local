@@ -40,7 +40,7 @@ export const LIVE_LIMITS: Limits = {
  *  tolerance, not the shift, is the owner's promise. Comfortable is the steadiest inside its
  *  range (weight 6, a price difference of at least 20 %, maintainer 2026-12-04). Balanced and
  *  Prioritize savings are the most saved at the same average, at any price difference (margin 0):
- *  weight 3 and weight 1.5 (presets.ts `PROFILE_WEIGHT`), so the wider band is used and Savings
+ *  weight 3 and weight 1 (presets.ts `PROFILE_WEIGHT`), so the wider band is used and Savings
  *  saves more than Balanced (docs/autopilot-plan.md §7.3, 2026-12-05). */
 export const PROFILE_LIMITS: Record<PresetId, Limits> = {
     comfortable: {...LIVE_LIMITS, lower: 0.5, upper: 0.5, margin: 0.2, maxCoastH: 6, maxBias: 10, maxCoastBias: 10, weight: PROFILE_WEIGHT.comfortable},

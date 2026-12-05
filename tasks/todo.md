@@ -8,7 +8,7 @@ Open work first. What has shipped is in the commits and in the **Releases** tabl
 
 - [ ] Comfort week Wed 2 – Sun 6 Dec (scored Fri–Sun): the reference.
 - [ ] Mon 7 Dec, on the maintainer's OK: install m1-data (daily profile, stop-limit fix, Curve check
-  fix, Balanced weight 3, Savings weight 1.5, Away 0.4), switch to Balanced. Balanced week Mon 7 –
+  fix, Balanced weight 3, Savings weight 1, Away 0.4), switch to Balanced. Balanced week Mon 7 –
   Sun 13 Dec, Monday and Tuesday settling.
 - [ ] Prioritize savings week Mon 14 – Sun 20 Dec, same rules.
 - [ ] Thermostat test (+0.5 °C a day) Mon 21 – Tue 22 Dec, after the scored weeks. Decision ~23 Dec.

@@ -33,8 +33,8 @@ test('profiles are indoor tolerances, ±0.5 / ±1.5 / ±3 °C, and widen the shi
     assert.ok(PROFILE_LIMITS.comfortable.maxBias < PROFILE_LIMITS.save_some.maxBias
         && PROFILE_LIMITS.save_some.maxBias < PROFILE_LIMITS.save_most.maxBias);
     // Comfortable is the steadiest inside its range, the other two the most saved at the same
-    // average with no price threshold: Balanced at weight 3, Savings at 1.5 to use its band (2026-12-05).
-    assert.deepEqual(RANGE_IDS.map((id) => [PROFILE_LIMITS[id].weight, PROFILE_LIMITS[id].margin]), [[6, 0.2], [3, 0], [1.5, 0]]);
+    // average with no price threshold: Balanced at weight 3, Savings at 1 to use its band (2026-12-05).
+    assert.deepEqual(RANGE_IDS.map((id) => [PROFILE_LIMITS[id].weight, PROFILE_LIMITS[id].margin]), [[6, 0.2], [3, 0], [1, 0]]);
     assert.deepEqual(RANGE_IDS.map((id) => [PROFILE_LIMITS[id].maxBias, PROFILE_LIMITS[id].maxCoastBias]), [[10, 10], [15, 15], [20, 20]]);
     assert.deepEqual(RANGE_IDS.map((id) => [PROFILE_LIMITS[id].lower, PROFILE_LIMITS[id].upper]), [[0.5, 0.5], [1.5, 1.5], [3, 3]]);
     for (const id of ['comfortable', 'save_some', 'save_most'] as const) {
