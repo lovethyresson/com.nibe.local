@@ -37,6 +37,13 @@ export const OWNER_SETTLE_DAYS = 7;
  *  spread of at least `SLOPE_SPREAD_K` of daily outdoor means. */
 export const SLOPE_K_PER_K = 0.15;
 export const SLOPE_SPREAD_K = 5;
+/** A day the level's gap averaged more than this, K indoor, the level was still catching up (a
+ *  misread after a long pre-heat, an outage, a first week): its level says where b was on the way,
+ *  not what the day's weather needed, so the slope does not read it. A curve with the wrong slope
+ *  keeps the gap small: b follows the weather within the day (about 0.1 K at 0.3 K per K of slope
+ *  and 1 K of weather a day). The maintainer's 30 Nov – 4 Dec: 0.2–0.3 K for days, and a "flatter"
+ *  advice that was the catching up, not the curve. */
+export const CATCHING_UP_K = 0.15;
 /** Days of samples kept. */
 export const KEEP_DAYS = 21;
 
@@ -48,6 +55,15 @@ export interface CurveSample {
     level: number;
     te: number;
     target?: number;
+    /** The level's gap through the day (`noteDay`): the sum of the hourly |gap| (K indoor) and their
+     *  count. Absent on samples from before it was kept, which count as settled. */
+    gapSum?: number;
+    gapN?: number;
+}
+
+/** The day's mean |gap|, or undefined when none was noted. */
+export function meanGap(s: CurveSample): number | undefined {
+    return s.gapN ? s.gapSum! / s.gapN : undefined;
 }
 
 /** What the owner chose in Heating setup: Autopilot changes the offset, or tells them to. */
@@ -96,7 +112,8 @@ export function readCurveStore(raw: unknown): CurveStore {
     const r = (raw ?? {}) as Partial<CurveStore>;
     const samples = Array.isArray(r.samples) ? r.samples.filter((s) =>
         s && Number.isFinite(s.day) && Number.isFinite(s.level) && Number.isFinite(s.te)).map((s) => ({day: s.day, level: s.level, te: s.te,
-        ...Number.isFinite(s.target) ? {target: s.target} : {}})) : [];
+        ...Number.isFinite(s.target) ? {target: s.target} : {},
+        ...Number.isFinite(s.gapSum) && Number.isInteger(s.gapN) && s.gapN! > 0 ? {gapSum: s.gapSum, gapN: s.gapN} : {}})) : [];
     return {
         // Setup asks; anyone who has not answered is only told, never written for.
         choice: r.choice === 'auto' ? 'auto' : 'self',
@@ -125,10 +142,15 @@ export function addSample(samples: CurveSample[], sample: CurveSample): CurveSam
  *  owner's thermostat `target`). Away is not the house's normal: the level then holds Away's
  *  temperature. So a day with Away has no sample, before or after it went on, and while it is on
  *  nothing is read or written (`away`: the caller stops there). */
-export function noteDay(store: CurveStore, day: {today: number; away: boolean; level: number; te?: number; target?: number}): CurveStore {
+export function noteDay(store: CurveStore, day: {today: number; away: boolean; level: number; te?: number; target?: number; gap?: number}): CurveStore {
     if (day.away) return {...store, away: day.today, samples: store.samples.filter((s) => s.day !== day.today)};
     if (day.te === undefined || store.away === day.today || day.target === undefined || !Number.isFinite(day.target)) return store;
-    return {...store, samples: addSample(store.samples, {day: day.today, level: day.level, te: day.te, target: day.target})};
+    // The day's gap adds up hour by hour (`CATCHING_UP_K`); the level and outdoor are the latest.
+    const before = store.samples.find((s) => s.day === day.today);
+    const gap = day.gap !== undefined && Number.isFinite(day.gap)
+        ? {gapSum: (before?.gapSum ?? 0) + Math.abs(day.gap), gapN: (before?.gapN ?? 0) + 1}
+        : before?.gapN ? {gapSum: before.gapSum, gapN: before.gapN} : {};
+    return {...store, samples: addSample(store.samples, {day: day.today, level: day.level, te: day.te, target: day.target, ...gap})};
 }
 
 export interface AdviceInput {
@@ -277,8 +299,10 @@ export function startFineTune(store: CurveStore): boolean {
 }
 
 /** Whether the level grows with the cold (curve too flat: steeper) or with the warmth
- *  (too steep: flatter), from a least-squares line through the daily samples. */
-export function slopeOf(samples: CurveSample[]): Slope | undefined {
+ *  (too steep: flatter), from a least-squares line through the daily samples the level was not
+ *  catching up on (`CATCHING_UP_K`). */
+export function slopeOf(all: CurveSample[]): Slope | undefined {
+    const samples = all.filter((s) => !((meanGap(s) ?? 0) > CATCHING_UP_K));
     if (samples.length < STEADY_DAYS * 2) return undefined;
     const te = samples.map((s) => s.te);
     if (Math.max(...te) - Math.min(...te) < SLOPE_SPREAD_K) return undefined;

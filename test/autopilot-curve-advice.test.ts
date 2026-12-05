@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULT_STEP_K, MAX_STEPS, OWNER_SETTLE_DAYS, READY_DAYS_BEFORE, REPEAT_DAYS, CurveSample, addSample, curveAdvice, curveVerdict, isNews, readCurveStore,
-    slopeOf, trimShiftFor} from '../lib/autopilot/curve-advice';
+    slopeOf, trimShiftFor, noteDay, meanGap} from '../lib/autopilot/curve-advice';
 
 const days = (n: number, integral: (d: number) => number, te: (d: number) => number = () => 2): CurveSample[] =>
     Array.from({length: n}, (_, d) => ({day: 100 + d, level: integral(d), te: te(d)}));
@@ -65,6 +65,28 @@ test('a trim that grows with the cold is a curve too flat: steeper, as advice', 
     assert.equal(slopeOf(days(12, (d) => 1 - 0.3 * (6 - d), (d) => -4 + d)), 'flatter');
     assert.equal(slopeOf(days(12, () => 1, (d) => -4 + d)), undefined, 'level only');
     assert.equal(slopeOf(days(12, (d) => 0.3 * d, () => 2)), undefined, 'too little weather to tell');
+});
+
+test('a level still catching up is no slope: the maintainer\'s 29 Nov – 5 Dec', () => {
+    // End-of-day level, mean outdoor and mean |gap| from the app's log. The level rose after a long
+    // pre-heat was misread and came back down; the warm days fell in between. Read as weather, it
+    // said "flatter" (told 5 Dec); the gap shows the level was catching up on three of those days.
+    const week = [[0.83, 0.4, 0.3], [1.66, 2.1, 0.284], [1.96, 3.8, 0.104], [1.73, 5.8, 0.082], [1.09, 3.4, 0.211],
+        [0.81, 1.4, 0.114], [0.85, 2.0, 0.031]].map(([level, te, gap], i) => ({day: 100 + i, level, te, target: 22.5, gapSum: gap, gapN: 1}));
+    assert.equal(slopeOf(week.map(({gapSum, gapN, ...s}) => s)), 'flatter', 'without the gap, as told');
+    assert.equal(slopeOf(week), undefined);
+    // A curve with the wrong slope keeps the gap small, and is still found.
+    const real = days(12, (d) => 1 + 0.3 * (6 - d), (d) => -4 + d).map((s) => ({...s, gapSum: 0.09, gapN: 1}));
+    assert.equal(slopeOf(real), 'steeper');
+});
+
+test('the day\'s gap adds up hour by hour, and survives a read', () => {
+    let store = readCurveStore({});
+    for (const gap of [0.3, -0.1, undefined]) store = noteDay(store, {today: 100, away: false, level: 1, te: 2, target: 22.5, gap});
+    const [s] = store.samples;
+    assert.deepStrictEqual([s.gapN, Number(s.gapSum!.toFixed(2)), meanGap(s)!.toFixed(2)], [2, 0.4, '0.20']);
+    assert.deepStrictEqual(readCurveStore({samples: [s]}).samples[0], s);
+    assert.equal(meanGap(readCurveStore({samples: [{day: 1, level: 1, te: 2}]}).samples[0]), undefined, 'older samples: settled');
 });
 
 test('the level moves back by what the new offset gives', () => {

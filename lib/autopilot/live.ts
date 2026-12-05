@@ -1067,6 +1067,13 @@ export class HeatingFeed {
         return (this.levelState ?? this.hooks.loadLevel?.())?.b ?? 0;
     }
 
+    /** The level's gap now, K indoor (level.ts `gapOf`), what the curve check reads to tell a level
+     *  still catching up; undefined without one, or while a sensor reads implausibly. */
+    get levelGap(): number | undefined {
+        const gap = gapOf(this.levelState, this.levelState?.homeTarget ?? this.setpoint, this.gains);
+        return gap && !gap.implausible ? gap.raw : undefined;
+    }
+
     /** The owner's normal thermostat (level.ts `homeTarget`), once one has been seen. */
     get homeTarget(): number | undefined {
         return (this.levelState ?? this.hooks.loadLevel?.())?.homeTarget;

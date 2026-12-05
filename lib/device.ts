@@ -3242,7 +3242,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         const away = this.autopilotAway();
         // b is the level for the home target, whatever the thermostat says this hour (a setback).
         const target = this.homeTarget() ?? NaN;
-        const noted = noteDay(store, {today, away, level: this.heatingFeed.learnedLevel, te: facts.te, target});
+        const noted = noteDay(store, {today, away, level: this.heatingFeed.learnedLevel, te: facts.te, target, gap: this.heatingFeed.levelGap});
         if (away) {
             await this.setStoreValue(CURVE_STORE, {...this.heatCurveStore(), away: noted.away, samples: noted.samples});
             return {other: []};
