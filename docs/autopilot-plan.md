@@ -1294,10 +1294,24 @@ Runs every 15 min and on new prices or weather. Horizon: 24–36 h of slots.
 - **What each range is for (maintainer, 2026-12-04).** Comfortable is the steadiest the house can be
   inside ±0.5 °C, not the most saved: it keeps weight 6 and a 20 % price margin, shift ±10 K.
   Balanced and Prioritize savings are the most saved at the same average: weight 3 and no margin
-  from the sweep, shifts ±15 / ±20 K. On `smart-heating/daily-profile` with the daily profile (§6.7).
-  Away plans with Prioritize savings' limits (device.ts), so its weight change reaches Away too: in
-  the closed-loop test the day of a return on radiators came out −0.30 K (was +0.04), just past that
-  test's 0.3 K. Left failing for the maintainer to decide.
+  from the sweep, shifts ±15 / ±20 K, with the daily profile (§6.7). Away keeps weight 0.4 on
+  Prioritize savings' guardrails (`AWAY_LIMITS`): at 3 the return on radiators came out −0.30 K in
+  the closed-loop test, at 0.4 within 0.04 K.
+- **Prioritize savings at weight 1.5 (2026-12-05).** At weight 3 Savings saved no more than Balanced,
+  and in Auto less (1.6 % against 2.0 % on 28 Nov – 4 Dec). Two causes, both fixed:
+  - The planner did not know the stop limit in Auto: the actuator never feeds past it, so on a mild
+    day the ease-off is capped near 10–14 K. With ±20 K the plan pre-heated for an ease-off that
+    never came. Each slot now carries the bias the pump takes (`pumpBounds`): Savings 2.2 %,
+    Balanced 2.1 % on the same week. Manual (the maintainer's pump, 237 = 1) is unchanged.
+  - The sweep scored each simulated day on its own, from a steady start: heat stored at a day's end
+    for tomorrow's peak was paid for and never used, which counted against low weights.
+    `dev/evaluate-presets.mjs` now also reports it credited (`carried`).
+  - November on four houses, Manual, carried (Comfortable / Balanced / Savings at 3 / Savings at
+    1.5): radiator 1.7 / 3.5 / 3.5 / 5.5 %, slab 4.9 / 8.5 / 9.3 / 9.5 %, west 1.2 / 2.9 / 2.9 /
+    4.9 %, the maintainer's 1.9 / 3.5 / 4.0 / 4.3 %; worst day 0.5–1.0 % at 1.5. Auto with the fix:
+    radiator 5.2 %, west 4.7 %. The band pays only with the lower weight: weight 1.5 inside ±0.5 °C
+    saved less than Balanced. At 3 Balanced never left about ±0.4 °C on the maintainer's house.
+  - Weights between 1 and 1.5 not tried; a single mild week showed lower ones getting riskier.
 - **Model error barely matters to the plan.** Planned with a model learned passively, with
   "Don't know", or from the wrong answers, and applied to the true house, Save some and Save the
   most landed within 0.2 points of the perfect-model result on both houses (e.g. radiator
@@ -1318,9 +1332,9 @@ Runs every 15 min and on new prices or weather. Horizon: 24–36 h of slots.
   (with only the cold side counted, the closed loop sat under it); and the stored heat the end is
   short of the setpoint's steady state at the last day's mean outdoor, bought back (ending warm is
   not credited: that made any cheaper-than-mean hour's heat look like a saving). Plus the firm
-  weight at a promised return. Profile `w` per K: Comfort 6, Balanced and Prioritize savings 3
-  since 2026-12-04 from the shift sweep (were 1.5 and 0.4, `PROFILE_WEIGHT`), the same in the
-  live feed, the shadow and the DP.
+  weight at a promised return. Profile `w` per K: Comfort 6, Balanced 3 and Prioritize savings 1.5
+  since 2026-12-05 (were 1.5 and 0.4 until 2026-12-04, then 3 and 3, `PROFILE_WEIGHT`), the same in
+  the live feed, the shadow and the DP.
 - **No early exit on a thin spread.** Each move must still beat half the margin on the heat it
   moves, which a thin-spread arbitrage can't, but easing off ahead of sun saves outright and
   passes. The coast cap counts only slots below comfort: easing off while sun holds the house
