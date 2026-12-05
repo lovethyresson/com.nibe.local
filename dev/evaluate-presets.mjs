@@ -31,7 +31,7 @@
 import fs from 'node:fs';
 import {COP, planShift, simulate, steadyState} from '../lib/autopilot/planner.ts';
 import {PRESETS, limitsFor} from '../lib/autopilot/presets.ts';
-import {fedValue} from '../lib/autopilot/actuator.ts';
+import {fedValue, pumpBounds} from '../lib/autopilot/actuator.ts';
 import {comfortBias} from '../lib/autopilot/trim.ts';
 import {weatherSlots} from '../lib/autopilot/weather.ts';
 import {PROFILE_LIMITS} from '../lib/autopilot/live.ts';
@@ -112,7 +112,9 @@ function runDay(house, pump, day, ahead, limits, trim) {
     const truth = all.map((price, k) => ({price, ...weatherAt(actual, day.slot, k)}));
     const trustOf = limits?.forecastTrust ?? 1;
     const trust = (w) => ({...w, sun: w.sun * trustOf, sunE: (w.sunE ?? 0) * trustOf, sunW: (w.sunW ?? 0) * trustOf});
-    const forecast = all.map((price, k) => ({price, ...trust(weatherAt(forecasted, day.slot, k))}));
+    // In Auto the planner knows what the pump takes each slot, as the live feed does (live.ts `withPumpBounds`).
+    const forecast = all.map((price, k) => { const w = trust(weatherAt(forecasted, day.slot, k));
+        return {price, ...w, ...(auto ? pumpBounds(w.te, thresholds) : {})}; });
     const start = steadyState(house, comfort, truth[0].te, pump);
     let state = {...start};
     let lastPlan;
@@ -170,6 +172,11 @@ function score(house, run, ref) {
     return {fair: 1 - (run.cost + owed / COP * mean(run.prices)) / ref.cost, gross: 1 - run.cost / ref.cost,
         atComfort: 1 - (run.cost + capped / COP * mean(run.prices)) / ref.cost,
         sameAvg: 1 - (run.cost + sameAvgOwed / COP * mean(run.prices)) / ref.cost, meanShort,
+        // The same, with heat stored past the reference at the day's end credited as owed heat is
+        // charged: each day here starts afresh, so a pre-heat for tomorrow's expensive hours would
+        // otherwise be paid for and never used.
+        carried: 1 - (run.cost + (house.heatLoss * 0.25 * run.ti.length * meanShort
+            + house.ci * (ref.tiEnd - run.tiEnd) + house.cm * (ref.tmEnd - run.tmEnd)) / COP * mean(run.prices)) / ref.cost,
         meanDiff: mean(run.ti) - mean(ref.ti)};
 }
 
@@ -208,6 +215,7 @@ for (const [name, house] of Object.entries(houses)) {
         const all = runs.flatMap((r) => r.biases);
         const heatDiff = runs.map((r, i) => r.heat / held[i].heat - 1);
         console.log(`${name.padEnd(9)} ${('live ' + id).padEnd(16)} same average ${pct(mean(s.map((r) => r.sameAvg)))}`
+            + ` [carried ${pct(mean(s.map((r) => r.carried)))}, worst ${pct(Math.min(...s.map((r) => r.carried)))}]`
             + ` (best day ${pct(Math.max(...s.map((r) => r.sameAvg)))}, worst ${pct(Math.min(...s.map((r) => r.sameAvg)))},`
             + ` days under the reference's average ${s.filter((r) => r.meanShort > 0.05).length}/${s.length},`
             + ` day mean vs reference ${(mean(s.map((r) => r.meanDiff)) >= 0 ? '+' : '')}${mean(s.map((r) => r.meanDiff)).toFixed(2)} K);`

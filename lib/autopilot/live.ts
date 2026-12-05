@@ -8,7 +8,7 @@
  *
  *  Switched by heating's Smart mode (smart-mode.ts): `test` plans and reports without writing,
  *  `autopilot` feeds. Design: docs/autopilot-plan.md §4.1, §7.2, §7.6, §10.0. */
-import {ActuatorOutput, ClampReason, PumpThresholds, RAMP_K_PER_SLOT, fedValue} from './actuator';
+import {ActuatorOutput, ClampReason, PumpThresholds, RAMP_K_PER_SLOT, fedValue, pumpBounds} from './actuator';
 import {HouseParams} from './model';
 import {ForecastBias, OutdoorReading, realOutdoor} from './outdoor';
 import {COP, Comfort, ForecastSlot, Plan, PumpCurve, planShift, pricesByCop, simulate} from './planner';
@@ -299,11 +299,16 @@ export function planLive(input: ShiftInput, limits: Limits = LIVE_LIMITS, trust 
 
 function trusted(forecast: ForecastSlot[], trust: number): ForecastSlot[] {
     return forecast.map((s) => ({te: s.te, sun: s.sun * trust, sunE: (s.sunE ?? 0) * trust,
-        sunW: (s.sunW ?? 0) * trust, price: s.price, busy: s.busy, gains: s.gains}));
+        sunW: (s.sunW ?? 0) * trust, price: s.price, busy: s.busy, gains: s.gains, biasMin: s.biasMin, biasMax: s.biasMax}));
 }
 
 /** Clamps that hold the feed off what was asked: a slot with one does not teach the level. */
 export const LEVEL_BLOCKED: ClampReason[] = ['pass_through', 'stop_heating', 'add_heat', 'range'];
+
+/** Each slot with the bias the pump takes at its outdoor temperature in Auto (actuator.ts `pumpBounds`). */
+export function withPumpBounds(forecast: ForecastSlot[], thresholds: PumpThresholds): ForecastSlot[] {
+    return forecast.map((s) => ({...s, ...pumpBounds(s.te, thresholds)}));
+}
 
 /** The forecast with the slots hot water has the compressor marked busy. */
 export function withHotwater(forecast: ForecastSlot[], busy: boolean[] | undefined): ForecastSlot[] {
@@ -943,7 +948,10 @@ export class HeatingFeed {
         const changed = this.levelState?.changed;
         if (changed !== undefined && slot - changed < TARGET_SETTLE_SLOTS)
             this.limits = {...this.limits, weight: Math.max(this.limits.weight, PROFILE_WEIGHT.comfortable)};
-        const call = {slot, input: {...aimed, comfort, previous: this.warmFrom(slot)}, limits: this.limits, trust: this.hooks.sunTrust()};
+        // In Auto the pump takes only so much bias each slot (actuator.ts `pumpBounds`): the plan
+        // keeps within it rather than count on an ease-off the actuator cuts.
+        const forecast = this.facts.mode === 0 ? withPumpBounds(aimed.forecast, this.facts.thresholds) : aimed.forecast;
+        const call = {slot, input: {...aimed, forecast, comfort, previous: this.warmFrom(slot)}, limits: this.limits, trust: this.hooks.sunTrust()};
         const plan = planLive(call.input, call.limits, call.trust);
         // The orchestrator shadow reads the exact call (orchestrator-shadow.ts); it changes nothing
         // here, and a failure in it never stops this plan.

@@ -8,6 +8,18 @@
 export const RAMP_K_PER_SLOT = 2;
 /** The app's guardrail on what 5217 is ever given. */
 export const FED_RANGE = [-50, 60] as const;
+/** The bias the pump takes at outdoor `te` in Auto, as `fedValue` clamps it: no fed value at or
+ *  above the stop limit (a mild day past it: no bias at all), and none so cold it unlocks the
+ *  immersion heater. Undefined bounds: no limit. The planner plans within them (planner.ts
+ *  `ForecastSlot.biasMin`), so it never counts on an ease-off the clamp will cut. */
+export function pumpBounds(te: number, t: PumpThresholds): {biasMin?: number; biasMax?: number} {
+    const warmLimit = Math.min(t.stopHeating ?? Infinity, t.startCooling ?? Infinity) - THRESHOLD_MARGIN;
+    if (te >= warmLimit) return {biasMin: 0, biasMax: 0};
+    const out: {biasMin?: number; biasMax?: number} = Number.isFinite(warmLimit) ? {biasMin: te - warmLimit} : {};
+    if (t.stopAddHeat !== undefined && te > t.stopAddHeat) out.biasMax = Math.max(0, te - (t.stopAddHeat + THRESHOLD_MARGIN));
+    return out;
+}
+
 /** Distance kept from the auto-stop thresholds. */
 export const THRESHOLD_MARGIN = 1;
 

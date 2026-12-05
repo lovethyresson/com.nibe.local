@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PRESETS, limitsFor} from '../lib/autopilot/presets';
-import {curveInput, fedValue} from '../lib/autopilot/actuator';
+import {curveInput, fedValue, pumpBounds} from '../lib/autopilot/actuator';
 import {comfortPenalty, comfortReference, estimateLever, planShift, simulate, startingPoint, steadyState, ForecastSlot} from '../lib/autopilot/planner';
 import {RADIATOR_HOUSE, SLAB_HOUSE, WEST_HOUSE, SIM_START_SLOT, simSun} from './autopilot-house-sim';
 import energyPrices from './fixtures/energy-prices-se3-2026-10-30.json';
@@ -90,6 +90,37 @@ test('the planner buys the same comfort cheaper, inside each preset\'s band', ()
             previous = saving;
         }
     }
+});
+
+test('pumpBounds is what fedValue lets through in Auto', () => {
+    const t = base.thresholds;
+    for (const te of [-15, -10.5, -9.5, 0, 5, 15.9, 16, 20]) {
+        const {biasMin, biasMax} = pumpBounds(te, t);
+        for (const bias of [biasMin, biasMax].filter((b): b is number => b !== undefined)) {
+            const out = fedValue({...base, real: te, bias, previousBias: bias, maxBias: 40, maxCoastBias: 40});
+            assert.equal(out.bias, Math.round(bias * 10) / 10, `te ${te}: bias ${bias} passes`);
+        }
+        if (biasMin !== undefined && biasMin < 0) {
+            const beyond = fedValue({...base, real: te, bias: biasMin - 2, previousBias: biasMin - 2, maxBias: 40, maxCoastBias: 40});
+            assert.ok(beyond.bias > biasMin - 2, `te ${te}: past biasMin is cut`);
+        }
+    }
+    assert.deepEqual(pumpBounds(16, t), {biasMin: 0, biasMax: 0}, 'a mild day past the limit: no bias');
+    assert.deepEqual(pumpBounds(5, {}), {}, 'Manual-like: no thresholds, no bounds');
+});
+
+test('in Auto the plan stays within what the pump takes, and more room never saves less', () => {
+    // A mild day: at 5 °C and a 17 °C stop limit, the pump takes at most 11 K of ease-off.
+    const mild = peaked.map((s) => ({...s, te: 5}));
+    const bounded = mild.map((s) => ({...s, ...pumpBounds(s.te, base.thresholds)}));
+    const start = steadyState(RADIATOR_HOUSE, 21, 5);
+    const narrow = {...limitsFor(PRESETS.save_most), maxBias: 15, maxCoastBias: 15};
+    const wide = {...narrow, maxBias: 20, maxCoastBias: 20};
+    const plan = planShift(RADIATOR_HOUSE, 21, start, bounded, wide);
+    assert.ok(plan.biases.every((b, k) => b >= bounded[k].biasMin! - 1e-9), 'no ease-off past the stop limit');
+    assert.ok(plan.biases.some((b) => b < 0), 'it still eases off');
+    const saved = (l: typeof wide) => { const p = planShift(RADIATOR_HOUSE, 21, start, bounded, l); return 1 - p.fairCost / p.baselineFairCost; };
+    assert.ok(saved(wide) >= saved(narrow) - 1e-9);
 });
 
 test('it coasts through the expensive block and pre-heats or recovers in cheap slots', () => {
