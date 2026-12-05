@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {MAX_WARMUP_SLOTS, PROFILE_LIMITS, ShiftInput, planComfort, planLive, setpointPath, warmUpSlots, warmingUp} from '../lib/autopilot/live';
+import {AWAY_LIMITS, MAX_WARMUP_SLOTS, PROFILE_LIMITS, ShiftInput, planComfort, planLive, setpointPath, warmUpSlots, warmingUp} from '../lib/autopilot/live';
 import {ForecastSlot, simulate, steadyState} from '../lib/autopilot/planner';
 import {SLOT_MS} from '../lib/autopilot/prices';
 import {awayEnded, localDateTime, readAwayUntil} from '../lib/autopilot/away';
@@ -51,7 +51,7 @@ function warmUp(house: typeof RADIATOR_HOUSE, back: number, horizon = 96) {
             curve, bias, forecast: fc, previous};
         // Away plans with the widest range (device.ts: limits are Save more while away). After the
         // return the home's Comfort range takes over. What the plan aims at is composed as the feed does.
-        const limits = slot < back ? PROFILE_LIMITS.save_most : PROFILE_LIMITS.comfortable;
+        const limits = slot < back ? AWAY_LIMITS : PROFILE_LIMITS.comfortable;
         const comfort = planComfort(input, limits, slot < back ? AWAY : HOME, slot, slot < back ? {at: back * SLOT_MS, setpoint: HOME} : undefined,
             warming);
         warming = warmingUp(comfort);
@@ -74,12 +74,12 @@ const startInput = (house: typeof RADIATOR_HOUSE): ShiftInput => {
 };
 
 test('the warm-up lead comes from the house: a slab needs longer than the horizon shows', () => {
-    const radiator = warmUpSlots(startInput(RADIATOR_HOUSE), PROFILE_LIMITS.save_most, AWAY, HOME);
-    const slab = warmUpSlots(startInput(SLAB_HOUSE), PROFILE_LIMITS.save_most, AWAY, HOME);
+    const radiator = warmUpSlots(startInput(RADIATOR_HOUSE), AWAY_LIMITS, AWAY, HOME);
+    const slab = warmUpSlots(startInput(SLAB_HOUSE), AWAY_LIMITS, AWAY, HOME);
     assert.ok(radiator > 0 && radiator < slab, `radiator ${radiator}, slab ${slab} slots`);
     assert.ok(slab > 96, 'more than the 24 h horizon: without a lead the slab house would be late');
-    assert.equal(warmUpSlots({...startInput(RADIATOR_HOUSE), ti: HOME}, PROFILE_LIMITS.save_most, AWAY, HOME), 0, 'already warm');
-    assert.equal(warmUpSlots(startInput(RADIATOR_HOUSE), {...PROFILE_LIMITS.save_most, maxBias: 0}, AWAY, HOME), MAX_WARMUP_SLOTS,
+    assert.equal(warmUpSlots({...startInput(RADIATOR_HOUSE), ti: HOME}, AWAY_LIMITS, AWAY, HOME), 0, 'already warm');
+    assert.equal(warmUpSlots(startInput(RADIATOR_HOUSE), {...AWAY_LIMITS, maxBias: 0}, AWAY, HOME), MAX_WARMUP_SLOTS,
         'no pre-heat allowed: never');
     // The step lands at the horizon's end once the lead reaches the return, and not before.
     assert.equal(setpointPath(AWAY, 0, 96, {at: 200 * SLOT_MS, setpoint: HOME}, 150), AWAY);
@@ -89,7 +89,7 @@ test('the warm-up lead comes from the house: a slab needs longer than the horizo
 for (const [name, house] of [['radiator', RADIATOR_HOUSE], ['slab', SLAB_HOUSE]] as const) {
     test(`a ${name} house is back at the setpoint when Away ends`, () => {
         const back = 96 * 4; // four days ahead: beyond the horizon, and the lead, at first
-        const lead = warmUpSlots(startInput(house), PROFILE_LIMITS.save_most, AWAY, HOME);
+        const lead = warmUpSlots(startInput(house), AWAY_LIMITS, AWAY, HOME);
         const {indoor, fed} = warmUp(house, back);
         if (process.env.DBG) console.log(name, lead, fed.join(','), indoor.filter((_, k) => k % 8 === 7).map((v) => v.toFixed(1)).join(' '));
         assert.ok(indoor[back - 1] >= HOME - 0.2, `indoor at the return ${indoor[back - 1].toFixed(2)} °C`);
@@ -107,7 +107,7 @@ for (const [name, house] of [['radiator', RADIATOR_HOUSE], ['slab', SLAB_HOUSE]]
 test('without an end time Away keeps the house at its own temperature', () => {
     let {ti, tm} = steadyState(RADIATOR_HOUSE, AWAY, TE);
     const plan = planLive({house: RADIATOR_HOUSE, lever: 0.5 * RADIATOR_HOUSE.heatLoss, ti, tm, mean: AWAY, curve: TE, bias: 0,
-        forecast: forecast(96)}, PROFILE_LIMITS.save_most);
+        forecast: forecast(96)}, AWAY_LIMITS);
     assert.ok(Math.max(...plan.plan.ti) < AWAY + 1, 'no warm-up');
 });
 

@@ -72,9 +72,11 @@ export function limitsFor(s: ProfileSettings): Limits {
 }
 
 /** Per K: each profile's comfort weight (planner.ts `comfortPenalty`), one number for the live feed
- *  (live.ts `PROFILE_LIMITS`), the shadow and the DP, so all three weigh comfort alike. Starting
- *  values, to tune. */
-export const PROFILE_WEIGHT: Record<PresetId, number> = {comfortable: 6, save_some: 1.5, save_most: 0.4};
+ *  (live.ts `PROFILE_LIMITS`), the shadow and the DP, so all three weigh comfort alike. Comfortable
+ *  is the steadiest the house can be inside its range, so it keeps its high weight. Balanced and
+ *  Prioritize savings aim at the most saved at the same average: 3, which the shift sweep on four
+ *  houses found best in each (docs/autopilot-plan.md §7.3, 2026-12-04, 0.4 the worst on every house). */
+export const PROFILE_WEIGHT: Record<PresetId, number> = {comfortable: 6, save_some: 3, save_most: 3};
 
 /** A preset's limits, with the live profile's weight. */
 export function presetLimits(id: PresetId): Limits {

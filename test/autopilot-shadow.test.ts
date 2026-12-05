@@ -71,14 +71,17 @@ test('with a learned curve, presets plan on top of the bias that holds comfort',
         thresholds: {}, forecast: cold, memory, curveNow: 0});
     const held = comfortBias(house, pump, 21, 0);
     assert.ok(held > 3, `${held}: the curve alone is short, so holding comfort pre-heats`);
-    // Flat prices: nothing to shift, so each preset ramps onto the comfort bias and stays there.
+    // Flat prices: nothing to shift, so each preset ramps onto the comfort bias and settles there.
+    // The ramp leaves the house a little short, and a preset with room past the comfort bias buys
+    // that back first (Prioritize savings, since its comfort weight went 0.4 → 3 on 2026-12-04).
     let out = step({});
     const last: Record<string, number> = {comfortable: 0, save_some: 0, save_most: 0};
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 24; k++) {
         for (const id of SHADOW_PRESETS) {
             const p = out.presets[id]!;
             assert.equal(p.comfortBias, Math.round(held * 10) / 10);
-            assert.ok(p.bias - last[id] <= RAMP_K_PER_SLOT + 1e-9 && p.bias >= last[id] - 1e-9, `${id} ${k}: ${last[id]} → ${p.bias}`);
+            assert.ok(Math.abs(p.bias - last[id]) <= RAMP_K_PER_SLOT + 1e-9, `${id} ${k}: ${last[id]} → ${p.bias}`);
+            if (k < 4) assert.ok(p.bias >= last[id] - 1e-9, `${id} ${k}: ramps up, ${last[id]} → ${p.bias}`);
             last[id] = p.bias;
         }
         out = step(out.memory);

@@ -42,6 +42,8 @@ export interface SimOptions {
     hotWaterPerDay?: number;
     /** Make the pump a 1R1C-shaped house: no mass node. */
     singleNode?: boolean;
+    /** Extra household heat into the air by hour of the (UTC) day, kW: a daily rhythm. */
+    dailyGains?: (hourOfDay: number) => number;
 }
 
 export function simulateHouse(house: HouseParams, o: SimOptions): ModelSlot[] {
@@ -78,11 +80,12 @@ export function simulateHouse(house: HouseParams, o: SimOptions): ModelSlot[] {
         let tiSum = 0;
         for (let m = 0; m < perSlot; m++) {
             const dt = 1 / 60;
+            const extra = o.dailyGains ? o.dailyGains(hourOfDay + m / 60) : 0;
             if (o.singleNode) {
-                ti += dt * (house.heatLoss * (te - ti) + P + solar + house.gains) / house.ci;
+                ti += dt * (house.heatLoss * (te - ti) + P + solar + house.gains + extra) / house.ci;
             } else {
                 const dti = (house.heatLoss * (te - ti) + (tm - ti) / house.rim + (1 - house.f) * P
-                    + solar + house.gains) / house.ci;
+                    + solar + house.gains + extra) / house.ci;
                 const dtm = ((ti - tm) / house.rim + house.f * P) / house.cm;
                 ti += dt * dti;
                 tm += dt * dtm;

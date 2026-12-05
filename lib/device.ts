@@ -22,7 +22,7 @@ import {KWH_PER_LITRE, LearnedHousehold, STARTER_DAYS, learn, learnedHousehold, 
 import {fetchTankInsights, pointsFromInsights} from './autopilot/hotwater-insights';
 import {DAY_TYPE_SETTING, DEFAULT_DAY_TYPE, DayTypeState, awayOn, dayTypeAt, homeDayTypeAt, readDayType, typeSet} from './autopilot/day-type';
 import {Sample} from './autopilot/history';
-import {DEFAULT_PROFILE, FeedSnapshot, HeatingFeed, LiveMode, PumpFacts, StopReason, VERIFY_GAP_MS, VERIFY_TRIES, liveMode, profileLimits, rangeFacts, readResume, storedRange, sunTrust, surplusPrices, withHotwater} from './autopilot/live';
+import {AWAY_LIMITS, DEFAULT_PROFILE, FeedSnapshot, HeatingFeed, LiveMode, PumpFacts, StopReason, VERIFY_GAP_MS, VERIFY_TRIES, liveMode, profileLimits, rangeFacts, readResume, storedRange, sunTrust, surplusPrices, withHotwater} from './autopilot/live';
 import {AUTOPILOT_FUNCTIONS, SMART_MODE_STORE, SmartFunction, SmartMode, autopilotRuns, shownSmartMode, smartMode, smartModeWrites, spaOn} from './autopilot/smart-mode';
 import {HeatingStatus, heatingStatus, learningText, priceShift} from './autopilot/heating-status';
 import {PeriodWatch, pricePeriods, startedTrigger} from './autopilot/heating-flows';
@@ -5237,7 +5237,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
 
     /** The limits heating Autopilot plans with: Save most while Away, else the comfort range's. */
     private heatingLimits() {
-        if (this.autopilotAway()) return profileLimits('save_most');
+        if (this.autopilotAway()) return AWAY_LIMITS;
         return profileLimits(this.heatingRange());
     }
 

@@ -36,15 +36,21 @@ export const LIVE_LIMITS: Limits = {
 
 /** The owner's profile is an indoor tolerance (maintainer, 2026-11-12): Comfort ±0.5 °C, Balanced
  *  ±1.5 °C, Savings ±3 °C around the house's usual level (halved from ±3 / ±6, maintainer,
- *  2026-12-04). The outdoor shift, coast length
- *  and price spread follow from it, sized like Ngenic's ±10 K and beyond; the tolerance, not the
- *  shift, is the owner's promise. The weight (per K, planner.ts `comfortPenalty`) is what each
- *  profile trades: steadiness around the thermostat against price. Starting values, to tune. */
+ *  2026-12-04). The outdoor shift (±10 / ±15 / ±20 K) and coast length follow from it, and the
+ *  tolerance, not the shift, is the owner's promise. Comfortable is the steadiest inside its
+ *  range (weight 6, a price difference of at least 20 %, maintainer 2026-12-04). Balanced and
+ *  Prioritize savings are the most saved at the same average: weight 3 (presets.ts
+ *  `PROFILE_WEIGHT`) and any price difference (margin 0), best in the shift sweep on four houses
+ *  (docs/autopilot-plan.md §7.3, 2026-12-04). */
 export const PROFILE_LIMITS: Record<PresetId, Limits> = {
     comfortable: {...LIVE_LIMITS, lower: 0.5, upper: 0.5, margin: 0.2, maxCoastH: 6, maxBias: 10, maxCoastBias: 10, weight: PROFILE_WEIGHT.comfortable},
-    save_some: {...LIVE_LIMITS, lower: 1.5, upper: 1.5, margin: 0.1, maxCoastH: 12, maxBias: 15, maxCoastBias: 15, weight: PROFILE_WEIGHT.save_some},
+    save_some: {...LIVE_LIMITS, lower: 1.5, upper: 1.5, margin: 0, maxCoastH: 12, maxBias: 15, maxCoastBias: 15, weight: PROFILE_WEIGHT.save_some},
     save_most: {...LIVE_LIMITS, lower: 3, upper: 3, margin: 0, maxCoastH: 24, maxBias: 20, maxCoastBias: 20, weight: PROFILE_WEIGHT.save_most},
 };
+/** Away: Prioritize savings' guardrails, with weight 0.4. Nobody is home to feel a cold hour, and
+ *  the return warm-up needs the lighter weight: at 3 the house on radiators came back 0.30 K short
+ *  in the closed-loop test, at 0.4 within 0.04 K (maintainer 2026-12-04). */
+export const AWAY_LIMITS: Limits = {...PROFILE_LIMITS.save_most, weight: 0.4};
 export const DEFAULT_PROFILE: PresetId = 'comfortable';
 export function profileLimits(profile: unknown): Limits {
     return PROFILE_LIMITS[profile as PresetId] ?? PROFILE_LIMITS[DEFAULT_PROFILE];
@@ -293,7 +299,7 @@ export function planLive(input: ShiftInput, limits: Limits = LIVE_LIMITS, trust 
 
 function trusted(forecast: ForecastSlot[], trust: number): ForecastSlot[] {
     return forecast.map((s) => ({te: s.te, sun: s.sun * trust, sunE: (s.sunE ?? 0) * trust,
-        sunW: (s.sunW ?? 0) * trust, price: s.price, busy: s.busy}));
+        sunW: (s.sunW ?? 0) * trust, price: s.price, busy: s.busy, gains: s.gains}));
 }
 
 /** Clamps that hold the feed off what was asked: a slot with one does not teach the level. */

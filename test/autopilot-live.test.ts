@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
     FeedHooks, HeatingFeed, LIVE_LIMITS, LiveEntry, LiveMode, PROFILE_LIMITS, PumpFacts, ShiftInput, StopReason, cycleBias,
     indoorMean, liveMode, planLive, profileLimits, stopReason, surplusPrices, SURPLUS_SHIFT_K, curveCoastDepth, liveLimits, livePump, withHotwater, FeedResume,
-    coverPlan, readResume, FeedWarning,
+    coverPlan, readResume, FeedWarning, RANGE_IDS,
 } from '../lib/autopilot/live';
 import {SupplyCurve} from '../lib/autopilot/curve';
 import {pumpHeat, simulate} from '../lib/autopilot/planner';
@@ -32,7 +32,11 @@ test('profiles are indoor tolerances, ±0.5 / ±1.5 / ±3 °C, and widen the shi
     assert.deepEqual(['comfortable', 'save_some', 'save_most'].map((id) => profileLimits(id).lower), [0.5, 1.5, 3]);
     assert.ok(PROFILE_LIMITS.comfortable.maxBias < PROFILE_LIMITS.save_some.maxBias
         && PROFILE_LIMITS.save_some.maxBias < PROFILE_LIMITS.save_most.maxBias);
-    assert.ok(PROFILE_LIMITS.comfortable.margin > PROFILE_LIMITS.save_most.margin);
+    // Comfortable is the steadiest inside its range, the other two the most saved at the same
+    // average, with the shift sweep's weight 3 and no price threshold (2026-12-04).
+    assert.deepEqual(RANGE_IDS.map((id) => [PROFILE_LIMITS[id].weight, PROFILE_LIMITS[id].margin]), [[6, 0.2], [3, 0], [3, 0]]);
+    assert.deepEqual(RANGE_IDS.map((id) => [PROFILE_LIMITS[id].maxBias, PROFILE_LIMITS[id].maxCoastBias]), [[10, 10], [15, 15], [20, 20]]);
+    assert.deepEqual(RANGE_IDS.map((id) => [PROFILE_LIMITS[id].lower, PROFILE_LIMITS[id].upper]), [[0.5, 0.5], [1.5, 1.5], [3, 3]]);
     for (const id of ['comfortable', 'save_some', 'save_most'] as const) {
         const plan = planLive(input(), PROFILE_LIMITS[id]);
         assert.ok(plan.biases.every((b) => Math.abs(b) <= PROFILE_LIMITS[id].maxBias + 1e-9), id);

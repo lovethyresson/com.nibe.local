@@ -14,6 +14,7 @@ import {PumpCurve, estimateLever} from './planner';
 import {DEFAULT_GAIN, SupplyCurve, curvePoints, fitSupplyCurve, gainBetween} from './curve';
 import {CopModel, copFromHistory} from './cop';
 import {HeatCheck, heatCheck} from './heat-check';
+import {DailyProfile, PROFILE_DAYS, fitDailyProfile, profileWins} from './daily-profile';
 
 const DAY_SLOTS = 96;
 /** A day counts toward readiness when this many of its slots taught the model something. */
@@ -51,6 +52,9 @@ export interface HouseFit {
     /** The daily heat check against the meter (heat-check.ts), for the log. The plan keeps the
      *  fitted heat loss. */
     heatCheck?: HeatCheck;
+    /** The house's daily rhythm of its own heat (daily-profile.ts), with how it scored on the
+     *  days it did not learn from. Plans use it only once `profileReady`. */
+    profile?: DailyProfile;
 }
 
 /** Whole hours of steady space heating (no hot water, every slot read) for `estimateLever`. */
@@ -107,7 +111,8 @@ export function validDays(slots: ModelSlot[]): number {
 }
 
 export function fitHouse(slots: ModelSlot[], answers: HouseAnswers, lever?: number,
-                         curve?: {supply?: SupplyCurve; heatPerSupplyK?: number; cop?: CopModel}): HouseFit {
+                         curve?: {supply?: SupplyCurve; heatPerSupplyK?: number; cop?: CopModel},
+                         hourOf?: (slot: number) => number): HouseFit {
     // Stage 2 starts after up to 3 days of stage 1, but never waits for more data than exists.
     const warmupSlots = Math.max(1, Math.min(3 * DAY_SLOTS, slots.length));
     const fit = fitSeries(slots, answers.system, answers.era, {warmupSlots});
@@ -121,9 +126,11 @@ export function fitHouse(slots: ModelSlot[], answers: HouseAnswers, lever?: numb
     // The daily heat check against the meter, logged only: swapping its heat loss in made the fit
     // flip between hourly fits without predicting heat any better (heat-check.ts).
     const check = fit.params ? heatCheck(fit.params, slots, fit.states) : undefined;
+    const profile = fit.params && fit.ekf && hourOf ? fitDailyProfile(fit.ekf, fit.params, slots, hourOf) : undefined;
     return {
         params: fit.params,
         ...(check ? {heatCheck: check} : {}),
+        ...(profile ? {profile} : {}),
         firstOrderHeatLoss: rlsHouse(fit.rls)?.heatLoss,
         rmse: quality.rmse,
         windows: quality.windows,
@@ -151,10 +158,11 @@ export function pumpFromHistory(history: History): {supply?: SupplyCurve; heatPe
     return {supply, heatPerSupplyK, lever: heatPerSupplyK === undefined ? undefined : heatPerSupplyK * gain, cop: copFromHistory(history)};
 }
 
-/** The whole hourly job: model slots, fit, heat curve and lever from one history. */
-export function fitHistory(history: History, answers: HouseAnswers): HouseFit {
+/** The whole hourly job: model slots, fit, heat curve and lever from one history, and the daily
+ *  profile when the local hour of a slot is known (daily-profile.ts `slotHour`). */
+export function fitHistory(history: History, answers: HouseAnswers, hourOf?: (slot: number) => number): HouseFit {
     const pump = pumpFromHistory(history);
-    return fitHouse(modelSlotsFromHistory(history), answers, pump.lever, pump);
+    return fitHouse(modelSlotsFromHistory(history), answers, pump.lever, pump, hourOf);
 }
 
 /** About how many days learning takes, for Autopilot Setup: `STABLE_FITS` daily fits when the
@@ -176,6 +184,10 @@ export interface DailyFit {
     sunWindows?: number;
     sunOn?: number;
     sunOff?: number;
+    /** The daily profile's 3 h error on the days it did not learn from, without and with it. */
+    profileWindows?: number;
+    profileOff?: number;
+    profileOn?: number;
 }
 
 export const KEEP_DAYS = 30;
@@ -185,7 +197,8 @@ export function recordDailyFit(log: DailyFit[], day: number, fit: HouseFit): Dai
     if (!fit.params) return log;
     const p = fit.params;
     const entry: DailyFit = {day, heatLoss: p.heatLoss, tau: envelopeTau(p), rmse: fit.rmse, sun: (p.sun + p.sunE + p.sunW) * 500,
-        ...(fit.sun && fit.sun.windows ? {sunWindows: fit.sun.windows, sunOn: fit.sun.rmseOn, sunOff: fit.sun.rmseOff} : {})};
+        ...(fit.sun && fit.sun.windows ? {sunWindows: fit.sun.windows, sunOn: fit.sun.rmseOn, sunOff: fit.sun.rmseOff} : {}),
+        ...(fit.profile ? {profileWindows: fit.profile.check.windows, profileOff: fit.profile.check.rmseOff, profileOn: fit.profile.check.rmseOn} : {})};
     return [...log.filter((d) => d.day !== day), entry].sort((a, b) => a.day - b.day).slice(-KEEP_DAYS);
 }
 
@@ -229,6 +242,15 @@ export function sunReady(log: DailyFit[]): boolean {
     const last = log.slice(-3).map((d) => d.sun ?? NaN);
     const stable = last.length === 3 && last.every((v) => v > 0) && Math.max(...last) / Math.min(...last) - 1 <= SUN_STABLE;
     return better >= SUN_DAYS && stable;
+}
+
+/** Whether the daily profile has earned a place in plans (daily-profile.ts): it beat no profile by
+ *  the margin at each of the last `PROFILE_DAYS` daily fits, on consecutive days. */
+export function profileReady(log: DailyFit[]): boolean {
+    const last = log.slice(-PROFILE_DAYS);
+    return last.length === PROFILE_DAYS && last.every((d, i) => i === 0 || d.day === last[i - 1].day + 1)
+        && last.every((d) => d.profileWindows !== undefined
+            && profileWins({windows: d.profileWindows, rmseOff: d.profileOff!, rmseOn: d.profileOn!}));
 }
 
 export const DRIFT_PER_DAY = 0.2;

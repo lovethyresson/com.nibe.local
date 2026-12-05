@@ -38,7 +38,21 @@ several made the fit clearly worse.
   (basement about 21.3–22.2, upper floor 22.1–23.1, attic 21.6–22.4). So the profile is the whole
   house, not one room; the ground floor carries most of it. Separate finding: the 22.5 °C average
   hides a spread of about 3 °C between floors.
-- [ ] **Build plan (for Monday 7 Dec, with the range settings):**
+- [x] **Build plan (for Monday 7 Dec, with the range settings):** built 4 Dec on
+  `smart-heating/daily-profile` (not on the Homey, relaunch on the maintainer's OK). Details and
+  evidence in `docs/autopilot-plan.md` §6.7. What differs from the plan below: the pump's heat is
+  *not* reduced by the profile (taking it off the curve's heat cancels its effect on the air, so a
+  plan would not change at all, and the curve does not see the household). The gate is stricter
+  than the sun-like one first built: 10 % better than no profile at each of the last 3 daily fits
+  (it would have been off 23–30 Nov, on from 1 Dec). Ranges (maintainer, 4 Dec): Comfortable is the
+  steadiest inside ±0.5 °C and keeps weight 6, margin 0.2, ±10 K; Balanced and Prioritize savings
+  are the most saved at the same average, weight 3, margin 0, ±15 / ±20 K. Replay 1–3 Dec
+  (`dev/replay-daily-profile.mts`, model house plus its profile, Comfortable): 00–06 +0.24 → +0.17
+  K, rms 0.21 → 0.18 K, daily mean unchanged, so it does not explain the warm daily means.
+  - [ ] **Open, for the maintainer:** Away plans with Prioritize savings' limits, so its weight 0.4 →
+    3 makes the Away return on radiators land −0.30 K in the closed-loop test (limit 0.3, was +0.04).
+    Left failing rather than widened. Options: keep Away at weight 0.4, or accept and widen.
+  Plan as written:
   - Learn: in the collector's hourly fit, two harmonics of the local day fitted to the fitted
     model's 3 h open-loop errors over the last 14 days (the dev script's least squares), kept in
     the model file with its gain.

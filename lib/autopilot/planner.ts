@@ -52,6 +52,11 @@ export interface ForecastSlot {
     /** The compressor is planned on hot water: the house gets no heat from the pump this slot,
      *  whatever is fed (hot water always goes first). */
     busy?: boolean;
+    /** The house's own extra heat this slot, kW (daily-profile.ts), once it has earned a place in
+     *  plans. It warms the air (model.ts `Inputs.gains`) and the pump's heat stays what its curve
+     *  gives: the curve does not see the household, so an evening's cooking warms the house above
+     *  what doing nothing holds, and the plan coasts ahead of it instead of pre-heating. */
+    gains?: number;
 }
 
 export interface PlanState {
@@ -177,7 +182,7 @@ export function simulate(house: HouseParams, comfort: Comfort, state: PlanState,
         const c = comfortAt(comfort, k);
         curve = curveInput(curve, slot.te - biases[k], SLOT_H, CURVE_TAU_H);
         const heat = slot.busy ? 0 : pumpHeat(house, c, slot.te, curve, pump, ti);
-        [ti, tm] = stepHouse(house, ti, tm, {te: slot.te, q: heat, sun: slot.sun, sunE: slot.sunE, sunW: slot.sunW});
+        [ti, tm] = stepHouse(house, ti, tm, {te: slot.te, q: heat, sun: slot.sun, sunE: slot.sunE, sunW: slot.sunW, gains: slot.gains});
         out.ti.push(ti);
         out.tm.push(tm);
         out.heat.push(heat);

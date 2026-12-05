@@ -154,6 +154,9 @@ export interface Inputs {
     sun: number;
     sunE?: number;
     sunW?: number;
+    /** Extra household heat this slot, kW, on top of the constant `gains`: the learned daily
+     *  profile (daily-profile.ts), mean zero over a day. Missing is none, which is the model as fitted. */
+    gains?: number;
 }
 
 /** kW of sun through the windows. */
@@ -166,7 +169,7 @@ export function stepHouse(p: HouseParams, ti: number, tm: number, u: Inputs, dt 
     const P = u.q / SLOT_H;
     const a11 = -(1 / p.rim + p.heatLoss) / p.ci, a12 = 1 / (p.rim * p.ci);
     const a21 = 1 / (p.rim * p.cm), a22 = -1 / (p.rim * p.cm);
-    const b1 = (p.heatLoss * u.te + (1 - p.f) * P + solarGain(p, u) + p.gains) / p.ci;
+    const b1 = (p.heatLoss * u.te + (1 - p.f) * P + solarGain(p, u) + p.gains + (u.gains ?? 0)) / p.ci;
     const b2 = p.f * P / p.cm;
     // expm(A·dt) for a 2×2 with real eigenvalues: e^{s·dt}[cosh(d·dt)·I + sinh(d·dt)/d·(A − s·I)].
     const s = (a11 + a22) / 2;
