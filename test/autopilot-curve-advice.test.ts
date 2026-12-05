@@ -4,7 +4,7 @@ import {DEFAULT_STEP_K, MAX_STEPS, OWNER_SETTLE_DAYS, READY_DAYS_BEFORE, REPEAT_
     slopeOf, trimShiftFor, noteDay, meanGap} from '../lib/autopilot/curve-advice';
 
 const days = (n: number, integral: (d: number) => number, te: (d: number) => number = () => 2): CurveSample[] =>
-    Array.from({length: n}, (_, d) => ({day: 100 + d, level: integral(d), te: te(d)}));
+    Array.from({length: n}, (_, d) => ({day: 100 + d, level: integral(d), te: te(d), gapSum: 0.05, gapN: 1}));
 const base = {today: 109, readyDays: 8, offset: 0, curveGain: 1.2, stepK: 1.5};
 
 test('a steady learned trim becomes a curve offset, in the pump\'s own steps', () => {
@@ -73,7 +73,9 @@ test('a level still catching up is no slope: the maintainer\'s 29 Nov – 5 Dec'
     // said "flatter" (told 5 Dec); the gap shows the level was catching up on three of those days.
     const week = [[0.83, 0.4, 0.3], [1.66, 2.1, 0.284], [1.96, 3.8, 0.104], [1.73, 5.8, 0.082], [1.09, 3.4, 0.211],
         [0.81, 1.4, 0.114], [0.85, 2.0, 0.031]].map(([level, te, gap], i) => ({day: 100 + i, level, te, target: 22.5, gapSum: gap, gapN: 1}));
-    assert.equal(slopeOf(week.map(({gapSum, gapN, ...s}) => s)), 'flatter', 'without the gap, as told');
+    const read = week.map((s) => ({...s, gapSum: 0.05}));
+    assert.equal(slopeOf(read), 'flatter', 'read as settled, as it was told');
+    assert.equal(slopeOf(week.map(({gapSum, gapN, ...s}) => s)), undefined, 'samples from before the gap was kept are not read');
     assert.equal(slopeOf(week), undefined);
     // A curve with the wrong slope keeps the gap small, and is still found.
     const real = days(12, (d) => 1 + 0.3 * (6 - d), (d) => -4 + d).map((s) => ({...s, gapSum: 0.09, gapN: 1}));
@@ -102,6 +104,11 @@ test('the same advice is told once a month; different advice at once', () => {
     assert.equal(isNews(advice, {day: 5, to: 2}, 10), false);
     assert.equal(isNews(advice, {day: 5, to: 2}, 5 + REPEAT_DAYS), true);
     assert.equal(isNews({...advice, to: 3}, {day: 5, to: 2}, 10), true);
+    // A slope alone (the offset fits, to = from) is told once, not every hour (5 Dec).
+    const slope = {from: 7, to: 7, supplyK: 0, level: 0.8, slope: 'flatter' as const};
+    assert.equal(isNews(slope, undefined, 10), true);
+    assert.equal(isNews(slope, {day: 10, slope: 'flatter'}, 10), false);
+    assert.equal(isNews(slope, {day: 10, slope: 'flatter'}, 11), false);
 });
 
 test('the store reads back, and anything unanswered is advice only', () => {

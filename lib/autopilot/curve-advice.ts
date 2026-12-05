@@ -56,7 +56,8 @@ export interface CurveSample {
     te: number;
     target?: number;
     /** The level's gap through the day (`noteDay`): the sum of the hourly |gap| (K indoor) and their
-     *  count. Absent on samples from before it was kept, which count as settled. */
+     *  count. Absent on samples from before it was kept: those are not read for the slope, since
+     *  nothing says whether the level had settled (the maintainer's 30 Nov – 4 Dec had not). */
     gapSum?: number;
     gapN?: number;
 }
@@ -302,7 +303,7 @@ export function startFineTune(store: CurveStore): boolean {
  *  (too steep: flatter), from a least-squares line through the daily samples the level was not
  *  catching up on (`CATCHING_UP_K`). */
 export function slopeOf(all: CurveSample[]): Slope | undefined {
-    const samples = all.filter((s) => !((meanGap(s) ?? 0) > CATCHING_UP_K));
+    const samples = all.filter((s) => { const g = meanGap(s); return g !== undefined && g <= CATCHING_UP_K; });
     if (samples.length < STEADY_DAYS * 2) return undefined;
     const te = samples.map((s) => s.te);
     if (Math.max(...te) - Math.min(...te) < SLOPE_SPREAD_K) return undefined;
@@ -318,7 +319,10 @@ export function slopeOf(all: CurveSample[]): Slope | undefined {
 /** Whether this advice is news: not told in the last `REPEAT_DAYS`, or different from then. */
 export function isNews(advice: Advice, told: CurveStore['told'], today: number): boolean {
     if (!told || today - told.day >= REPEAT_DAYS) return true;
-    return told.to !== advice.to || told.slope !== advice.slope;
+    // An offset is only told when it changes (`told.to` absent otherwise): a slope-only advice
+    // carries to = from, which compared as news every hour and repeated it (5 Dec).
+    const to = advice.to !== advice.from ? advice.to : undefined;
+    return told.to !== to || told.slope !== advice.slope;
 }
 
 /** How much the level moves when the offset changes by `steps`: the curve now gives that much
