@@ -5,9 +5,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {bPlan, trialArm} from '../lib/autopilot/hotwater-trial';
 import {HotwaterAutopilot, WRITES_KEY} from '../lib/autopilot/hotwater-shadow';
-import {HotwaterModel, localClock} from '../lib/autopilot/hotwater-learner';
+import {HotwaterModel, chargeMinutes, localClock} from '../lib/autopilot/hotwater-learner';
 import {KWH_PER_LITRE} from '../lib/autopilot/hotwater-learner';
 import {SLOT_MS, slotOf} from '../lib/autopilot/prices';
+import {heatAt} from '../lib/autopilot/hotwater-planner';
 
 const clock = localClock('UTC');
 const tank = {litres: 176, inletC: 10};
@@ -84,12 +85,29 @@ test('with the day\'s starts used B plans no start before midnight, but still re
         maxC: 55, dayTypeOf: () => 'working'}), undefined);
 });
 
-test('a B run is booked for at most two hours, whatever the tank model\'s slow rate near full', () => {
-    // A slow charge rate makes the simulated run to 55 °C last many hours; the pump's real runs to
-    // 56 °C took 1 h 30 – 1 h 45 (4 and 6 Dec), and heating plans no heat for the booked length.
-    const slow = {...model, charge: {...model.charge!, heatPerHour: 1}} as HotwaterModel;
-    const p = bPlan({slot: S0 + 72, prices, clock, model: slow, tank, storedKwh: 30 * KWH_PER_LITRE, reserveLitres: 40, maxC: 55,
+test('a B run is booked for as long as the compressor runs, not as long as the forecast use keeps the tank under its target', () => {
+    // The learned line on the maintainer's tank (6 Dec): fast when empty, about 1 kWh/h near full.
+    // With the morning's forecast use taken off each slot, the simulated tank stays under 55 °C for
+    // hours; the pump heats it in about an hour and a quarter (6 Dec: 1 h 30 measured).
+    const busy = Array.from({length: 24}, () => 1.4);
+    const line = {...model, charge: {...model.charge!, heatPerHour: 5.57, perKwh: -1.42, atStored: 6.23, producedPerHour: 5.9},
+        profiles: {any: {days: 30, hours: busy, p80: busy, daily: 33.6, dailyP80: 33.6},
+            working: {days: 20, hours: busy, p80: busy, daily: 33.6, dailyP80: 33.6}}} as HotwaterModel;
+    const morning = new Map([...prices].map(([k, v]) => [k, {price: (k - S0) % 96 >= 20 && (k - S0) % 96 < 28 ? 0.2 : v.price}]));
+    const p = bPlan({slot: S0 + 72, prices: morning, clock, model: line, tank, storedKwh: 177 * KWH_PER_LITRE, reserveLitres: 40, maxC: 55,
         dayTypeOf: () => 'working'})!;
     assert.ok(p.length > 0, 'it still plans');
-    assert.ok(p.every((c) => c.minutes <= 120), JSON.stringify(p.map((c) => c.minutes)));
+    for (const c of p) {
+        const expected = Math.max(15, Math.ceil(chargeMinutes(line.charge!, 0, heatAt(tank, c.targetC)) / 15) * 15);
+        assert.ok(c.minutes <= expected, `booked ${c.minutes} min, at most ${expected} from empty`);
+    }
+    assert.ok(p.every((c) => c.minutes <= 150), JSON.stringify(p.map((c) => c.minutes)));
+});
+
+test('the charge time matches the pump\'s measured runs to 56 °C', () => {
+    const line = {...model.charge!, heatPerHour: 5.57, perKwh: -1.42, atStored: 6.23, producedPerHour: 5.9};
+    const to = heatAt(tank, 56);
+    const now = chargeMinutes(line, 177 * KWH_PER_LITRE, to), dec4 = chargeMinutes(line, 57 * KWH_PER_LITRE, to);
+    assert.ok(now >= 45 && now <= 120, `6 Dec from 177 L: ${now} min, measured 90`);
+    assert.ok(dec4 >= 75 && dec4 <= 150, `4 Dec from 57 L: ${dec4} min, measured 105`);
 });

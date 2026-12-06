@@ -67,7 +67,10 @@ const litres = (kwh: number) => kwh / KWH_PER_LITRE;
  *  holds `heatAt(targetC)`; electricity is that heat over the COP at its target. Losses and the
  *  real draws come off every slot. Per local day: electricity, cost, starts, the lowest litres. */
 /** A charge the simulation started: its slot, target and how many slots it ran. */
-export interface SimCharge {k: number; targetC: number; rescue: boolean; slots: number}
+/** A simulated charge: from slot `k`, with `fromKwh` stored then, for `slots` while the tank stayed
+ *  under the target (draws included, so not how long the compressor runs: hotwater-learner.ts
+ *  `chargeMinutes`). */
+export interface SimCharge {k: number; targetC: number; rescue: boolean; slots: number; fromKwh: number}
 
 export function simulate(slots: SimSlot[], stored: number, sim: SimTank, policy: Policy,
     forecast: (k: number) => number, charges?: SimCharge[], runningToKwh?: number): DayResult[] {
@@ -87,7 +90,7 @@ export function simulate(slots: SimSlot[], stored: number, sim: SimTank, policy:
                 cop = copAt(sim.charge, target);
                 day.starts++;
                 if (d.rescue) day.rescues++;
-                if (charges) charges.push(current = {k, targetC: target, rescue: d.rescue === true, slots: 0});
+                if (charges) charges.push(current = {k, targetC: target, rescue: d.rescue === true, slots: 0, fromKwh: stored});
             }
         }
         if (to !== undefined) {
