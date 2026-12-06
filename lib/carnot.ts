@@ -1,4 +1,4 @@
-/** Carnot API v1 (web/API.md on the Carnot branch): the payloads the companion web app reads, and
+/** Carnot API v1 (API.md in the live-web repo): the payloads the companion web app reads, and
  *  the checks on what it writes. Pure, so every shape is a test; the device and the app gather the
  *  inputs (lib/device.ts `carnot*`, app.ts `carnot`). Raw numbers and codes only: Carnot formats
  *  and translates in the browser's language, and `text` is the app's own line for a code it does
