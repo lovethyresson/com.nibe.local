@@ -18,5 +18,6 @@
   {"at": "2026-12-04T18:45:00Z", "text": "Relaunched (3af4f42) to restore the log stream; heating code unchanged, Carnot API only"},
   {"at": "2026-12-05T09:15:00Z", "text": "Relaunched (1cf11a5) to restore the log stream; heating unchanged, hot water wording only"},
   {"at": "2026-12-05T23:00:00Z", "text": "Hot water B day: B booked its runs as 10-17 h, heating pre-heated for a day without heat (bug, fixed bfe5db1)"},
-  {"at": "2026-12-06T16:00:00Z", "text": "Relaunched (59b141c): daily profile, no Auto clamps, Curve check and B fixes, range weights; still Comfortable. Early, so hot water could start (tank empty since 14:55)"}
+  {"at": "2026-12-06T16:00:00Z", "text": "Relaunched (59b141c): daily profile, no Auto clamps, Curve check and B fixes, range weights; still Comfortable. Early, so hot water could start (tank empty since 14:55)"},
+  {"at": "2026-12-06T23:02:12Z", "text": "Range switched to Prioritize savings (weight 1)"}
 ]
