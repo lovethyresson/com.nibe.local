@@ -35,6 +35,13 @@ function nextDate(date: string): string {
     return new Date(t).toISOString().slice(0, 10);
 }
 
+/** The longest B run booked, slots: heating plans no heat for its length (orchestrator.ts
+ *  `deliveryFree`). The tank model's charge rate near full is far slower than the pump's, so B's
+ *  runs to 56 °C simulated at 10–17 h; the real ones took 1 h 45 (4 Dec, from 57 L) and 1 h 30
+ *  (6 Dec, from 177 L). Heating then pre-heated for a day without heat: 23.1–23.2 °C on both
+ *  mornings. TEMP(hw trial). */
+export const B_MAX_RUN_SLOTS = 8;
+
 export interface BCharge {
     at: number;
     targetC: number;
@@ -69,8 +76,9 @@ export function bPlan(input: {slot: number; prices: Map<number, {price: number}>
     simulate(slots, input.storedKwh, {tank: input.tank, charge: model.charge, loss: model.loss, reserveLitres: input.reserveLitres,
         maxC: input.maxC}, withinBudget(nightTopUpPolicy(), input.noStartBefore), forecast, charges, input.runningToKwh);
     return charges.map((c) => {
-        const run = slots.slice(c.k, c.k + Math.max(1, c.slots));
-        return {at: slots[c.k].at, targetC: Math.round(c.targetC * 2) / 2, minutes: Math.max(1, c.slots) * 15,
+        const n = Math.min(Math.max(1, c.slots), B_MAX_RUN_SLOTS);
+        const run = slots.slice(c.k, c.k + n);
+        return {at: slots[c.k].at, targetC: Math.round(c.targetC * 2) / 2, minutes: n * 15,
             price: run.reduce((a, s) => a + s.price, 0) / run.length,
             reason: c.rescue ? 'reserve' : nightWindow(slots, c.k) ? 'cheap' : 'before_use'};
     });

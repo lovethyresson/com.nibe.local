@@ -83,3 +83,13 @@ test('with the day\'s starts used B plans no start before midnight, but still re
     assert.equal(bPlan({slot: S0 + 72, prices, clock, model: {...model, loss: undefined} as any, tank, storedKwh: 1, reserveLitres: 40,
         maxC: 55, dayTypeOf: () => 'working'}), undefined);
 });
+
+test('a B run is booked for at most two hours, whatever the tank model\'s slow rate near full', () => {
+    // A slow charge rate makes the simulated run to 55 °C last many hours; the pump's real runs to
+    // 56 °C took 1 h 30 – 1 h 45 (4 and 6 Dec), and heating plans no heat for the booked length.
+    const slow = {...model, charge: {...model.charge!, heatPerHour: 1}} as HotwaterModel;
+    const p = bPlan({slot: S0 + 72, prices, clock, model: slow, tank, storedKwh: 30 * KWH_PER_LITRE, reserveLitres: 40, maxC: 55,
+        dayTypeOf: () => 'working'})!;
+    assert.ok(p.length > 0, 'it still plans');
+    assert.ok(p.every((c) => c.minutes <= 120), JSON.stringify(p.map((c) => c.minutes)));
+});
