@@ -34,10 +34,10 @@ firmware 13.5.2-rc.5, SE3) with read-only `homey api` calls.
    owners; Custom exposes how much price, weather and stored heat may steer, plus the comfort band.
    It replaces the 2026-10-15 five-level "Aggressiveness", and with it the separate
    band, strength and margin settings (§7.4).
-5. **SPA and Autopilot are exclusive per pump** (confirmed 2026-11-08), chosen in Pair and
-   Repair. Whichever is on owns its capabilities and Flow cards; the other's are removed (§10).
-   Choosing Autopilot switches SPA off for every function, including those with no Autopilot
-   controller on.
+5. **SPA or Autopilot, one per function** (maintainer, 2026-11-11, §10.0; it superseded the
+   pump-wide choice confirmed 2026-11-08). Chosen in Pair and Repair. Choosing Autopilot switches
+   off that function's SPA switch only and leaves the master (843) alone, so Autopilot hot water
+   and SPA heating can run side by side (`lib/autopilot/smart-mode.ts`).
 6. **One Autopilot controller per function, one orchestrator per pump** (maintainer, 2026-11-08,
    §2.1). The owner switches on Autopilot Heating, Autopilot Hot Water and later Pool and Cooling
    one by one. The orchestrator plans what they share and breaks their ties; it is not a switch.
@@ -145,8 +145,8 @@ things:
 
 **On the order of M3 and M4.** The maintainer asked on 2026-11-08 for Autopilot Hot Water to be
 built now, ahead of heating ([autopilot-hot-water.md](autopilot-hot-water.md)), so M4 may ship
-first. SPA and Autopilot stay exclusive per pump (§0.5), so until Autopilot Heating ships, an
-owner who chooses Autopilot for hot water gives up SPA heating. Repair says so in one line.
+first. Smart mode is per function (§0.5, §10.0), so an owner who chooses Autopilot for hot water
+keeps SPA heating if they want it.
 
 ### 2.1 Controllers and the orchestrator (maintainer, 2026-11-08)
 
@@ -319,15 +319,14 @@ slots, and returns delivery-free and reserved slots.
   litres estimate itself is unavailable, the app restores the owner's start temperature snapshot
   (60/59/58, taken at activation) and says so.
 
-**SPA and the controllers.** SPA and Autopilot are exclusive per pump (§0.5): the mode is
-pump-wide, and which controllers run is a per-function choice inside Autopilot.
-- **Switching the first controller on** switches SPA off (843 = 0, snapshot first, §4.3).
-  Switching the last one off leaves the pump in Autopilot with nothing on until the owner picks
-  SPA or None in Repair, which restores the snapshot.
-- **So the orchestrator sees every price-driven action on the pump.** No SPA schedule runs beside
-  it.
-- **A function with no Autopilot controller on has no price control.** Setup and Repair say so
-  in one line per function.
+**SPA and the controllers.** Superseded by §10.0 (2026-11-11): Smart mode is per function, so
+this paragraph's pump-wide mode no longer applies.
+- **Switching a function to Autopilot** switches that function's SPA switch off (844 or 846,
+  snapshot first, §4.3) and leaves the master (843) alone. Switching it back to SPA restores it.
+- **The orchestrator sees only Autopilot functions.** SPA on another function (for example
+  heating beside Autopilot hot water) runs inside the pump, outside the round.
+- **SPA switched on elsewhere** (display, myUplink) makes Autopilot step aside for that function,
+  and the Timeline says so once.
 - The snapshot drops 902, which does not answer on the S1155 (`registers.ts` at 902).
 ---
 
