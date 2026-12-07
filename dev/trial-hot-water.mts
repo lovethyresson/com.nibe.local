@@ -248,3 +248,29 @@ if (process.argv.includes('--variants')) {
     row('A, rescues paused 06-22', run(capped(3, pausing(planner, 6, 22)), scale));
     row('Flow (C)', run(flowPolicy(flowStop), scale));
 }
+
+// --grid: the planner over floors × shortfall prices × planned-day blends, on the same scaled draws.
+// Per setting: kr, kWh, starts, rescues, days the tank reached empty and heat short (kWh).
+if (process.argv.includes('--grid')) {
+    const tuned = (reserve: number, shortfall: number, blend: number): Policy => ({k, slots: ss, stored, sim: t}) => {
+        const s = ss[k];
+        const e = autopilotCharge({slot: s.at / SLOT_MS, prices, model, tank: t.tank, clock, dayType: s.dayType,
+            now: {litres: stored / KWH_PER_LITRE, powerW: 0}, reserveLitres: reserve, maxC: t.maxC,
+            shortfallKrPerKwh: shortfall, drawBlend: blend} as any);
+        return 'skip' in e ? undefined : {targetC: e.targetC!, rescue: e.reason === 'reserve'};
+    };
+    const rows: string[] = [];
+    for (const blend of [0.5, 0]) for (const reserve of [40, 20, 0]) for (const shortfall of [50, 20, 10, 5, 2]) {
+        const r = run(capped(3, tuned(reserve, shortfall, blend)), scale);
+        const ds = dates.map((d) => r.get(d)).filter((x): x is DayResult => !!x);
+        const sum = (key: keyof DayResult) => ds.reduce((a, x) => a + (x[key] as number), 0);
+        const line = [blend, reserve, shortfall, sum('cost').toFixed(1), sum('el').toFixed(1), sum('starts'), sum('rescues'),
+            ds.filter((x) => x.minLitres <= 0.5).length, sum('unmet').toFixed(1)].join('\t');
+        rows.push(line);
+        console.log(line);
+    }
+    const flow = run(flowPolicy(flowStop), scale);
+    const fs2 = dates.map((d) => flow.get(d)).filter((x): x is DayResult => !!x);
+    console.log(['flow', '', '', fs2.reduce((a, x) => a + x.cost, 0).toFixed(1), fs2.reduce((a, x) => a + x.el, 0).toFixed(1),
+        fs2.reduce((a, x) => a + x.starts, 0), 0, fs2.filter((x) => x.minLitres <= 0.5).length, fs2.reduce((a, x) => a + x.unmet, 0).toFixed(1)].join('\t'));
+}

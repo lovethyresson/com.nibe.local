@@ -83,6 +83,10 @@ export interface ShadowStepInput {
     reserveLitres?: number;
     /** The highest target, °C: under the learned ceiling (hotwater-ceiling.ts). MAX_C without one. */
     maxC?: number;
+    /** Per kWh of heat below the floor, kr, and the planned day between the mean (0) and a busy
+     *  day (1): the planner's defaults when undefined. Replays vary them (dev/trial-hot-water.mts). */
+    shortfallKrPerKwh?: number;
+    drawBlend?: number;
     /** Start of the charge the last slot's plan had next (ms): due once this slot reaches it. */
     dueAt?: number;
     /** No planned charge may start before this (ms): the day's planned starts are used up
@@ -187,7 +191,7 @@ function planFrom(input: ShadowStepInput): Planned | {skip: string} {
     const profile = profileFor(model, input.dayType);
     const times = slots.map((k) => input.clock(k * SLOT_MS));
     const draws = creditEarly(drawsFor(slots.map((k) => input.dayTypeOf ? profileFor(model, input.dayTypeOf(k * SLOT_MS)) : profile),
-        times.map((c) => c.hour), undefined, times.map((c) => Math.floor((c.minute ?? 0) / 15))), input.early ?? 0);
+        times.map((c) => c.hour), input.drawBlend, times.map((c) => Math.floor((c.minute ?? 0) / 15))), input.early ?? 0);
     const charging = (now.powerW ?? 0) > 0;
     const adders = input.adders ? slots.map((_, j) => input.adders![j] ?? 0)
         : preheatAdders(slots, slots.map((k) => input.prices.get(k)!.price), input.preheat);
@@ -201,6 +205,7 @@ function planFrom(input: ShadowStepInput): Planned | {skip: string} {
         topC: now.top, tank: input.tank, charge: model.charge, loss: model.loss,
         reserve: reserveKwh(input.reserveLitres ?? DEFAULT_RESERVE_LITRES), minC: MIN_C, maxC: input.maxC ?? MAX_C,
         due: input.dueAt !== undefined && input.dueAt <= slot * SLOT_MS,
+        ...input.shortfallKrPerKwh !== undefined ? {shortfallKrPerKwh: input.shortfallKrPerKwh} : {},
         ...input.adders ? {endAdder: input.adders.reduce((a, b) => a + b, 0) / Math.max(1, input.adders.length)} : {},
     });
     return {slots, plan: p, charging, profile, draws};

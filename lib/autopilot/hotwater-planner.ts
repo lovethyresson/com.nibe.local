@@ -20,7 +20,7 @@ export const SLOT_H = 0.25;
 /** kWh of resolution in stored heat. */
 const STEP_KWH = 0.1;
 /** Per kWh of heat below the floor: large enough that only an impossible plan pays it. */
-const SHORTFALL_KR_PER_KWH = 50;
+export const SHORTFALL_KR_PER_KWH = 50;
 /** Per charge started: keeps a plan from splitting one charge into many for a few öre. */
 export const START_KR = 1;
 /** Smallest charge worth starting, kWh heat, unless the reserve is already breached. */
@@ -79,6 +79,8 @@ export interface PlanInput {
     maxC: number;
     /** Smallest charge worth starting; MIN_CHARGE_KWH by default. */
     minChargeKwh?: number;
+    /** Per kWh of heat below the floor, kr; SHORTFALL_KR_PER_KWH by default. */
+    shortfallKrPerKwh?: number;
     /** The last plan had a charge starting in this slot. If this plan still charges within
      *  `DUE_SLOTS`, it starts now: a replan that keeps pushing a due charge back, because the
      *  draws it waits for are late, ends up charging after them (2026-11-15). */
@@ -211,6 +213,7 @@ function effective(slot: PlanSlot, kw: number): {price: number; surplus: number}
 
 export function plan(input: PlanInput): Plan {
     const {slots, tank, charge, loss, reserve} = input;
+    const shortPrice = input.shortfallKrPerKwh ?? SHORTFALL_KR_PER_KWH;
     // Under the reserve: charge now at any price (the owner's safety net), unless a hot top
     // vouches for the water (see `topC`) and the estimate is only settling.
     const vouched = input.topC !== undefined && input.topC >= input.minC;
@@ -273,7 +276,7 @@ export function plan(input: PlanInput): Plan {
         const slot = slots[k], v = values[k + 1];
         const lost = lossAt(loss, kwh) * SLOT_H;
         const idleAfter = Math.max(0, kwh - slot.draw - lost);
-        const idle = below(kwh, slot.draw) * SHORTFALL_KR_PER_KWH + overrunCost(k, kwh) + value(v, 0, idleAfter);
+        const idle = below(kwh, slot.draw) * shortPrice + overrunCost(k, kwh) + value(v, 0, idleAfter);
         let heat = INF, q = 0, el = 0;
         if ((c === 1 || !slot.reserved || (k === 0 && rescue)) && kwh < cap - 1e-9) {
             ({q, el} = step(kwh, cap));
@@ -283,7 +286,7 @@ export function plan(input: PlanInput): Plan {
             // loss for öre, to skip the price of a new start (2026-11-15: a 17 h 45 min charge).
             const ends = kwh + q >= cap - STEP_KWH;
             heat = el * (effective(slot, kw).price + (slot.adder ?? 0)) + (c === 0 ? START_KR : 0)
-                + below(kwh + q, slot.draw) * SHORTFALL_KR_PER_KWH + overrunCost(k, kwh + q) + value(v, ends ? 0 : 1, after);
+                + below(kwh + q, slot.draw) * shortPrice + overrunCost(k, kwh + q) + value(v, ends ? 0 : 1, after);
         }
         // A running charge stops only at its target, which is at least the lowest allowed one.
         const mayStop = c === 0 || kwh >= minRunHeat - 1e-9 || heat === INF;
