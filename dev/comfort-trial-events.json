@@ -90,5 +90,9 @@
   {
     "at": "2026-12-07T10:08:00Z",
     "text": "App off about 25 min (dev run ended with the session); relaunched, same code"
+  },
+  {
+    "at": "2026-12-07T14:38:05Z",
+    "text": "Relaunch: hot water comfort build (default Prioritize comfort, decisions identical to before)"
   }
 ]
