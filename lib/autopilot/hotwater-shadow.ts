@@ -90,6 +90,8 @@ export interface ShadowStepInput {
     drawBlend?: number;
     /** Below the minimum, heat only to MIN_C and leave the rest to the plan (Balanced). */
     smallRescue?: boolean;
+    /** Below the minimum, heat only when water is expected before the next planned heating (Balanced). */
+    rescueOnlyIfNeeded?: boolean;
     /** The owner's hot water comfort (hotwater-comfort.ts), for the log and the status line. */
     comfort?: HotwaterComfort;
     /** Start of the charge the last slot's plan had next (ms): due once this slot reaches it. */
@@ -190,10 +192,33 @@ export function startsResumeAt(count: {starts: number}, at: number, clock: Local
 /** The planner inputs a hot water comfort sets: the minimum (0 without one), the planned day and
  *  the short rescue. Prioritize comfort leaves the planner's defaults, so it is today's plan exactly. Pure. */
 export function comfortInputs(comfort: HotwaterComfort, reserveLitres: number):
-    Pick<ShadowStepInput, 'reserveLitres' | 'drawBlend' | 'smallRescue' | 'comfort'> {
+    Pick<ShadowStepInput, 'reserveLitres' | 'drawBlend' | 'smallRescue' | 'rescueOnlyIfNeeded' | 'comfort'> {
     const rule = COMFORT_RULES[comfort];
     return {reserveLitres: rule.minimum ? reserveLitres : 0, comfort,
-        ...rule.drawBlend !== undefined ? {drawBlend: rule.drawBlend} : {}, ...rule.smallRescue ? {smallRescue: true} : {}};
+        ...rule.drawBlend !== undefined ? {drawBlend: rule.drawBlend} : {}, ...rule.smallRescue ? {smallRescue: true} : {},
+        ...rule.rescueOnlyIfNeeded ? {rescueOnlyIfNeeded: true} : {}};
+}
+
+/** Share of the tank's heat the forecast use before the next planned heating may take for a
+ *  rescue to wait: the rest is margin for a forecast that runs a little short. */
+export const WAIT_COVER = 0.9;
+
+/** Balanced, under the minimum: the next planned heating when the forecast use until then fits in
+ *  what the tank holds, so the rescue can wait for it; undefined when it cannot (or the rule is
+ *  off, or the tank is not under the minimum). The plan is made without the minimum, which would
+ *  otherwise force the charge now; its first charge is the heating the owner is told about.
+ *  `until`: undefined when no heating is planned within the known prices. Pure. */
+export function rescueWait(input: ShadowStepInput): {until?: number} | undefined {
+    if (!input.rescueOnlyIfNeeded || !((input.now.litres ?? Infinity) < (input.reserveLitres ?? DEFAULT_RESERVE_LITRES))) return undefined;
+    const out = planFrom({...input, reserveLitres: 0});
+    if ('skip' in out || out.charging) return undefined;
+    const first = out.plan.charges[0];
+    if (first && first.start === 0) return undefined;
+    const end = first ? first.start : out.slots.length;
+    let need = 0;
+    for (let k = 0; k < end; k++) need += out.draws[k] ?? 0;
+    if (need > WAIT_COVER * input.now.litres! * KWH_PER_LITRE) return undefined;
+    return first ? {until: out.slots[first.start] * SLOT_MS} : {};
 }
 
 /** The plan from `input.slot` over the contiguous run of known prices, or why there is none. */
@@ -378,7 +403,8 @@ export function hotwaterShadowStep(input: ShadowStepInput): ShadowStep {
     const next = charges.find((c) => c.reason !== 'running');
     return {next, charges, until: (slots[slots.length - 1] + 1) * SLOT_MS, stored: p.stored, entry: {
         slot, at: iso(0), litres: round(now.litres!, 1), top: now.top, charging, horizon: slots.length,
-        action: charging ? 'running' : p.rescue ? 'rescue' : p.startNow ? 'start' : 'wait',
+        // Balanced waiting for its planned heating starts nothing: the log says so (rescueWait).
+        action: charging ? 'running' : p.rescue ? (rescueWait(input) ? 'wait' : 'rescue') : p.startNow ? 'start' : 'wait',
         next: first && {at: iso(first.start), targetC: first.targetC, heat: round(first.heat), cost: round(first.cost)},
         cost: round(p.cost), shortfall: round(p.shortfall),
         coast: coastLitres(input.now.litres! * KWH_PER_LITRE, draws, input.model!.loss),
@@ -630,6 +656,8 @@ export function autopilotCharge(input: ShadowStepInput, morning?: DailyPlan, ran
     const at = out.slots[0] * SLOT_MS;
     const {charges, meanPrice} = chargesOf(input, out, at + DAY_MS);
     const c = charges[0];
+    // Balanced: under the minimum, but no use expected before the next planned heating.
+    if (c.reason === 'reserve' && rescueWait(input)) return {skip: 'waiting for planned heating'};
     // Balanced: below the minimum, a short top-up to MIN_C now; the plan does the rest when it is cheap.
     // Only the start is capped: a raise while it runs (extendTarget) still follows the plan. To settle
     // before Balanced is offered (tasks/hotwater-modes-plan.md).
@@ -1672,8 +1700,15 @@ export class HotwaterAutopilot {
         else if (out.entry.charging) {
             const last = this.lastStart;
             s = {state: 'charging', reason: last && input.slot * SLOT_MS - last.at < 6 * HOUR ? last.reason : undefined};
-        } else s = {state: 'planned', next: out.next, until: out.until, now: input.slot * SLOT_MS,
-            ...input.comfort && !COMFORT_RULES[input.comfort].minimum && (input.now.litres ?? Infinity) < DEFAULT_RESERVE_LITRES ? {low: true} : {}};
+        } else {
+            // Prioritize savings, or Balanced waiting for its planned heating: the tank is low
+            // and nothing heats it now, so the owner is told when it will and how to heat now.
+            const wait = rescueWait(input);
+            const savingsLow = input.comfort && !COMFORT_RULES[input.comfort].minimum && (input.now.litres ?? Infinity) < DEFAULT_RESERVE_LITRES;
+            s = wait ? {state: 'planned', next: wait.until !== undefined ? {...out.next!, at: wait.until} : undefined,
+                    until: out.until, now: input.slot * SLOT_MS, low: true}
+                : {state: 'planned', next: out.next, until: out.until, now: input.slot * SLOT_MS, ...savingsLow ? {low: true} : {}};
+        }
         if (!s) return;
         const today = input.clock(input.slot * SLOT_MS).date;
         const when = (ms: number) => input.clock(ms).date === today ? this.time(ms)

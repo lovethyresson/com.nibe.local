@@ -422,8 +422,9 @@ The design as first written:
   happens when hot water runs low outside it. Prioritize comfort (default) is the plan as before: the
   owner's minimum, a rescue at any price below it. Prioritize savings: no minimum, plans for a usual
   day (draw blend 0), never heats outside the plan; the status line then says "Hot water is low. Next
-  heating at … To heat now, turn on More hot water." Balanced (usual day, minimum kept, rescue only to
-  MIN_C) is built but not offered until the live test from 23 Dec shows it sits between the other two
+  heating at … To heat now, turn on More hot water." Balanced (usual day, minimum kept; below it, heats right
+  away only when the forecast expects hot water to be used before the next planned heating, and then
+  only to MIN_C; else it waits and says when it will heat, `rescueWait`) is built but not offered until the live test from 23 Dec shows it sits between the other two
   (tasks/hotwater-modes-plan.md, with the replays behind it). Under Autopilot the pump never heats by
   itself (the takeover sets Small at 5 °C), so "can run out" is real; the minimum's old Off option
   "Up to your heat pump" is gone for that reason. Setup: a "Hot water comfort" step after the

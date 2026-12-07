@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert';
 import {HotwaterModel, localClock} from '../lib/autopilot/hotwater-learner';
-import {autopilotCharge, comfortInputs, hotwaterShadowStep, hotwaterStatusText, MIN_C} from '../lib/autopilot/hotwater-shadow';
+import {autopilotCharge, comfortInputs, hotwaterShadowStep, hotwaterStatusText, MIN_C, rescueWait} from '../lib/autopilot/hotwater-shadow';
 import {COMFORT_RULES, DEFAULT_HOTWATER_COMFORT, HOTWATER_COMFORTS, OFFERED_HOTWATER_COMFORTS, hotwaterComfort, isOfferedComfort} from '../lib/autopilot/hotwater-comfort';
 import {SLOT_MS, slotOf} from '../lib/autopilot/prices';
 
@@ -55,8 +55,9 @@ test('Prioritize savings has no minimum: under 40 L it does not heat outside the
 });
 
 test('Balanced rescues only to the lowest charge temperature, for as long as that takes', () => {
-    assert.deepStrictEqual(COMFORT_RULES.save_some, {drawBlend: 0, minimum: true, smallRescue: true});
-    const evening = S0 + 17 * 4;
+    assert.deepStrictEqual(COMFORT_RULES.save_some, {drawBlend: 0, minimum: true, smallRescue: true, rescueOnlyIfNeeded: true});
+    // 18:00, the evening's showers under way: Balanced heats now, but only a short top-up.
+    const evening = S0 + 18 * 4;
     const full = autopilotCharge(at(evening, 20, 40, 'comfortable'));
     const small = autopilotCharge(at(evening, 20, 40, 'save_some'));
     assert.ok(!('skip' in full) && !('skip' in small));
@@ -76,4 +77,41 @@ test('the status line tells a Prioritize savings owner how to heat now', () => {
     assert.strictEqual(hotwaterStatusText({state: 'planned', until: T0, now: T0, low: true}, t, when, false), 'hotwater_status.low_none');
     assert.match(hotwaterStatusText({state: 'planned', next: next as any, until: T0, now: T0}, t, when, false), /^hotwater_status\.next/);
     void SLOT_MS;
+});
+
+/** Two days of the same prices: cheap night, expensive evening. */
+const twoDays = new Map(Array.from({length: 192}, (_, k) => {
+    const h = Math.floor(k / 4) % 24;
+    return [S0 + k, {price: h < 6 ? 1.2 : h >= 16 && h < 21 ? 3.3 : 2.7}];
+}));
+const late = (slot: number, litres: number, top: number, comfort: 'comfortable' | 'save_some') =>
+    ({slot, prices: twoDays, model, tank, clock, now: {litres, top}, ...comfortInputs(comfort, 40)});
+
+test('Balanced, 21:15 after the last shower: no use expected before the night\'s planned heating, so it waits', () => {
+    // 7 Dec 2026: 24 L at 21:15, top 44 °C, a cheap run planned for the night, nothing used before it.
+    // This household's showers run to 22:00, so its 21:15 is 22:15 here.
+    const slot = S0 + 22 * 4 + 1;
+    const comfort = autopilotCharge(late(slot, 24, 44, 'comfortable'));
+    assert.ok(!('skip' in comfort) && comfort.reason === 'reserve', 'Prioritize comfort heats now, as it did');
+    const wait = rescueWait(late(slot, 24, 44, 'save_some'));
+    assert.ok(wait && wait.until !== undefined, 'Balanced waits for a planned heating');
+    const until = new Date(wait!.until!);
+    assert.ok(until.getUTCHours() < 6, `the night's run, before the morning draw (${until.toISOString()})`);
+    assert.deepStrictEqual(autopilotCharge(late(slot, 24, 44, 'save_some')), {skip: 'waiting for planned heating'});
+});
+
+test('Balanced heats now, a short top-up, when the evening\'s use comes before the next planned heating', () => {
+    // 21:15 with 24 L: showers forecast until 22:00, the next planned heating in the night.
+    const slot = S0 + 21 * 4 + 1;
+    assert.strictEqual(rescueWait(late(slot, 24, 44, 'save_some')), undefined);
+    const e = autopilotCharge(late(slot, 24, 44, 'save_some'));
+    assert.ok(!('skip' in e) && e.reason === 'reserve' && e.targetC === MIN_C);
+    // 17:00 with 20 L: a run is already planned for 17:30, before the 18:00 showers, so it waits for that.
+    const w = rescueWait(late(S0 + 17 * 4, 20, 40, 'save_some'));
+    assert.strictEqual(w && new Date(w.until!).getUTCHours(), 17);
+});
+
+test('the wait only applies under the minimum, and never to Prioritize comfort', () => {
+    assert.strictEqual(rescueWait(late(S0 + 85, 120, 50, 'save_some')), undefined);
+    assert.strictEqual(rescueWait(late(S0 + 85, 24, 44, 'comfortable')), undefined);
 });

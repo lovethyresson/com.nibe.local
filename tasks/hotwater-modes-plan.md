@@ -53,7 +53,7 @@ one is settled on real days before it ships.**
 | Mode | The promise (what the owner notices) | Lever |
 |---|---|---|
 | Prioritize comfort (default) | Hot water rarely runs out. Costs the most. | Today's planner: plans above your minimum, heats right away below it, at any price. |
-| Balanced | Enough for a usual day. After a heavy day, a quick top-up now and the rest in cheap hours. | Plans for a usual day; safety net at your minimum, topping up to 45 °C. Candidate, to be tested. |
+| Balanced | Enough for a usual day. Below your minimum it heats right away only if hot water is expected before the next planned heating (then a short top-up); otherwise it waits for that heating. | Plans for a usual day; `rescueWait` (built 2026-12-07 after a 21:15 rescue with a 04:00 run already planned). To be tested. |
 | Prioritize savings | Heats only in the planned, cheap hours. Can run out; turn on More hot water to heat now. | No safety net, plans for a usual day. |
 
 - **Default Prioritize comfort.** It is today's behaviour exactly, so no current owner notices any
