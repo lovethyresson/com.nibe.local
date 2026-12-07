@@ -1055,8 +1055,10 @@ body {
       @media (prefers-reduced-motion: reduce) { .ap-mark .ring { animation: none; } }
 /* autopilot-mark:end */
 
-/* Two links in one row (Change, Undo) need room between them. */
-.setup-shell button.setup-small-action + button.setup-small-action { margin-left: 1.2em; }
+/* Two links in one row (Change, Undo) need room between them. Scoped like the text-action rule
+   above, which resets margin and would otherwise outrank this one. */
+#nibe-pair-setup button.setup-small-action + button.setup-small-action,
+#nibe-repair-setup button.setup-small-action + button.setup-small-action { margin-left: 1.2em; }
 
 /* Heating curve step (setup.js `curveStep`): what the recommendation stands on, then the
    recommendation on a scale of curve offsets. */
