@@ -260,12 +260,13 @@ if (process.argv.includes('--grid')) {
         return 'skip' in e ? undefined : {targetC: e.targetC!, rescue: e.reason === 'reserve'};
     };
     const rows: string[] = [];
-    for (const blend of [0.5, 0]) for (const reserve of [40, 20, 0]) for (const shortfall of [50, 20, 10, 5, 2]) {
+    const list = (name: string, dflt: number[]) => (arg(name, '') ? arg(name, '').split(',').map(Number) : dflt);
+    for (const blend of list('blends', [0.5, 0])) for (const reserve of list('floors', [40, 20, 0])) for (const shortfall of list('shortfalls', [50, 20, 10, 5, 2])) {
         const r = run(capped(3, tuned(reserve, shortfall, blend)), scale);
         const ds = dates.map((d) => r.get(d)).filter((x): x is DayResult => !!x);
         const sum = (key: keyof DayResult) => ds.reduce((a, x) => a + (x[key] as number), 0);
         const line = [blend, reserve, shortfall, sum('cost').toFixed(1), sum('el').toFixed(1), sum('starts'), sum('rescues'),
-            ds.filter((x) => x.minLitres <= 0.5).length, sum('unmet').toFixed(1)].join('\t');
+            ds.filter((x) => x.minLitres <= 0.5).length, sum('unmet').toFixed(1), Math.round(sum('unmet') / KWH_PER_LITRE)].join('\t');
         rows.push(line);
         console.log(line);
     }
