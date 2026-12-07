@@ -224,3 +224,27 @@ const dayTypeOf = (date: string): DayType => { const n = typeCount.get(date); re
 if (out) fs.writeFileSync(out, JSON.stringify({from, scale: r2(scale, 3), meanPrice: r2(slots.reduce((a, s) => a + s.price, 0) / slots.length, 3), cop: model.charge.cop,
     days: dates.map((d) => ({date: d, inControl: trialArm(TRIAL_FROM, d, dayTypeOf), metered: r2(meteredByDay.get(d), 0), measured: {kr: r2(measured.get(d)!.cost), kWh: r2(measured.get(d)!.el)},
         a: pack(results.aSim.get(d)), b: pack(results.b.get(d)), c: pack(results.c.get(d))}))}, null, 1));
+
+// --variants: A with the minimum switched off, or rescues paused in a window, against the Flow, on
+// the same scaled draws. A run-out is a day whose tank reached empty.
+if (process.argv.includes('--variants')) {
+    const pausing = (p: Policy, from: number, to: number): Policy => (v) => {
+        const d = p(v);
+        const h = v.slots[v.k].hour;
+        const inside = from <= to ? h >= from && h < to : h >= from || h < to;
+        return d?.rescue && inside ? undefined : d;
+    };
+    const row = (name: string, r: Map<string, DayResult>) => {
+        const ds = dates.map((d) => r.get(d)).filter((x): x is DayResult => !!x);
+        const sum = (k: keyof DayResult) => ds.reduce((a, x) => a + (x[k] as number), 0);
+        console.log(`${name.padEnd(34)} ${f(sum('cost'))} kr ${f(sum('el'))} kWh ${String(sum('starts')).padStart(3)} starts ${String(sum('rescues')).padStart(3)} rescues  run-outs ${ds.filter((x) => x.minLitres <= 0.5).length} days`);
+    };
+    const withReserve = (litres: number): Policy => (v) => planner({...v, sim: {...v.sim, reserveLitres: litres}});
+    row('A as built (minimum 40 L)', run(capped(3, planner), scale));
+    row('A, minimum off', run(capped(3, withReserve(0)), scale));
+    row('A, minimum 20 L', run(capped(3, withReserve(20)), scale));
+    row('A, rescues paused 22-06', run(capped(3, pausing(planner, 22, 6)), scale));
+    row('A, rescues paused 17-22', run(capped(3, pausing(planner, 17, 22)), scale));
+    row('A, rescues paused 06-22', run(capped(3, pausing(planner, 6, 22)), scale));
+    row('Flow (C)', run(flowPolicy(flowStop), scale));
+}
