@@ -313,7 +313,6 @@
         "hw_daytype_calendar": "Heute: __type__. Samstage und Sonntage sind freie Tage. Markieren Sie Feiertage, Urlaub und Tage zu Hause am Main-Gerät oder mit einem Flow, der Ihrem Kalender folgt, als freie Tage, damit sie den Plan für Arbeitstage nicht prägen.",
         "hw_daytype_set": "Heute: __type__, eingestellt am Main-Gerät oder durch einen Flow. Markieren Sie Feiertage, Urlaub und Tage zu Hause als freie Tage, damit sie den Plan für Arbeitstage nicht prägen.",
         "hw_reserve": "Immer genug für eine Dusche",
-        "hw_reserve_off": "Ihrer Wärmepumpe überlassen",
         "hw_reserve_hint": "Die geringste Brauchwassermenge, die Autopilot vorrätig hält. Mehr bedeutet, dass Autopilot gelegentlich in einer teureren Stunde aufheizt.",
         "hw_reserve_invalid": "Wählen Sie, wie viel Brauchwasser immer bleiben soll.",
         "solar_intro": "Bereiten Sie Ihr Warmwasser mit überschüssigem Solarstrom.",
@@ -487,7 +486,24 @@
         "saved_curve_choice": "Heizkurve: __choice__",
         "saved_range": "Komfortbereich: __name__",
         "group_heating": "Heizung",
-        "group_autopilot": "Autopilot"
+        "group_autopilot": "Autopilot",
+        "hw_comfort_title": "Warmwasserkomfort",
+        "hw_comfort_intro": "Autopilot lernt, wie viel Brauchwasser Sie wann verbrauchen, an Arbeitstagen und freien Tagen. Daraus und aus den Strompreisen plant er, wann geheizt wird, auch in günstigen Stunden und mit Ihrem eigenen Solarstrom. Wählen Sie, was an einem Tag passiert, an dem Sie mehr als sonst verbrauchen. Sie können das später in den Brauchwasser-Einstellungen ändern.",
+        "hw_comfort_example": "Beispieltag: günstige Nacht, ein Preistief, ein teurer Abend und ein ungeplantes Bad",
+        "hw_comfort_heats": "Heizt",
+        "hw_comfort_heats_comfortable": "Extra, falls Sie mehr als sonst verbrauchen",
+        "hw_comfort_heats_save_some": "Genug für einen normalen Tag",
+        "hw_comfort_heats_save_most": "Genug für einen normalen Tag, nur wenn geplant",
+        "hw_comfort_low": "Wenn das Brauchwasser knapp wird",
+        "hw_comfort_low_comfortable": "Heizt sofort, auch wenn Strom teuer ist",
+        "hw_comfort_low_save_some": "Heizt sofort genug für ein bis zwei Duschen und den Rest, wenn es günstiger ist",
+        "hw_comfort_low_save_most": "Wartet auf das nächste geplante Heizen. Um früher zu heizen, schalten Sie Mehr Brauchwasser am Brauchwasser-Gerät oder an der Wärmepumpe ein",
+        "hw_comfort_feel_comfortable": "Das Brauchwasser geht selten aus. Kostet am meisten.",
+        "hw_comfort_feel_save_some": "An einem Tag mit mehr Verbrauch kann das Brauchwasser eine Weile knapp werden. Kostet weniger.",
+        "hw_comfort_feel_save_most": "Kostet am wenigsten. Ab und zu müssen Sie vielleicht Mehr Brauchwasser einschalten.",
+        "hw_comfort_no_minimum": "Immer genug für eine Dusche gilt nicht mit Sparen priorisieren.",
+        "hw_comfort_learning": "Autopilot lernt Ihren Verbrauch noch. Bis dahin kann das Brauchwasser öfter ausgehen.",
+        "hw_spa_hint": "Brauchwasser nutzt Smart Price Adaption. Autopilot plant die Heizung besser, wenn er auch das Brauchwasser steuert."
       },
       "gets_added": "Das wird hinzugefügt",
       "gets_added_intro": "Diese Geräte werden hinzugefügt.",
@@ -890,7 +906,9 @@
       "starting": "Startet Aufheizen auf __target__ °C · __reason__",
       "next": "Nächstes Aufheizen __time__ auf __target__ °C · __reason__",
       "none": "Kein Aufheizen nötig bis __until__",
-      "test": "Simuliert: __text__"
+      "test": "Simuliert: __text__",
+      "low": "Das Brauchwasser ist knapp. Nächstes Heizen um __time__. Um jetzt zu heizen, schalten Sie Mehr Brauchwasser ein.",
+      "low_none": "Das Brauchwasser ist knapp. Um jetzt zu heizen, schalten Sie Mehr Brauchwasser ein."
     },
     "hotwater_use": {
       "title": "Brauchwasser pro Tag (L bei 40 °C)",
@@ -1115,6 +1133,10 @@
       "yesterday_when": "Gestern __temp__, fertig __when__",
       "target_down_why": "Sie haben den Thermostat gesenkt. Autopilot bringt Ihr Haus auf __target__.",
       "target_up_why": "Sie haben den Thermostat erhöht. Autopilot bringt Ihr Haus auf __target__."
+    },
+    "hotwater_comfort": {
+      "not_on": "Autopilot steuert das Brauchwasser nicht.",
+      "invalid": "Wählen Sie Komfort priorisieren oder Sparen priorisieren."
     }
   }
 }

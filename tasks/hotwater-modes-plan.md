@@ -111,7 +111,7 @@ one is settled on real days before it ships.**
 - **Ship rule:** Balanced ships when it is cheaper than Comfort and has fewer run-outs than Savings
   over the test; otherwise two modes.
 
-## Build order
+## Build order (built 2026-12-07 except where marked)
 
 1. Profile table in the planner (floor, planned-day blend, safety net and its top-up); default =
    today exactly, with a test that the default's decisions are unchanged on the logged days.

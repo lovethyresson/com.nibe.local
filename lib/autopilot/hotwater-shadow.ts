@@ -11,10 +11,11 @@ import {withApi} from '../indoor-sensors';
 import {DayPrices, PriceSlot, SLOT_MS, localDate, nextPriceFetchMs, slotOf} from './prices';
 import {pricesFor} from '../gateway-prices';
 import {PRIORITY} from '../gateway';
-import {DayDraw, DayProfile, DayType, EVENING_FROM, EVENING_TO, HotwaterModel, Household, KWH_PER_LITRE, LocalClock, MORNING_FROM, MORNING_TO, TankPoint, chargeRate, drawsByHour, intervals, learn, localClock, lossAt, morningEvening, profileFor, similarEvening, weekdayOf} from './hotwater-learner';
+import {DayDraw, DayProfile, DayType, EVENING_FROM, EVENING_TO, HotwaterModel, Household, KWH_PER_LITRE, LocalClock, MORNING_FROM, MORNING_TO, TankPoint, chargeMinutes, chargeRate, drawsByHour, intervals, learn, localClock, lossAt, morningEvening, profileFor, similarEvening, weekdayOf} from './hotwater-learner';
 import {TankCapabilities, fetchTankInsights, pointsFromInsights} from './hotwater-insights';
 import {DEFAULT_RESERVE_LITRES, EARLY_DRAW_HOURS, MIN_CHARGE_KWH, Plan, SLOT_H, TankSpec, creditEarly, drawsFor, heatAt, plan, plannedHours, reserveKwh} from './hotwater-planner';
 import {preheatAdders} from './orchestrator';
+import {COMFORT_RULES, DEFAULT_HOTWATER_COMFORT, HotwaterComfort} from './hotwater-comfort';
 import {BCharge, TRIAL_SETTING, bPlan, trialArm} from './hotwater-trial'; // TEMP(hw trial)
 import {moneyText} from './savings';
 import {appendLine, daysLogName, deleteHistory, loadJson, modelFileName, saveJson, shadowLogName, trimLines} from './store-file';
@@ -87,6 +88,10 @@ export interface ShadowStepInput {
      *  day (1): the planner's defaults when undefined. Replays vary them (dev/trial-hot-water.mts). */
     shortfallKrPerKwh?: number;
     drawBlend?: number;
+    /** Below the minimum, heat only to MIN_C and leave the rest to the plan (Balanced). */
+    smallRescue?: boolean;
+    /** The owner's hot water comfort (hotwater-comfort.ts), for the log and the status line. */
+    comfort?: HotwaterComfort;
     /** Start of the charge the last slot's plan had next (ms): due once this slot reaches it. */
     dueAt?: number;
     /** No planned charge may start before this (ms): the day's planned starts are used up
@@ -149,6 +154,8 @@ export interface SlotContext {
     starts?: number;
     stops?: number;
     tank?: TankSpec;
+    /** The owner's hot water comfort when not the default (hotwater-comfort.ts). */
+    comfort?: string;
 }
 
 /** A slot with no plan, and why: so a gap in the log is a reason, not a lost line. */
@@ -178,6 +185,15 @@ export function startsResumeAt(count: {starts: number}, at: number, clock: Local
     let t = slotOf(at) * SLOT_MS;
     for (let k = 0; k < 100 && clock(t).date === today; k++) t += SLOT_MS;
     return t;
+}
+
+/** The planner inputs a hot water comfort sets: the minimum (0 without one), the planned day and
+ *  the short rescue. Prioritize comfort leaves the planner's defaults, so it is today's plan exactly. Pure. */
+export function comfortInputs(comfort: HotwaterComfort, reserveLitres: number):
+    Pick<ShadowStepInput, 'reserveLitres' | 'drawBlend' | 'smallRescue' | 'comfort'> {
+    const rule = COMFORT_RULES[comfort];
+    return {reserveLitres: rule.minimum ? reserveLitres : 0, comfort,
+        ...rule.drawBlend !== undefined ? {drawBlend: rule.drawBlend} : {}, ...rule.smallRescue ? {smallRescue: true} : {}};
 }
 
 /** The plan from `input.slot` over the contiguous run of known prices, or why there is none. */
@@ -373,13 +389,17 @@ export function hotwaterShadowStep(input: ShadowStepInput): ShadowStep {
 export type HotwaterStatus =
     | {state: 'learning' | 'no_prices'}
     | {state: 'charging'; reason?: ChargeReason}
-    | {state: 'planned'; next?: ChargeFacts; until: number; now: number};
+    | {state: 'planned'; next?: ChargeFacts; until: number; now: number; low?: boolean};
 
 /** The "Autopilot now" line, worded through `t` (keys under `autopilot.`). `when` gives a local
  *  time, with "tomorrow" when it is not today. Pure. */
 export function hotwaterStatusText(s: HotwaterStatus, t: Translate, when: (ms: number) => string, shadow: boolean): string {
     const reason = (r: ChargeReason) => t(`hotwater_charge.reason.${r}`);
-    const text = s.state === 'planned'
+    const text = s.state === 'planned' && s.low
+        // Prioritize savings: no heating outside the plan, so the owner is told how to heat now.
+        && !(s.next && s.next.at <= s.now)
+        ? s.next ? t('hotwater_status.low', {time: when(s.next.at)}) : t('hotwater_status.low_none')
+        : s.state === 'planned'
         ? s.next ? t(s.next.at <= s.now ? 'hotwater_status.starting' : 'hotwater_status.next',
             {time: when(s.next.at), target: s.next.targetC, reason: reason(s.next.reason)})
             : t('hotwater_status.none', {until: when(s.until)})
@@ -610,7 +630,13 @@ export function autopilotCharge(input: ShadowStepInput, morning?: DailyPlan, ran
     const at = out.slots[0] * SLOT_MS;
     const {charges, meanPrice} = chargesOf(input, out, at + DAY_MS);
     const c = charges[0];
-    return {at, by: 'autopilot', reason: c.reason, targetC: c.targetC, minutes: c.minutes, price: c.price, meanPrice,
+    // Balanced: below the minimum, a short top-up to MIN_C now; the plan does the rest when it is cheap.
+    // Only the start is capped: a raise while it runs (extendTarget) still follows the plan. To settle
+    // before Balanced is offered (tasks/hotwater-modes-plan.md).
+    const small = input.smallRescue === true && c.reason === 'reserve' && c.targetC > MIN_C;
+    const minutes = small ? Math.max(15, Math.ceil(chargeMinutes(input.model!.charge!, input.now.litres! * KWH_PER_LITRE,
+        heatAt(input.tank, MIN_C)) / 15) * 15) : c.minutes;
+    return {at, by: 'autopilot', reason: c.reason, targetC: small ? MIN_C : c.targetC, minutes, price: c.price, meanPrice,
         surplusShare: c.surplusShare, litres: round(input.now.litres!, 0), top: input.now.top,
         reserveLitres: input.reserveLitres ?? DEFAULT_RESERVE_LITRES, ...againstPlan(at, morning, c.reason !== 'reserve', ran)};
 }
@@ -792,6 +818,8 @@ export interface HotwaterHooks {
     homeyId?(api: any): Promise<string | undefined>;
     mode(): HotwaterMode;
     reserveLitres(): number;
+    /** The owner's hot water comfort; Prioritize comfort when undefined. */
+    comfort?(): HotwaterComfort;
     solar(): boolean;
     /** Solar surplus left for hot water from `slot`, kW per slot (solar-surplus.ts), or undefined
      *  without a generator. */
@@ -1365,7 +1393,7 @@ export class HotwaterAutopilot {
         const clock = this.clock(), dayTypes = this.hooks.dayType();
         return {slot, prices: this.prices, surplus: this.surplus(slot), model: this.model, now, tank, clock,
             dayType: dayTypeAt(dayTypes, at, clock), dayTypeOf: (ms) => dayTypeAt(dayTypes, ms, clock),
-            reserveLitres: this.hooks.reserveLitres(), maxC: this.ceiling().maxC,
+            ...comfortInputs(this.hooks.comfort?.() ?? DEFAULT_HOTWATER_COMFORT, this.hooks.reserveLitres()), maxC: this.ceiling().maxC,
             dueAt: this.last?.next && this.last.slot === slot - 1 ? Date.parse(this.last.next.at) : undefined,
             noStartBefore: this.shadow ? undefined : startsResumeAt(countFor(this.hooks.store.get(WRITES_KEY), clock(at).date), at, clock),
             preheat: this.hooks.preheat?.(slot)};
@@ -1431,7 +1459,8 @@ export class HotwaterAutopilot {
         const p = this.prices.get(input.slot)?.price;
         const n = input.now;
         return {dt: input.dayType, ...Number.isFinite(p) ? {price: round(p!, 4)} : {}, reserve: input.reserveLitres, maxC: input.maxC,
-            powerW: n.powerW, more: n.more, stopC: n.stopC, largeStopC: n.largeStopC, starts: count.starts, stops: count.stops, tank: input.tank};
+            powerW: n.powerW, more: n.more, stopC: n.stopC, largeStopC: n.largeStopC, starts: count.starts, stops: count.stops, tank: input.tank,
+            ...input.comfort && input.comfort !== DEFAULT_HOTWATER_COMFORT ? {comfort: input.comfort} : {}};
     }
 
     /** The day's compact record (hotwater-days.ts), written when a new local day starts. */
@@ -1643,7 +1672,8 @@ export class HotwaterAutopilot {
         else if (out.entry.charging) {
             const last = this.lastStart;
             s = {state: 'charging', reason: last && input.slot * SLOT_MS - last.at < 6 * HOUR ? last.reason : undefined};
-        } else s = {state: 'planned', next: out.next, until: out.until, now: input.slot * SLOT_MS};
+        } else s = {state: 'planned', next: out.next, until: out.until, now: input.slot * SLOT_MS,
+            ...input.comfort && !COMFORT_RULES[input.comfort].minimum && (input.now.litres ?? Infinity) < DEFAULT_RESERVE_LITRES ? {low: true} : {}};
         if (!s) return;
         const today = input.clock(input.slot * SLOT_MS).date;
         const when = (ms: number) => input.clock(ms).date === today ? this.time(ms)

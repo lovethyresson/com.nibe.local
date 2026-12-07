@@ -446,7 +446,9 @@
       "starting": "Start opwarmen tot __target__ °C · __reason__",
       "next": "Volgende opwarming __time__ tot __target__ °C · __reason__",
       "none": "Geen opwarming nodig tot __until__",
-      "test": "Gesimuleerd: __text__"
+      "test": "Gesimuleerd: __text__",
+      "low": "Het warme water is bijna op. Volgende verwarming om __time__. Zet Meer warmwater aan om nu te verwarmen.",
+      "low_none": "Het warme water is bijna op. Zet Meer warmwater aan om nu te verwarmen."
     },
     "hotwater_use": {
       "title": "Warm water per dag (L bij 40 °C)",
@@ -668,6 +670,10 @@
       "yesterday_when": "__temp__ gisteren, klaar __when__",
       "target_down_why": "Je hebt de thermostaat lager gezet. Autopilot brengt je huis naar __target__.",
       "target_up_why": "Je hebt de thermostaat hoger gezet. Autopilot brengt je huis naar __target__."
+    },
+    "hotwater_comfort": {
+      "not_on": "Autopilot regelt het warme water niet.",
+      "invalid": "Kies Comfort voorop of Besparen voorop."
     }
   }
 }

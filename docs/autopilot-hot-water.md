@@ -417,6 +417,20 @@ The design as first written:
   in Repair's Hot water section; the incoming water it learns is a capability on the Hot water
   device, "Incoming water" (`measure_temperature.hotwater_inlet`, blank until learned), no longer
   a read-only setting.
+- **Hot water comfort (built 2026-12-07, `hotwater-comfort.ts`):** the same three names as heating's
+  comfort range; the plan (learned use, prices, solar) is the same in all three, they differ in what
+  happens when hot water runs low outside it. Prioritize comfort (default) is the plan as before: the
+  owner's minimum, a rescue at any price below it. Prioritize savings: no minimum, plans for a usual
+  day (draw blend 0), never heats outside the plan; the status line then says "Hot water is low. Next
+  heating at … To heat now, turn on More hot water." Balanced (usual day, minimum kept, rescue only to
+  MIN_C) is built but not offered until the live test from 23 Dec shows it sits between the other two
+  (tasks/hotwater-modes-plan.md, with the replays behind it). Under Autopilot the pump never heats by
+  itself (the takeover sets Small at 5 °C), so "can run out" is real; the minimum's old Off option
+  "Up to your heat pump" is gone for that reason. Setup: a "Hot water comfort" step after the
+  household, holding "Always enough for a shower" under Prioritize comfort. Flow: "Set Autopilot hot
+  water comfort to …" and "Autopilot hot water comfort is …", both an error when Autopilot doesn't run
+  hot water; heating gained "Autopilot heating comfort range is …". The slot log's context carries
+  `comfort` when it is not the default, so replays stay faithful.
 - **Morning plan** (timeline, 07:00, six languages): what goes into the day's plan and what
   comes out of it. The inputs are the day type, the expected use in litres (the learned mean,
   and the 80th percentile as "a heavy day"), the tank now and the safety net. The output is

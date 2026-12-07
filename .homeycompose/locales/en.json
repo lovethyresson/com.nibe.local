@@ -446,7 +446,9 @@
       "starting": "Heating hot water to __target__ °C · __reason__",
       "next": "Next: hot water __time__, to __target__ °C · __reason__",
       "none": "No hot water heating needed until __until__",
-      "test": "Simulated: __text__"
+      "test": "Simulated: __text__",
+      "low": "Hot water is low. Next heating at __time__. To heat now, turn on More hot water.",
+      "low_none": "Hot water is low. To heat now, turn on More hot water."
     },
     "hotwater_use": {
       "title": "Hot water each day (L at 40 °C)",
@@ -668,6 +670,10 @@
       "yesterday_when": "__temp__ yesterday, done __when__",
       "target_down_why": "You lowered the thermostat. Autopilot is bringing your home to __target__.",
       "target_up_why": "You raised the thermostat. Autopilot is bringing your home to __target__."
+    },
+    "hotwater_comfort": {
+      "not_on": "Autopilot isn't running hot water.",
+      "invalid": "Pick Prioritize comfort or Prioritize savings."
     }
   }
 }

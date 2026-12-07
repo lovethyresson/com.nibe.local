@@ -560,6 +560,11 @@ export abstract class NibePumpDriver extends Driver {
                 .registerRunListener(async (args: any) => args.device.hotwaterChargePlannedWithin(Number(args.hours)));
             this.homey.flow.getActionCard(this.flowId("set_day_type"))
                 .registerRunListener(async (args: any) => this.setDayType(args.type, 'flow'));
+            // Hot water comfort (hotwater-comfort.ts): both throw when Autopilot does not run hot water.
+            this.homey.flow.getActionCard(this.flowId("autopilot_hotwater_set_comfort"))
+                .registerRunListener(async (args: any) => args.device.setHotwaterComfort(args.comfort, true));
+            this.homey.flow.getConditionCard(this.flowId("autopilot_hotwater_comfort_is"))
+                .registerRunListener(async (args: any) => args.device.hotwaterComfortIs(args.comfort));
         }
 
         // The home's Away (Main), for hot water and heating alike. Its end time is a token (onInit).
@@ -580,6 +585,8 @@ export abstract class NibePumpDriver extends Driver {
                 .registerRunListener(async (args: any) => args.device.heatingStatusNow() === args.status);
             this.homey.flow.getActionCard(this.flowId("autopilot_heating_set_profile"))
                 .registerRunListener(async (args: any) => args.device.setAutopilotProfile(args.profile));
+            this.homey.flow.getConditionCard(this.flowId("autopilot_heating_range_is"))
+                .registerRunListener(async (args: any) => args.device.heatingRange() === args.range);
             // Fired by the device each feed cycle with the window it covers; each Flow's lead decides.
             for (const id of ["autopilot_heating_expensive_soon", "autopilot_heating_cheap_soon"])
                 this.homey.flow.getDeviceTriggerCard(this.flowId(id))
@@ -1352,6 +1359,7 @@ export abstract class NibePumpDriver extends Driver {
         if (device.role === 'hotwater') {
             session.setHandler('hotwater_household', async (data: any) => { await device.setHousehold(data ?? null); return true; });
             session.setHandler('hotwater_reserve', async (data: any) => { await device.setReserve(data?.litres); return true; });
+            session.setHandler('hotwater_comfort', async (data: any) => { await device.setHotwaterComfort(data?.value); return true; });
             session.setHandler('hotwater_legionella', async (data: any) => { await device.setLegionella(data); return true; });
             session.setHandler('hotwater_learned', async () => device.hotwaterLearned());
         }

@@ -23,6 +23,7 @@ import {fetchTankInsights, pointsFromInsights} from './autopilot/hotwater-insigh
 import {DAY_TYPE_SETTING, DEFAULT_DAY_TYPE, DayTypeState, awayOn, dayTypeAt, homeDayTypeAt, readDayType, typeSet} from './autopilot/day-type';
 import {Sample} from './autopilot/history';
 import {AWAY_LIMITS, DEFAULT_PROFILE, FeedSnapshot, HeatingFeed, LiveMode, PumpFacts, StopReason, VERIFY_GAP_MS, VERIFY_TRIES, liveMode, profileLimits, rangeFacts, readResume, storedRange, sunTrust, surplusPrices, withHotwater} from './autopilot/live';
+import {COMFORT_RULES, HOTWATER_COMFORT_STORE, HotwaterComfort, OFFERED_HOTWATER_COMFORTS, hotwaterComfort, isOfferedComfort} from './autopilot/hotwater-comfort';
 import {AUTOPILOT_FUNCTIONS, SMART_MODE_STORE, SmartFunction, SmartMode, autopilotRuns, shownSmartMode, smartMode, smartModeWrites, spaOn} from './autopilot/smart-mode';
 import {HeatingStatus, heatingStatus, learningText, priceShift} from './autopilot/heating-status';
 import {PeriodWatch, pricePeriods, startedTrigger} from './autopilot/heating-flows';
@@ -1625,6 +1626,31 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         (this.driver as any).syncInstallProfile?.();
     }
 
+    /** Hot water comfort (hotwater-comfort.ts): stored on the Hot water device, Prioritize comfort
+     *  when never chosen, which is the plan as it was before the choice existed. */
+    hotwaterComfort(): HotwaterComfort {
+        return hotwaterComfort(this.getStoreValue(HOTWATER_COMFORT_STORE));
+    }
+
+    /** Sets hot water comfort, from setup or a Flow. Read again at the next slot, so no replan is
+     *  needed. A Flow (`flow`) needs Autopilot running hot water; setup may save it first, in the
+     *  same visit that turns Autopilot on. */
+    async setHotwaterComfort(raw: unknown, flow = false) {
+        if (this.role !== 'hotwater' || (flow && !autopilotRuns(this.smartMode())))
+            throw new Error(this.homey.__('autopilot.hotwater_comfort.not_on'));
+        if (!isOfferedComfort(raw)) throw new Error(this.homey.__('autopilot.hotwater_comfort.invalid'));
+        if (raw === this.hotwaterComfort() && this.getStoreValue(HOTWATER_COMFORT_STORE) != null) return;
+        await this.setStoreValue(HOTWATER_COMFORT_STORE, raw);
+        this.log(`Autopilot hot water comfort set to ${raw}.`);
+    }
+
+    /** The Flow condition: throws, as the action does, when Autopilot does not run hot water. */
+    hotwaterComfortIs(value: unknown): boolean {
+        if (this.role !== 'hotwater' || !autopilotRuns(this.smartMode()))
+            throw new Error(this.homey.__('autopilot.hotwater_comfort.not_on'));
+        return this.hotwaterComfort() === value;
+    }
+
     /** One-off: the old setting's value becomes the stored choice, so the move loses nothing. */
     private async migrateReserve() {
         if (this.role !== 'hotwater' || this.getStoreValue(RESERVE_STORE) != null) return;
@@ -1697,6 +1723,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             homeyId: (api) => this.homeyDeviceId(api),
             mode: live,
             reserveLitres: () => this.reserveLitres(),
+            comfort: () => this.hotwaterComfort(),
             solar: () => this.solarAllowed(),
             surplus: (slot) => this.solarSurplus().forUser('hotwater', slot),
             expectedSurplus: (slot) => this.solarSurplus().expectedForUser('hotwater', slot),
@@ -3020,7 +3047,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             return {...base, tank: this.tankConfig().litres !== null, flows: flows ?? null, historyDays: historyDays ?? null,
                 starterDays: STARTER_DAYS, household: readHousehold(this.getStoreValue(HOUSEHOLD_STORE)) ?? null,
                 dayType: this.dayTypeToday(),
-                reserve: this.reserveLitres(), ...await this.legionellaStatus()};
+                reserve: this.reserveLitres(), comfort: this.hotwaterComfort(), comforts: OFFERED_HOTWATER_COMFORTS, ...await this.legionellaStatus()};
         }
         if (this.role !== 'heating') return {...base, tank: undefined};
         const indoor = Number(this.getCapabilityValue('measure_temperature'));
@@ -3036,6 +3063,8 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             range: this.heatingRange(),
             curve: this.heatCurveStatus(),
             ranges: rangeFacts(),
+            // Hot water on SPA: heating cannot plan around its runs (tasks/hotwater-modes-plan.md).
+            hotwaterSpa: this.smartModeOf('hotwater') === 'spa',
         };
     }
 
@@ -3808,7 +3837,8 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         const now = slot - day.from;
         const chart = tankChart(view, now, day.n);
         const bands = chargeBands(view.slots, start, this.clock, (from, to) => this.homey.__('autopilot.widget.hotwater.band', {from, to}));
-        const reserve = this.reserveLitres();
+        // Under Prioritize savings there is no minimum: no line for one.
+        const reserve = COMFORT_RULES[this.hotwaterComfort()].minimum ? this.reserveLitres() : 0;
         const tankNow = this.tankLitresNow(view.litres);
         const litres = tankNow === undefined ? undefined : Math.round(tankNow);
         const next = this.nextChargeText(view.next, local);

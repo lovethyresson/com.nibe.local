@@ -313,7 +313,6 @@
         "hw_daytype_calendar": "I dag: __type__. Lördagar och söndagar är lediga dagar. Markera helgdagar, semester och dagar hemma som lediga på Main-enheten, eller med ett Flow som följer din kalender, så att de inte påverkar planen för arbetsdagar.",
         "hw_daytype_set": "I dag: __type__, inställd på Main-enheten eller av ett Flow. Markera helgdagar, semester och dagar hemma som lediga, så att de inte påverkar planen för arbetsdagar.",
         "hw_reserve": "Alltid nog för en dusch",
-        "hw_reserve_off": "Låt din värmepump sköta det",
         "hw_reserve_hint": "Minsta mängden varmvatten som Autopilot alltid håller kvar. Mer betyder att den ibland värmer under en dyrare timme.",
         "hw_reserve_invalid": "Välj hur mycket varmvatten som alltid ska finnas.",
         "solar_intro": "Värm ditt varmvatten med överskottet från solcellerna.",
@@ -487,7 +486,24 @@
         "saved_curve_choice": "Värmekurva: __choice__",
         "saved_range": "Komfortspann: __name__",
         "group_heating": "Värme",
-        "group_autopilot": "Autopilot"
+        "group_autopilot": "Autopilot",
+        "hw_comfort_title": "Varmvattenkomfort",
+        "hw_comfort_intro": "Autopilot lär sig hur mycket varmvatten ni använder och när, på arbetsdagar och lediga dagar. Utifrån det och elpriserna planerar den när den ska värma, även i billiga timmar och med din egen solel. Välj vad som händer en dag ni använder mer än vanligt. Du kan ändra det senare i Varmvatteninställningar.",
+        "hw_comfort_example": "Exempeldag: billig natt, en prisdipp, en dyr kväll och ett oplanerat bad",
+        "hw_comfort_heats": "Värmer",
+        "hw_comfort_heats_comfortable": "Extra ifall ni använder mer än vanligt",
+        "hw_comfort_heats_save_some": "Tillräckligt för en vanlig dag",
+        "hw_comfort_heats_save_most": "Tillräckligt för en vanlig dag, bara när det är planerat",
+        "hw_comfort_low": "När varmvattnet tar slut",
+        "hw_comfort_low_comfortable": "Värmer direkt, även när elen är dyr",
+        "hw_comfort_low_save_some": "Värmer för en dusch eller två direkt, och resten när det är billigare",
+        "hw_comfort_low_save_most": "Väntar på nästa planerade uppvärmning. Slå på Mer varmvatten på enheten Varmvatten eller på värmepumpen för att värma tidigare",
+        "hw_comfort_feel_comfortable": "Varmvattnet tar sällan slut. Kostar mest.",
+        "hw_comfort_feel_save_some": "En tyngre dag kan varmvattnet ta slut en stund. Kostar mindre.",
+        "hw_comfort_feel_save_most": "Kostar minst. Ibland kan du behöva slå på Mer varmvatten.",
+        "hw_comfort_no_minimum": "Alltid nog för en dusch gäller inte med Prioritera besparing.",
+        "hw_comfort_learning": "Autopilot lär sig fortfarande er användning. Tills dess kan varmvattnet ta slut oftare.",
+        "hw_spa_hint": "Varmvatten använder Smart Price Adaption. Autopilot planerar uppvärmningen bättre när den också sköter varmvattnet."
       },
       "gets_added": "Det här läggs till",
       "gets_added_intro": "De här enheterna läggs till.",
@@ -890,7 +906,9 @@
       "starting": "Börjar värma varmvatten till __target__ °C · __reason__",
       "next": "Nästa uppvärmning __time__ till __target__ °C · __reason__",
       "none": "Ingen uppvärmning behövs före __until__",
-      "test": "Simulerad: __text__"
+      "test": "Simulerad: __text__",
+      "low": "Varmvattnet är lågt. Nästa uppvärmning __time__. Slå på Mer varmvatten för att värma nu.",
+      "low_none": "Varmvattnet är lågt. Slå på Mer varmvatten för att värma nu."
     },
     "hotwater_use": {
       "title": "Varmvatten per dag (L vid 40 °C)",
@@ -1115,6 +1133,10 @@
       "yesterday_when": "__temp__ i går, klar __when__",
       "target_down_why": "Du sänkte termostaten. Autopilot tar ditt hem till __target__.",
       "target_up_why": "Du höjde termostaten. Autopilot tar ditt hem till __target__."
+    },
+    "hotwater_comfort": {
+      "not_on": "Autopilot sköter inte varmvattnet.",
+      "invalid": "Välj Prioritera komfort eller Prioritera besparing."
     }
   }
 }

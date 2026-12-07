@@ -2402,6 +2402,125 @@
             ]
           }
         ]
+      },
+      {
+        "id": "autopilot_heating_range_is",
+        "title": {
+          "en": "Autopilot heating comfort range is …",
+          "sv": "Autopilots komfortspann för uppvärmning är …",
+          "de": "Komfortbereich für Autopilot Heizung ist …",
+          "nl": "Comfortbereik van Autopilot voor verwarming is …",
+          "no": "Komfortområde for Autopilot er …",
+          "da": "Autopilots komfortinterval for opvarmning er …"
+        },
+        "titleFormatted": {
+          "en": "Autopilot heating comfort range !{{is|is not}} [[range]]",
+          "sv": "Autopilots komfortspann för uppvärmning !{{är|är inte}} [[range]]",
+          "de": "Komfortbereich für Autopilot Heizung !{{ist|ist nicht}} [[range]]",
+          "nl": "Comfortbereik van Autopilot voor verwarming !{{is|is niet}} [[range]]",
+          "no": "Komfortområde for Autopilot !{{er|er ikke}} [[range]]",
+          "da": "Autopilots komfortinterval for opvarmning !{{er|er ikke}} [[range]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=nibe_s&capabilities=autopilot_status_NIBE"
+          },
+          {
+            "type": "dropdown",
+            "name": "range",
+            "values": [
+              {
+                "id": "comfortable",
+                "label": {
+                  "en": "Prioritize comfort (±0.5 °C)",
+                  "sv": "Prioritera komfort (±0,5 °C)",
+                  "de": "Komfort priorisieren (±0,5 °C)",
+                  "nl": "Comfort voorop (±0,5 °C)",
+                  "no": "Prioriter komfort (±0,5 °C)",
+                  "da": "Prioritér komfort (±0,5 °C)"
+                }
+              },
+              {
+                "id": "save_some",
+                "label": {
+                  "en": "Balanced (±1.5 °C)",
+                  "sv": "Balanserat (±1,5 °C)",
+                  "de": "Ausgewogen (±1,5 °C)",
+                  "nl": "Gebalanceerd (±1,5 °C)",
+                  "no": "Balansert (±1,5 °C)",
+                  "da": "Balanceret (±1,5 °C)"
+                }
+              },
+              {
+                "id": "save_most",
+                "label": {
+                  "en": "Prioritize savings (±3 °C)",
+                  "sv": "Prioritera besparing (±3 °C)",
+                  "de": "Sparen priorisieren (±3 °C)",
+                  "nl": "Besparen voorop (±3 °C)",
+                  "no": "Prioriter sparing (±3 °C)",
+                  "da": "Prioritér besparelse (±3 °C)"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "autopilot_hotwater_comfort_is",
+        "title": {
+          "en": "Autopilot hot water comfort is …",
+          "sv": "Autopilots varmvattenkomfort är …",
+          "de": "Warmwasserkomfort von Autopilot ist …",
+          "nl": "Warmwatercomfort van Autopilot is …",
+          "no": "Varmtvannskomfort for Autopilot er …",
+          "da": "Autopilots varmtvandskomfort er …"
+        },
+        "titleFormatted": {
+          "en": "Autopilot hot water comfort !{{is|is not}} [[comfort]]",
+          "sv": "Autopilots varmvattenkomfort !{{är|är inte}} [[comfort]]",
+          "de": "Warmwasserkomfort von Autopilot !{{ist|ist nicht}} [[comfort]]",
+          "nl": "Warmwatercomfort van Autopilot !{{is|is niet}} [[comfort]]",
+          "no": "Varmtvannskomfort for Autopilot !{{er|er ikke}} [[comfort]]",
+          "da": "Autopilots varmtvandskomfort !{{er|er ikke}} [[comfort]]"
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=nibe_s&capabilities=measure_volume_NIBE.hotwater_estimate"
+          },
+          {
+            "type": "dropdown",
+            "name": "comfort",
+            "values": [
+              {
+                "id": "comfortable",
+                "label": {
+                  "en": "Prioritize comfort",
+                  "sv": "Prioritera komfort",
+                  "de": "Komfort priorisieren",
+                  "nl": "Comfort voorop",
+                  "no": "Prioriter komfort",
+                  "da": "Prioritér komfort"
+                }
+              },
+              {
+                "id": "save_most",
+                "label": {
+                  "en": "Prioritize savings",
+                  "sv": "Prioritera besparing",
+                  "de": "Sparen priorisieren",
+                  "nl": "Besparen voorop",
+                  "no": "Prioriter sparing",
+                  "da": "Prioritér besparelse"
+                }
+              }
+            ]
+          }
+        ]
       }
     ],
     "actions": [
@@ -5563,6 +5682,68 @@
           "no": "Prioriter komfort, Balansert eller Prioriter sparing.",
           "da": "Prioritér komfort, Balanceret eller Prioritér besparelse."
         }
+      },
+      {
+        "id": "autopilot_hotwater_set_comfort",
+        "title": {
+          "en": "Set Autopilot hot water comfort",
+          "sv": "Ställ in Autopilots varmvattenkomfort",
+          "de": "Warmwasserkomfort für Autopilot einstellen",
+          "nl": "Warmwatercomfort van Autopilot instellen",
+          "no": "Still inn varmtvannskomfort for Autopilot",
+          "da": "Indstil Autopilots varmtvandskomfort"
+        },
+        "titleFormatted": {
+          "en": "Set Autopilot hot water comfort to [[comfort]]",
+          "sv": "Ställ in Autopilots varmvattenkomfort till [[comfort]]",
+          "de": "Warmwasserkomfort für Autopilot auf [[comfort]] setzen",
+          "nl": "Warmwatercomfort van Autopilot instellen op [[comfort]]",
+          "no": "Still inn varmtvannskomfort for Autopilot til [[comfort]]",
+          "da": "Indstil Autopilots varmtvandskomfort til [[comfort]]"
+        },
+        "hint": {
+          "en": "With Prioritize savings, Always enough for a shower doesn't apply.",
+          "sv": "Med Prioritera besparing gäller inte Alltid nog för en dusch.",
+          "de": "Mit Sparen priorisieren gilt Immer genug für eine Dusche nicht.",
+          "nl": "Met Besparen voorop geldt Altijd genoeg voor een douche niet.",
+          "no": "Med Prioriter sparing gjelder ikke Alltid nok til en dusj.",
+          "da": "Med Prioritér besparelse gælder Altid nok til et bad ikke."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=nibe_s&capabilities=measure_volume_NIBE.hotwater_estimate"
+          },
+          {
+            "type": "dropdown",
+            "name": "comfort",
+            "values": [
+              {
+                "id": "comfortable",
+                "label": {
+                  "en": "Prioritize comfort",
+                  "sv": "Prioritera komfort",
+                  "de": "Komfort priorisieren",
+                  "nl": "Comfort voorop",
+                  "no": "Prioriter komfort",
+                  "da": "Prioritér komfort"
+                }
+              },
+              {
+                "id": "save_most",
+                "label": {
+                  "en": "Prioritize savings",
+                  "sv": "Prioritera besparing",
+                  "de": "Sparen priorisieren",
+                  "nl": "Besparen voorop",
+                  "no": "Prioriter sparing",
+                  "da": "Prioritér besparelse"
+                }
+              }
+            ]
+          }
+        ]
       }
     ]
   },

@@ -75,7 +75,7 @@ function NibeSetup(options) {
         for (var ev of ['heating_range', 'heating_curve']) if (pending[ev]) { await emit(ev, pending[ev], true); delete pending[ev]; }
         pendingCurve = null;
     }
-    var LOCAL = {smart_choose: true, hotwater_household: true, hotwater_reserve: true, hotwater_legionella: true, heating_range: true, heating_curve: true};
+    var LOCAL = {smart_choose: true, hotwater_household: true, hotwater_reserve: true, hotwater_comfort: true, hotwater_legionella: true, heating_range: true, heating_curve: true};
     function emit(event, data, now) {
         if (options.mode !== 'pair' && DEFERRED[event] && !now) { pending[event] = data; return Promise.resolve(true); }
         // Pairing has no device, so no curve history: the status smart_status gave, if any.
@@ -87,6 +87,7 @@ function NibeSetup(options) {
             else if (event === 'heating_range') saved.range = data.value;
             else if (event === 'heating_curve') saved.curve = data.value;
             else if (event === 'hotwater_legionella') saved.legionella = data;
+            else if (event === 'hotwater_comfort') saved.comfort = data.value;
             else saved.reserve = data.litres;
             return Promise.resolve(true);
         }
@@ -1036,6 +1037,8 @@ function NibeSetup(options) {
         // Two groups: the heating's own steps, then Autopilot's, shown only while it runs (its
         // answers are kept when it is off).
         var runsNow = st.mode === 'autopilot' || st.mode === 'test';
+        // Hot water on Smart price adaption picks the same cheap hours without telling heating's plan.
+        if (runsNow && st.hotwaterSpa) shell.appendChild(el('p', a('hw_spa_hint'), 'setup-segment-note'));
         var heatingList = el('ul', undefined, 'setup-checklist');
         var autopilotList = el('ul', undefined, 'setup-checklist');
         var list = heatingList;
@@ -1098,6 +1101,7 @@ function NibeSetup(options) {
             if (ap.saved.verified) st.verified = true;
             if (ap.saved.household) st.household = ap.saved.household;
             if (typeof ap.saved.reserve === 'number') st.reserve = ap.saved.reserve;
+            if (ap.saved.comfort) st.comfort = ap.saved.comfort;
             if (ap.saved.legionella) st.legionella = ap.saved.legionella;
         }
         return st;
@@ -1278,7 +1282,7 @@ function NibeSetup(options) {
             add('rect', {x: X(day.sun[0]), y: y0 + ch + 4, width: X(day.sun[1]) - X(day.sun[0]), height: 22, rx: 2, fill: '#ff9f0a', opacity: '.18'});
             add('text', {x: (X(day.sun[0]) + X(day.sun[1])) / 2, y: y0 + ch + 38, 'text-anchor': 'middle', class: 'hwp-sun'}, a('hw_plan_sun'));
         }
-        add('line', {x1: x0, x2: x0 + cw, y1: Y(reserve), y2: Y(reserve), class: 'hwp-reserve'});
+        if (!day.noReserve) add('line', {x1: x0, x2: x0 + cw, y1: Y(reserve), y2: Y(reserve), class: 'hwp-reserve'});
         add('polyline', {points: day.tank.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' '), class: 'hwp-tank'});
         [0, 6, 12, 18, 24].forEach(function (t) {
             if (day.sun && Math.abs(t - 12) < 1) return;
@@ -1507,22 +1511,6 @@ function NibeSetup(options) {
             }).catch(function () {});
             shell.appendChild(group);
         }
-        // The safety net: Autopilot never plans the tank below it. A value from the old setting
-        // that is not one of the choices is kept as one.
-        var reserve = typeof st.reserve === 'number' ? st.reserve : 40, keptReserve = reserve;
-        var levels = [0, 20, 40, 60];
-        if (levels.indexOf(reserve) < 0) levels.push(reserve);
-        levels.sort(function (x, y) { return x - y; });
-        var safety = el('section', undefined, 'setup-task-group');
-        safety.appendChild(el('h3', a('hw_reserve')));
-        var pick = document.createElement('select'); pick.setAttribute('aria-label', a('hw_reserve'));
-        // The usual choices say what they cover, as the help page does; an old custom value is just litres.
-        levels.forEach(function (l) {
-            pick.add(new Option(!l ? a('hw_reserve_off') : l === 20 || l === 40 || l === 60 ? a('hw_reserve_' + l) : l + ' L', String(l)));
-        });
-        pick.value = String(reserve); pick.onchange = function () { reserve = Number(pick.value); };
-        safety.append(pick, el('p', a('hw_reserve_hint'), 'register-desc'));
-        shell.appendChild(safety);
         shell.appendChild(button(t('next'), function () {
             if (tankNeeded) {
                 var invalid = tank && tank.content.querySelector('input:invalid');
@@ -1532,8 +1520,11 @@ function NibeSetup(options) {
                 }
                 ready[tank.id] = true;
             }
-            solarStep(async function () {
-                if (reserve !== keptReserve) await emit('hotwater_reserve', {litres: reserve});
+            hotwaterComfortStep(async function (choice) {
+                if (choice.reserve !== choice.keptReserve) await emit('hotwater_reserve', {litres: choice.reserve});
+                if (choice.comfort !== choice.keptComfort) await emit('hotwater_comfort', {value: choice.comfort});
+                // Saved: a later pass in this visit compares against what is stored now.
+                choice.keptReserve = choice.reserve; choice.keptComfort = choice.comfort;
                 if (ask) await emit('hotwater_household', answers);
                 if (ap.choice !== st.mode) await emit('smart_choose', {value: ap.choice});
                 done(ap.choice === 'test' ? a('saved_test') : a('saved'));
@@ -1541,13 +1532,93 @@ function NibeSetup(options) {
         }, true));
         back(hotwaterLegionellaStep);
     }
+    /** Hot water comfort (lib/autopilot/hotwater-comfort.ts): what Autopilot does when hot water runs
+     *  low outside its plan, on an example day, with the minimum under the choices that have one.
+     *  The choice lives in `ap.hw` so Back and Next keep it. `finish` saves everything. */
+    var HW_COMFORT_DAYS = {
+        comfortable: {prices: 'dip', color: '#34c759', charges: [[3, 5], [13, 14.5], [22, 22.75, '#0a84ff']],
+            tank: [[0, 130], [3, 130], [5, 236], [6.5, 236], [7.5, 150], [13, 140], [14.5, 236], [19, 225], [21, 140], [21.5, 140], [21.75, 40], [22, 40], [22.75, 190], [24, 185]]},
+        save_some: {prices: 'dip', color: '#34c759', charges: [[3, 4.5], [13, 14], [22, 22.25, '#0a84ff']],
+            tank: [[0, 100], [3, 100], [4.5, 225], [6.5, 225], [7.5, 110], [13, 100], [14, 205], [19, 195], [21, 85], [21.5, 85], [21.75, 15], [22, 15], [22.25, 95], [24, 92]]},
+        save_most: {prices: 'dip', color: '#34c759', noReserve: true, charges: [[3.25, 4.5], [13.25, 14]],
+            tank: [[0, 80], [3.25, 80], [4.5, 200], [6.5, 200], [7.5, 90], [13.25, 82], [14, 175], [19, 168], [21, 55], [21.5, 55], [21.75, 0], [24, 0]]}
+    };
+    function hotwaterComfortStep(finish) {
+        var st = ap.status || {};
+        // Pairing has no device to ask: the same list as OFFERED_HOTWATER_COMFORTS (hotwater-comfort.ts).
+        var offered = Array.isArray(st.comforts) && st.comforts.length ? st.comforts : ['comfortable', 'save_most'];
+        if (!ap.hw) {
+            var r = typeof st.reserve === 'number' ? st.reserve : 40;
+            // A stored comfort that isn't offered (Balanced, set for the live test) stays the kept
+            // value, so choosing an offered one is saved.
+            var c = offered.indexOf(st.comfort) >= 0 ? st.comfort : 'comfortable';
+            ap.hw = {reserve: r, keptReserve: r, comfort: c, keptComfort: st.comfort || c};
+        }
+        var choice = ap.hw;
+        clear(a('hw_comfort_title'), a('hw_comfort_intro'));
+        var pills = el('div', undefined, 'setup-segment setup-range-tabs');
+        var panel = el('div', undefined, 'setup-range');
+        shell.append(pills, panel);
+        // The minimum: Autopilot never plans below it. A value from the old setting that is not one
+        // of the choices is kept as one. No minimum is a comfort choice now, not a level.
+        var levels = [20, 40, 60];
+        if (choice.reserve > 0 && levels.indexOf(choice.reserve) < 0) levels.push(choice.reserve);
+        levels.sort(function (x, y) { return x - y; });
+        var safety = el('section', undefined, 'setup-task-group');
+        safety.appendChild(el('h3', a('hw_reserve')));
+        var pick = document.createElement('select'); pick.setAttribute('aria-label', a('hw_reserve'));
+        levels.forEach(function (l) {
+            pick.add(new Option(l === 20 || l === 40 || l === 60 ? a('hw_reserve_' + l) : l + ' L', String(l)));
+        });
+        // An old "off" (0) shows as the default; it is saved only if the owner keeps a minimum.
+        pick.value = String(choice.reserve > 0 ? choice.reserve : 40);
+        pick.onchange = function () { choice.reserve = Number(pick.value); };
+        safety.append(pick, el('p', a('hw_reserve_hint'), 'register-desc'));
+        var noMinimum = el('p', a('hw_comfort_no_minimum'), 'register-desc');
+        var use = button('', function () {
+            if (choice.comfort !== 'save_most' && !(choice.reserve > 0)) choice.reserve = Number(pick.value);
+            solarStep(function () { return finish(choice); }, function () { hotwaterComfortStep(finish); });
+        }, true);
+        function show(id) {
+            choice.comfort = id;
+            pills.querySelectorAll('button').forEach(function (b) { b.classList.toggle('is-on', b.dataset.comfort === id); });
+            var day = HW_COMFORT_DAYS[id];
+            var card = el('div', undefined, 'hwp-card');
+            card.appendChild(hwChart(day));
+            var legend = el('div', undefined, 'hwp-legend');
+            legend.append(el('span', a('hw_plan_tank'), 'hwp-key-tank'), el('span', a('hw_plan_price'), 'hwp-key-price'), el('span', a('hw_plan_madeup'), 'hwp-key-note'));
+            var list = el('ul', undefined, 'setup-range-facts');
+            [[a('hw_comfort_heats'), a('hw_comfort_heats_' + id)], [a('hw_comfort_low'), a('hw_comfort_low_' + id)]].forEach(function (f) {
+                var li = el('li'); li.append(el('span', f[0]), el('b', f[1])); list.appendChild(li);
+            });
+            var feel = el('div', undefined, 'setup-range-feel');
+            feel.append(el('strong', a('range_feel_title')), el('p', a('hw_comfort_feel_' + id)));
+            var details = el('div', undefined, 'setup-range-details');
+            details.append(el('p', a('hw_comfort_example'), 'setup-range-caption'), card, legend, list, feel);
+            // Before Autopilot has learned the household's use, its plan comes from the answers.
+            if (id === 'save_most' && typeof st.historyDays === 'number' && typeof st.starterDays === 'number' && st.historyDays < st.starterDays)
+                details.appendChild(el('p', a('hw_comfort_learning'), 'setup-segment-note'));
+            details.appendChild(id === 'save_most' ? noMinimum : safety);
+            panel.replaceChildren(details);
+            use.textContent = a('range_use', {name: rangeName(id)});
+        }
+        offered.forEach(function (id) {
+            var pill = el('button', rangeName(id), 'setup-segment-option hy-nostyle');
+            pill.type = 'button'; pill.dataset.comfort = id;
+            pill.onclick = function () { show(id); };
+            pills.appendChild(pill);
+        });
+        show(choice.comfort);
+        shell.appendChild(use);
+        back(hotwaterStep);
+    }
     /** Solar: what a scan of the home found, then two switches: charge on live export, and plan
      *  around the sun ahead. The answer is the home's, read by every function; hot water asks it
      *  because surplus pays most there. `finish` saves the rest. */
-    function solarStep(finish) {
+    function solarStep(finish, backTo) {
         clear(setupTitle(), a('solar_intro'));
         var loading = el('p', a('solar_scanning')); shell.appendChild(loading);
-        back(hotwaterStep);
+        back(backTo || hotwaterStep);
         emit('solar_scan').then(function (scan) { loading.remove(); drawSolar(scan, finish); })
             .catch(function (err) { loading.remove(); fail(err); });
     }

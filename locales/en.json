@@ -313,7 +313,6 @@
         "hw_daytype_calendar": "Today: __type__. Saturdays and Sundays are days off. Mark holidays, vacations and days at home as days off on the Main device, or with a Flow that follows your calendar, so they don't shape your working-day plan.",
         "hw_daytype_set": "Today: __type__, set on the Main device or by a Flow. Mark holidays, vacations and days at home as days off, so they don't shape your working-day plan.",
         "hw_reserve": "Always enough for a shower",
-        "hw_reserve_off": "Up to your heat pump",
         "hw_reserve_hint": "The least hot water Autopilot always keeps. More means heating in a more expensive hour now and then.",
         "hw_reserve_invalid": "Pick how much hot water to always keep.",
         "solar_intro": "Heat your hot water using excess solar production.",
@@ -487,7 +486,24 @@
         "saved_curve_choice": "Heating curve: __choice__",
         "saved_range": "Comfort range: __name__",
         "group_heating": "Heating",
-        "group_autopilot": "Autopilot"
+        "group_autopilot": "Autopilot",
+        "hw_comfort_title": "Hot water comfort",
+        "hw_comfort_intro": "Autopilot learns how much hot water you use and when, on working days and days off. It plans when to heat from that and the prices, including cheap hours and your own solar power. Choose what happens on a day you use more than usual. You can change this later in Hot water setup.",
+        "hw_comfort_example": "Example day: cheap night, a price dip, an expensive evening and an unplanned bath",
+        "hw_comfort_heats": "Heats",
+        "hw_comfort_heats_comfortable": "Extra in case you use more than usual",
+        "hw_comfort_heats_save_some": "Enough for a usual day",
+        "hw_comfort_heats_save_most": "Enough for a usual day, only when planned",
+        "hw_comfort_low": "When hot water runs low",
+        "hw_comfort_low_comfortable": "Heats right away, even when electricity is expensive",
+        "hw_comfort_low_save_some": "Heats enough for a shower or two right away, and the rest when it is cheaper",
+        "hw_comfort_low_save_most": "Waits for the next planned heating. To heat sooner, turn on More hot water on the Hot water device or your heat pump",
+        "hw_comfort_feel_comfortable": "Hot water rarely runs out. Costs the most.",
+        "hw_comfort_feel_save_some": "On a heavier day, hot water can run short for a while. Costs less.",
+        "hw_comfort_feel_save_most": "Costs the least. Now and then you may need to turn on More hot water.",
+        "hw_comfort_no_minimum": "Always enough for a shower doesn't apply with Prioritize savings.",
+        "hw_comfort_learning": "Autopilot is still learning your use. Until then, hot water may run out more often.",
+        "hw_spa_hint": "Hot water uses Smart Price Adaption. Autopilot plans heating better when it runs hot water too."
       },
       "gets_added": "What gets added",
       "gets_added_intro": "These devices will be added.",
@@ -890,7 +906,9 @@
       "starting": "Heating hot water to __target__ °C · __reason__",
       "next": "Next: hot water __time__, to __target__ °C · __reason__",
       "none": "No hot water heating needed until __until__",
-      "test": "Simulated: __text__"
+      "test": "Simulated: __text__",
+      "low": "Hot water is low. Next heating at __time__. To heat now, turn on More hot water.",
+      "low_none": "Hot water is low. To heat now, turn on More hot water."
     },
     "hotwater_use": {
       "title": "Hot water each day (L at 40 °C)",
@@ -1115,6 +1133,10 @@
       "yesterday_when": "__temp__ yesterday, done __when__",
       "target_down_why": "You lowered the thermostat. Autopilot is bringing your home to __target__.",
       "target_up_why": "You raised the thermostat. Autopilot is bringing your home to __target__."
+    },
+    "hotwater_comfort": {
+      "not_on": "Autopilot isn't running hot water.",
+      "invalid": "Pick Prioritize comfort or Prioritize savings."
     }
   }
 }

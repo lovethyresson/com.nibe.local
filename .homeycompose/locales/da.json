@@ -446,7 +446,9 @@
       "starting": "Starter opvarmning til __target__ °C · __reason__",
       "next": "Næste opvarmning __time__ til __target__ °C · __reason__",
       "none": "Ingen opvarmning nødvendig før __until__",
-      "test": "Simuleret: __text__"
+      "test": "Simuleret: __text__",
+      "low": "Det varme vand er lavt. Næste opvarmning __time__. Slå Mere varmtvand til for at varme nu.",
+      "low_none": "Det varme vand er lavt. Slå Mere varmtvand til for at varme nu."
     },
     "hotwater_use": {
       "title": "Varmt vand om dagen (L ved 40 °C)",
@@ -668,6 +670,10 @@
       "yesterday_when": "__temp__ i går, færdig __when__",
       "target_down_why": "Du sænkede termostaten. Autopilot bringer dit hjem til __target__.",
       "target_up_why": "Du hævede termostaten. Autopilot bringer dit hjem til __target__."
+    },
+    "hotwater_comfort": {
+      "not_on": "Autopilot styrer ikke det varme vand.",
+      "invalid": "Vælg Prioritér komfort eller Prioritér besparelse."
     }
   }
 }

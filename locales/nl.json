@@ -313,7 +313,6 @@
         "hw_daytype_calendar": "Vandaag: __type__. Zaterdag en zondag zijn vrije dagen. Markeer feestdagen, vakanties en thuisdagen als vrije dag op het apparaat Main, of met een Flow die je agenda volgt, zodat ze het plan voor werkdagen niet beïnvloeden.",
         "hw_daytype_set": "Vandaag: __type__, ingesteld op het apparaat Main of door een Flow. Markeer feestdagen, vakanties en thuisdagen als vrije dag, zodat ze het plan voor werkdagen niet beïnvloeden.",
         "hw_reserve": "Altijd genoeg voor een douche",
-        "hw_reserve_off": "Aan je warmtepomp overlaten",
         "hw_reserve_hint": "De minimale hoeveelheid warm water die Autopilot beschikbaar houdt. Meer betekent af en toe een opwarming in een duurder uur.",
         "hw_reserve_invalid": "Kies hoeveel warm water er altijd moet zijn.",
         "solar_intro": "Verwarm je warm water met overtollige zonnestroom.",
@@ -487,7 +486,24 @@
         "saved_curve_choice": "Stooklijn: __choice__",
         "saved_range": "Comfortbereik: __name__",
         "group_heating": "Verwarming",
-        "group_autopilot": "Autopilot"
+        "group_autopilot": "Autopilot",
+        "hw_comfort_title": "Warmwatercomfort",
+        "hw_comfort_intro": "Autopilot leert hoeveel warm water je gebruikt en wanneer, op werkdagen en vrije dagen. Op basis daarvan en de prijzen plant hij wanneer hij verwarmt, ook in goedkope uren en met je eigen zonnestroom. Kies wat er gebeurt op een dag dat je meer gebruikt dan normaal. Je kunt dit later wijzigen in de warmwaterinstellingen.",
+        "hw_comfort_example": "Voorbeelddag: goedkope nacht, een prijsdal, een dure avond en een onverwacht bad",
+        "hw_comfort_heats": "Verwarmt",
+        "hw_comfort_heats_comfortable": "Extra voor als je meer gebruikt dan normaal",
+        "hw_comfort_heats_save_some": "Genoeg voor een normale dag",
+        "hw_comfort_heats_save_most": "Genoeg voor een normale dag, alleen wanneer gepland",
+        "hw_comfort_low": "Als het warme water opraakt",
+        "hw_comfort_low_comfortable": "Verwarmt meteen, ook als stroom duur is",
+        "hw_comfort_low_save_some": "Verwarmt meteen genoeg voor een douche of twee, en de rest als het goedkoper is",
+        "hw_comfort_low_save_most": "Wacht op de volgende geplande verwarming. Zet Meer warmwater aan op het apparaat Warm water of op je warmtepomp om eerder te verwarmen",
+        "hw_comfort_feel_comfortable": "Het warme water raakt zelden op. Kost het meest.",
+        "hw_comfort_feel_save_some": "Op een drukkere dag kan het warme water een tijdje op zijn. Kost minder.",
+        "hw_comfort_feel_save_most": "Kost het minst. Af en toe moet je misschien Meer warmwater aanzetten.",
+        "hw_comfort_no_minimum": "Altijd genoeg voor een douche geldt niet bij Besparen voorop.",
+        "hw_comfort_learning": "Autopilot leert je verbruik nog. Tot die tijd kan het warme water vaker opraken.",
+        "hw_spa_hint": "Warm water gebruikt Smart price adaption. Autopilot plant de verwarming beter als hij ook het warme water regelt."
       },
       "gets_added": "Dit wordt toegevoegd",
       "gets_added_intro": "Deze apparaten worden toegevoegd.",
@@ -890,7 +906,9 @@
       "starting": "Start opwarmen tot __target__ °C · __reason__",
       "next": "Volgende opwarming __time__ tot __target__ °C · __reason__",
       "none": "Geen opwarming nodig tot __until__",
-      "test": "Gesimuleerd: __text__"
+      "test": "Gesimuleerd: __text__",
+      "low": "Het warme water is bijna op. Volgende verwarming om __time__. Zet Meer warmwater aan om nu te verwarmen.",
+      "low_none": "Het warme water is bijna op. Zet Meer warmwater aan om nu te verwarmen."
     },
     "hotwater_use": {
       "title": "Warm water per dag (L bij 40 °C)",
@@ -1115,6 +1133,10 @@
       "yesterday_when": "__temp__ gisteren, klaar __when__",
       "target_down_why": "Je hebt de thermostaat lager gezet. Autopilot brengt je huis naar __target__.",
       "target_up_why": "Je hebt de thermostaat hoger gezet. Autopilot brengt je huis naar __target__."
+    },
+    "hotwater_comfort": {
+      "not_on": "Autopilot regelt het warme water niet.",
+      "invalid": "Kies Comfort voorop of Besparen voorop."
     }
   }
 }

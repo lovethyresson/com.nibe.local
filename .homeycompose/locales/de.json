@@ -446,7 +446,9 @@
       "starting": "Startet Aufheizen auf __target__ °C · __reason__",
       "next": "Nächstes Aufheizen __time__ auf __target__ °C · __reason__",
       "none": "Kein Aufheizen nötig bis __until__",
-      "test": "Simuliert: __text__"
+      "test": "Simuliert: __text__",
+      "low": "Das Brauchwasser ist knapp. Nächstes Heizen um __time__. Um jetzt zu heizen, schalten Sie Mehr Brauchwasser ein.",
+      "low_none": "Das Brauchwasser ist knapp. Um jetzt zu heizen, schalten Sie Mehr Brauchwasser ein."
     },
     "hotwater_use": {
       "title": "Brauchwasser pro Tag (L bei 40 °C)",
@@ -668,6 +670,10 @@
       "yesterday_when": "Gestern __temp__, fertig __when__",
       "target_down_why": "Sie haben den Thermostat gesenkt. Autopilot bringt Ihr Haus auf __target__.",
       "target_up_why": "Sie haben den Thermostat erhöht. Autopilot bringt Ihr Haus auf __target__."
+    },
+    "hotwater_comfort": {
+      "not_on": "Autopilot steuert das Brauchwasser nicht.",
+      "invalid": "Wählen Sie Komfort priorisieren oder Sparen priorisieren."
     }
   }
 }

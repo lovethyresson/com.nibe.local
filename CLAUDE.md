@@ -431,5 +431,6 @@ The app ships **six** languages — `en`, `sv`, `de`, `nl`, `no`, `da` — and `
 six; keep it that way when adding user-facing strings. Note the compose step *merges into* `locales/` but never
 prunes it, so a key removed from `.homeycompose/locales/` lingers there until deleted by hand.
 
-Only two i18n keys are built dynamically — `groups.<id>` and `pair.evidence.<name>`. Everything else is a
-literal, so an unreferenced key really is dead.
+Only a few i18n key families are built dynamically: `groups.<id>`, `pair.evidence.<name>`, and in setup
+`range_*_<range id>` and `hw_comfort_{heats,low,feel}_<comfort id>`. Everything else is a literal, so an
+unreferenced key really is dead.

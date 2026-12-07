@@ -223,11 +223,12 @@ test('Repair preselects the stored zone and saves a new pick; a single zone skip
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const NO_SOLAR = {meters: [], meter: null, solar: [], followsSun: false, peakKw: null, live: null, forecast: null};
+const USE_COMFORT = english.pair.setup.smart.range_use.replace('__name__', english.pair.setup.smart.range_comfortable);
 async function hotwaterSmart(status: any, scan: any = NO_SOLAR, legionella = false, learned: any = null) {
     const f = fixture('repair', 'hotwater', 0, undefined, {context: {smart: true},
         results: {smart_status: {role: 'hotwater', mode: 'off', spa: true, spaOn: false, autopilot: true, tank: true,
             starterDays: 14, household: null, reserve: 40, legionella: null, legionellaPumpC: 60, legionellaDays: 14, ...status},
-            hotwater_household: true, hotwater_reserve: true, hotwater_legionella: true, smart_choose: true,
+            hotwater_household: true, hotwater_reserve: true, hotwater_comfort: true, hotwater_legionella: true, smart_choose: true,
             solar_scan: scan, solar_save: true, hotwater_learned: learned}});
     // Hot water setup: the tank, then its Smart mode; Autopilot, Simulated.
     f.click('Continue'); f.menu('Hot water setup'); f.click('Continue'); await tick();
@@ -258,7 +259,7 @@ test('When to charge: the segment and the day chips opt out of Homey styling', a
     const f = fixture('repair', 'hotwater', 0, undefined, {context: {smart: true},
         results: {smart_status: {role: 'hotwater', mode: 'off', spa: true, spaOn: false, autopilot: true, tank: true,
             starterDays: 14, household: null, reserve: 40, legionella: null, legionellaPumpC: 60, legionellaDays: 14, flows: [], historyDays: 60},
-            hotwater_household: true, hotwater_reserve: true, hotwater_legionella: true, smart_choose: true, solar_scan: NO_SOLAR, solar_save: true}});
+            hotwater_household: true, hotwater_reserve: true, hotwater_comfort: true, hotwater_legionella: true, smart_choose: true, solar_scan: NO_SOLAR, solar_save: true}});
     f.click('Continue'); f.menu('Hot water setup'); f.click('Continue'); await tick();
     const autopilot = f.win.document.querySelector('input[name="smart-choice"][value="autopilot"]');
     autopilot.checked = true; autopilot.dispatchEvent(new f.win.Event('change'));
@@ -355,6 +356,7 @@ test('Autopilot hot water setup lists the Flows that switch More hot water, and 
     chips[3].click(); chips[1].click();
     assert.equal(chips[1].getAttribute('aria-pressed'), 'true');
     f.click('Continue'); await tick(); await tick();
+    f.click(USE_COMFORT); await tick(); await tick();
     f.click(s.start_test); await tick(); await tick();
     assert.equal(JSON.stringify(f.emitted.find((e) => e.name === 'hotwater_household')?.data),
         JSON.stringify({people: 4, morningHour: 7, freeDay: 'daytime', workShower: 'evening', busyEvenings: [4, 2]}));
@@ -371,21 +373,31 @@ test('the hot water step says today\'s day type: the calendar\'s, or one set and
     f.dom.window.close();
 });
 
-test('the hot water step sets how much to always keep; an unchanged choice is not saved again', async () => {
+test('hot water comfort holds the minimum, Prioritize savings has none; an unchanged choice is not saved again', async () => {
     const s = english.pair.setup.smart;
     let f = await hotwaterSmart({flows: [], historyDays: 60, reserve: 35});
+    f.click('Continue'); await tick(); await tick();
+    assert.ok(f.win.document.body.textContent.includes(s.hw_comfort_title));
     const pick = f.win.document.querySelector('select[aria-label="' + s.hw_reserve + '"]');
-    assert.deepEqual([...pick.options].map((o: any) => o.textContent), [s.hw_reserve_off, s.hw_reserve_20, '35 L', s.hw_reserve_40, s.hw_reserve_60],
-        'an old value that is not a choice is kept as one');
+    assert.deepEqual([...pick.options].map((o: any) => o.textContent), [s.hw_reserve_20, '35 L', s.hw_reserve_40, s.hw_reserve_60],
+        'an old value that is not a choice is kept as one; no Off, which is a comfort now');
     assert.equal(pick.value, '35');
     pick.value = '60'; pick.dispatchEvent(new f.win.Event('change'));
-    f.click('Continue'); await tick(); await tick();
+    f.click(USE_COMFORT); await tick(); await tick();
     f.click(s.start_test); await tick(); await tick();
     assert.equal(JSON.stringify(f.emitted.find((e) => e.name === 'hotwater_reserve')?.data), JSON.stringify({litres: 60}));
+    assert.equal(f.emitted.some((e) => e.name === 'hotwater_comfort'), false, 'comfort unchanged');
     f.dom.window.close();
+    // Prioritize savings: the minimum gives way to a line saying it doesn't apply, and is saved.
     f = await hotwaterSmart({flows: [], historyDays: 60});
     f.click('Continue'); await tick(); await tick();
+    f.click(s.range_save_most);
+    assert.equal(f.win.document.querySelector('select[aria-label="' + s.hw_reserve + '"]'), null);
+    assert.ok(f.win.document.body.textContent.includes(s.hw_comfort_no_minimum));
+    assert.ok(!f.win.document.body.textContent.includes(s.range_save_some), 'Balanced waits for the live test');
+    f.click(s.range_use.replace('__name__', s.range_save_most)); await tick(); await tick();
     f.click(s.start_test); await tick(); await tick();
+    assert.equal(JSON.stringify(f.emitted.find((e) => e.name === 'hotwater_comfort')?.data), JSON.stringify({value: 'save_most'}));
     assert.equal(f.emitted.some((e) => e.name === 'hotwater_reserve'), false);
     f.dom.window.close();
 });
@@ -398,6 +410,7 @@ test('a home with plenty of history is asked too, starting from the answers kept
     assert.equal((f.win.document.querySelector('input[name="hw-work"][value="both"]') as any).checked, true);
     assert.ok((f.win.document.querySelectorAll('.hwp-chip')[1] as any).classList.contains('on'), 'Tuesday kept');
     f.click('Continue'); await tick(); await tick();
+    f.click(USE_COMFORT); await tick(); await tick();
     f.click(english.pair.setup.smart.start_test); await tick(); await tick();
     assert.equal(JSON.stringify(f.emitted.find((e) => e.name === 'hotwater_household')?.data),
         JSON.stringify({people: 3, morningHour: 6, freeDay: 'morning', workShower: 'both', busyEvenings: [2]}));
@@ -426,6 +439,7 @@ test('what was learned fills in answers never saved, with a Learned line under e
     const morning = f.win.document.querySelector('input[name="hw-work"][value="both"]');
     morning.checked = true; morning.dispatchEvent(new f.win.Event('change'));
     f.click('Continue'); await tick(); await tick();
+    f.click(USE_COMFORT); await tick(); await tick();
     f.click(s.start_test); await tick(); await tick();
     assert.equal(JSON.stringify(f.emitted.find((e) => e.name === 'hotwater_household')?.data),
         JSON.stringify({people: 2, morningHour: 6, freeDay: 'daytime', workShower: 'both', busyEvenings: [2, 4]}));
@@ -442,6 +456,7 @@ test('saved answers stay as they were; what was learned is shown beside them', a
     assert.equal((f.win.document.querySelector('input[name="hw-work"][value="morning"]') as any).checked, true);
     assert.ok((f.win.document.querySelectorAll('.hwp-chip')[0] as any).classList.contains('on'), 'Monday kept');
     f.click('Continue'); await tick(); await tick();
+    f.click(USE_COMFORT); await tick(); await tick();
     f.click(s.start_test); await tick(); await tick();
     assert.equal(JSON.stringify(f.emitted.find((e) => e.name === 'hotwater_household')?.data), JSON.stringify(household));
     f.dom.window.close();
@@ -451,6 +466,7 @@ test('the Solar step shows what it found, live charging on and the forecast off 
     const f = await hotwaterSmart({flows: [], historyDays: 60}, {meters: [{id: 'p1', name: 'P1 Meter', w: -1200}], meter: 'p1',
         solar: [{id: 'se', name: 'SolarEdge', w: 3400}], followsSun: true, peakKw: 2.4, live: null, forecast: null});
     f.click('Continue'); await tick(); await tick();
+    f.click(USE_COMFORT); await tick(); await tick();
     const text = f.win.document.body.textContent;
     const s = english.pair.setup.smart;
     assert.ok(text.includes('P1 Meter · 1.2 kW') && text.includes('SolarEdge · 3.4 kW'), text);
@@ -469,6 +485,7 @@ test('the Solar step shows what it found, live charging on and the forecast off 
 test('with no meter the Solar step says what to add, offers no switches and saves nothing', async () => {
     const f = await hotwaterSmart({flows: [], historyDays: 60});
     f.click('Continue'); await tick(); await tick();
+    f.click(USE_COMFORT); await tick(); await tick();
     const s = english.pair.setup.smart;
     const text = f.win.document.body.textContent;
     assert.ok(text.includes(s.solar_meter_none) && text.includes(s.solar_need_meter));
@@ -483,6 +500,7 @@ test('several grid meters: the owner picks the one for the whole home', async ()
     const f = await hotwaterSmart({flows: [], historyDays: 60}, {meters: [{id: 'a', name: 'Grid Sensor', w: 5869}, {id: 'b', name: 'Home', w: 5883}],
         meter: 'a', solar: [], followsSun: false, peakKw: null, live: false, forecast: false});
     f.click('Continue'); await tick(); await tick();
+    f.click(USE_COMFORT); await tick(); await tick();
     const s = english.pair.setup.smart;
     const pick = f.win.document.querySelector('select[aria-label="' + s.solar_meter + '"]');
     assert.ok(pick && f.win.document.body.textContent.includes(s.solar_meter_pick));

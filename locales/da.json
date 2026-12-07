@@ -313,7 +313,6 @@
         "hw_daytype_calendar": "I dag: __type__. Lørdage og søndage er fridage. Markér helligdage, ferier og dage hjemme som fridage på Main-enheden, eller med et Flow, der følger din kalender, så de ikke påvirker planen for arbejdsdage.",
         "hw_daytype_set": "I dag: __type__, indstillet på Main-enheden eller af et Flow. Markér helligdage, ferier og dage hjemme som fridage, så de ikke påvirker planen for arbejdsdage.",
         "hw_reserve": "Altid nok til et bad",
-        "hw_reserve_off": "Overlad til din varmepumpe",
         "hw_reserve_hint": "Den mindste mængde varmt vand, Autopilot holder klar. Mere betyder af og til en opvarmning i en dyrere time.",
         "hw_reserve_invalid": "Vælg, hvor meget varmt vand der altid skal være.",
         "solar_intro": "Opvarm dit varme vand med overskydende solstrøm.",
@@ -487,7 +486,24 @@
         "saved_curve_choice": "Varmekurve: __choice__",
         "saved_range": "Komfortinterval: __name__",
         "group_heating": "Varme",
-        "group_autopilot": "Autopilot"
+        "group_autopilot": "Autopilot",
+        "hw_comfort_title": "Varmtvandskomfort",
+        "hw_comfort_intro": "Autopilot lærer, hvor meget varmt vand I bruger og hvornår, på arbejdsdage og fridage. Ud fra det og elpriserne planlægger den, hvornår der skal varmes, også i billige timer og med din egen solstrøm. Vælg, hvad der sker en dag, hvor I bruger mere end normalt. Du kan ændre det senere i varmtvandsindstillingerne.",
+        "hw_comfort_example": "Eksempeldag: billig nat, et prisfald, en dyr aften og et uplanlagt bad",
+        "hw_comfort_heats": "Varmer",
+        "hw_comfort_heats_comfortable": "Ekstra, hvis I bruger mere end normalt",
+        "hw_comfort_heats_save_some": "Nok til en almindelig dag",
+        "hw_comfort_heats_save_most": "Nok til en almindelig dag, kun når det er planlagt",
+        "hw_comfort_low": "Når det varme vand slipper op",
+        "hw_comfort_low_comfortable": "Varmer med det samme, også når strømmen er dyr",
+        "hw_comfort_low_save_some": "Varmer nok til et bad eller to med det samme, og resten når det er billigere",
+        "hw_comfort_low_save_most": "Venter på næste planlagte opvarmning. Slå Mere varmtvand til på enheden Varmt vand eller på varmepumpen for at varme tidligere",
+        "hw_comfort_feel_comfortable": "Det varme vand slipper sjældent op. Koster mest.",
+        "hw_comfort_feel_save_some": "En dag med mere forbrug kan det varme vand slippe op et stykke tid. Koster mindre.",
+        "hw_comfort_feel_save_most": "Koster mindst. En gang imellem skal du måske slå Mere varmtvand til.",
+        "hw_comfort_no_minimum": "Altid nok til et bad gælder ikke med Prioritér besparelse.",
+        "hw_comfort_learning": "Autopilot lærer stadig jeres forbrug. Indtil da kan det varme vand slippe op oftere.",
+        "hw_spa_hint": "Varmt vand bruger Smart Price Adaption. Autopilot planlægger opvarmningen bedre, når den også styrer det varme vand."
       },
       "gets_added": "Dette tilføjes",
       "gets_added_intro": "Disse enheder tilføjes.",
@@ -890,7 +906,9 @@
       "starting": "Starter opvarmning til __target__ °C · __reason__",
       "next": "Næste opvarmning __time__ til __target__ °C · __reason__",
       "none": "Ingen opvarmning nødvendig før __until__",
-      "test": "Simuleret: __text__"
+      "test": "Simuleret: __text__",
+      "low": "Det varme vand er lavt. Næste opvarmning __time__. Slå Mere varmtvand til for at varme nu.",
+      "low_none": "Det varme vand er lavt. Slå Mere varmtvand til for at varme nu."
     },
     "hotwater_use": {
       "title": "Varmt vand om dagen (L ved 40 °C)",
@@ -1115,6 +1133,10 @@
       "yesterday_when": "__temp__ i går, færdig __when__",
       "target_down_why": "Du sænkede termostaten. Autopilot bringer dit hjem til __target__.",
       "target_up_why": "Du hævede termostaten. Autopilot bringer dit hjem til __target__."
+    },
+    "hotwater_comfort": {
+      "not_on": "Autopilot styrer ikke det varme vand.",
+      "invalid": "Vælg Prioritér komfort eller Prioritér besparelse."
     }
   }
 }

@@ -171,6 +171,16 @@ but that doesn't prove it uses it. Turn on Modbus TCP/IP in menu **7.5.9**, then
 See the [README setup steps](../README.md#set-outdoor-temperature-bt1). What happens when the
 readings stop isn't verified. Don't assume that stopping a Flow brings the wired sensor back.
 
+### Which hot water comfort should I pick?
+
+**Prioritize comfort** keeps extra hot water in case you use more than usual, and heats right away
+if it runs low, even when electricity is expensive. **Prioritize savings** heats only when Autopilot
+planned to, from your usual use and the prices. On a day you use more, hot water can run out until
+the next planned heating; turn on **More hot water** on the Hot water device or your heat pump to
+heat sooner. Both use cheap hours and your own solar power the same way. You can switch any time in
+**Hot water → Repair → Hot water setup**, or with the Flow card **Set Autopilot hot water comfort**,
+for example savings on weekdays and comfort at weekends.
+
 ### Where did the hot water tank settings move?
 
 Open **Hot water → Repair → Hot water setup**. The tank list, automatic estimate, custom size and
