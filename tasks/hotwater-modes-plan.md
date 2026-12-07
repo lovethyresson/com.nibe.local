@@ -144,3 +144,15 @@ timeline entry saying what and why. Narrated where it acts, never as a nudge on 
 Then a pass over the existing hot water and heating status and timeline lines, so each decision says
 why it is clever in plain words. Example: "Heated at 03:00, the cheapest hour before your morning
 showers." Wording goes through the writer.
+
+## Heating on Autopilot, hot water on SPA (added 2026-12-07)
+
+Allowed today (smart mode is per function; heating stops only on its own SPA, 844). Heating then gets
+no hot water runs to plan around (`deliveryFree`), and SPA picks the same cheap hours, so a pre-heat
+can come up short and be made up later at a higher price.
+
+- [ ] The hot water mode cards fail with a clear error when hot water isn't on Autopilot.
+- [ ] Heating setup: one line when hot water uses SPA, saying Autopilot plans heating better when it
+      runs hot water too. A hint, not a block.
+- [ ] Note only: learn the pump's hot water pattern for heating's busy slots, if analytics show the mix
+      is common.
