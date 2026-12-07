@@ -707,3 +707,10 @@ pump's own schedule". The 28 Nov analysis (tasks/hotwater-savings-analysis.md) u
 The replay counts kWh the Flow (C) would not have delivered when the simulated tank hits empty. In practice
 the tank did run out at times, and the owner pressed for hot water when they needed it. That is a comfort
 cost, not kWh to price in. Compare Autopilot with C's real cost, and count run-outs as events beside it.
+
+## Read the takeover before reasoning about pump hot water settings (2026-12-07)
+
+I read demand mode Small and a 5 °C start off the live pump and built conclusions on it: first "a setting
+you don't use", then "the owner's choice", then setup copy that varied by pump setting. Autopilot's own
+takeover (`hotwater-takeover.ts`) writes exactly those values for every owner while it runs. Before
+explaining any pump setting under Autopilot, check whether Autopilot itself writes it.
