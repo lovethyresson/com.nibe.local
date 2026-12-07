@@ -13,7 +13,7 @@ import {pricesFor} from '../gateway-prices';
 import {PRIORITY} from '../gateway';
 import {DayDraw, DayProfile, DayType, EVENING_FROM, EVENING_TO, HotwaterModel, Household, KWH_PER_LITRE, LocalClock, MORNING_FROM, MORNING_TO, TankPoint, chargeMinutes, chargeRate, drawsByHour, intervals, learn, localClock, lossAt, morningEvening, profileFor, similarEvening, weekdayOf} from './hotwater-learner';
 import {TankCapabilities, fetchTankInsights, pointsFromInsights} from './hotwater-insights';
-import {DEFAULT_RESERVE_LITRES, EARLY_DRAW_HOURS, MIN_CHARGE_KWH, Plan, SLOT_H, TankSpec, creditEarly, drawsFor, heatAt, plan, plannedHours, reserveKwh} from './hotwater-planner';
+import {DEFAULT_RESERVE_LITRES, MIN_CHARGE_KWH, Plan, SLOT_H, TankSpec, drawsFor, heatAt, plan, plannedHours, reserveKwh} from './hotwater-planner';
 import {preheatAdders} from './orchestrator';
 import {COMFORT_RULES, DEFAULT_HOTWATER_COMFORT, HotwaterComfort} from './hotwater-comfort';
 import {BCharge, TRIAL_SETTING, bPlan, trialArm} from './hotwater-trial'; // TEMP(hw trial)
@@ -100,12 +100,6 @@ export interface ShadowStepInput {
      *  (`MAX_STARTS_PER_DAY`), so the plan, and the heating plan built on it, put the next one
      *  after the count resets at local midnight. The safety net (a rescue) still starts now. */
     noStartBefore?: number;
-    /** kWh heat drawn in the last EARLY_DRAW_HOURS beyond what was planned for them (`drawnEarly`):
-     *  taken off the draws the plan expects next (`creditEarly`). Not passed live yet: the log
-     *  records what the plan would do with it (`ShadowEntry.withEarly`) until two weeks of
-     *  Autopilot's own days show it is safe (2026-11-17: a busy Saturday read as early draws held
-     *  the tank at 35–56 L for an afternoon). */
-    early?: number;
     /** The slots heating pre-heats in (orchestrator.ts `PumpRound.preheat`): a charge goes
      *  there only when it must. */
     preheat?: Set<number>;
@@ -134,10 +128,6 @@ export interface ShadowEntry {
     coast?: number[];
     /** Hot water heat produced, the kWh counter: with the litres, the draws of a slot that charged. */
     produced?: number;
-    /** Litres drawn early (`drawnEarly`), and what the plan would do with them taken off the
-     *  draws ahead (`creditEarly`). Logged only, from 3 L. */
-    early?: number;
-    withEarly?: {action: ShadowEntry['action']; next?: ShadowEntry['next']};
     /** What a replay needs to rebuild this slot's input (dev/replay-hot-water.mjs). */
     ctx?: SlotContext;
 }
@@ -239,8 +229,8 @@ function planFrom(input: ShadowStepInput): Planned | {skip: string} {
     if (slots.length < MIN_HORIZON) return {skip: 'no prices'};
     const profile = profileFor(model, input.dayType);
     const times = slots.map((k) => input.clock(k * SLOT_MS));
-    const draws = creditEarly(drawsFor(slots.map((k) => input.dayTypeOf ? profileFor(model, input.dayTypeOf(k * SLOT_MS)) : profile),
-        times.map((c) => c.hour), input.drawBlend, times.map((c) => Math.floor((c.minute ?? 0) / 15))), input.early ?? 0);
+    const draws = drawsFor(slots.map((k) => input.dayTypeOf ? profileFor(model, input.dayTypeOf(k * SLOT_MS)) : profile),
+        times.map((c) => c.hour), input.drawBlend, times.map((c) => Math.floor((c.minute ?? 0) / 15)));
     const charging = (now.powerW ?? 0) > 0;
     const adders = input.adders ? slots.map((_, j) => input.adders![j] ?? 0)
         : preheatAdders(slots, slots.map((k) => input.prices.get(k)!.price), input.preheat);
@@ -258,24 +248,6 @@ function planFrom(input: ShadowStepInput): Planned | {skip: string} {
         ...input.adders ? {endAdder: input.adders.reduce((a, b) => a + b, 0) / Math.max(1, input.adders.length)} : {},
     });
     return {slots, plan: p, charging, profile, draws};
-}
-
-/** kWh heat drawn in the `hours` before `at` beyond what the profiles planned for them, ≥ 0: a
- *  draw that came early, whose usual hour is still ahead (`creditEarly`). Pure. */
-export function drawnEarly(points: TankPoint[], model: HotwaterModel, at: number, clock: LocalClock,
-    profileAt: (ms: number) => DayProfile | undefined, hours = EARLY_DRAW_HOURS): number {
-    const from = at - hours * HOUR;
-    let drawn = 0;
-    for (const i of intervals(points, model.loss, model.charge)) {
-        const mid = i.start + i.hours * HOUR / 2;
-        if (mid >= from && mid < at && i.hours <= 1.01 && Number.isFinite(i.draw)) drawn += i.draw;
-    }
-    let planned = 0;
-    for (let ms = from; ms < at; ms += SLOT_MS) {
-        const p = profileAt(ms);
-        if (p) planned += plannedHours(p)[clock(ms).hour] * SLOT_H;
-    }
-    return Math.max(0, drawn - planned);
 }
 
 /** Litres at the end of each whole hour ahead with no charge: draws and standing loss only. */
@@ -1487,7 +1459,7 @@ export class HotwaterAutopilot {
         this.planned = {from: out.entry.slot, stored: out.stored};
         if (Number.isFinite(now.litres)) this.history = mergeHistory([], [...this.history,
             {t: at, litres: now.litres, produced: now.produced ?? null, top: now.top ?? null}], Date.now() - HISTORY_MS);
-        this.writeLine({...out.entry, produced: now.produced, ...this.withEarly(input), ctx});
+        this.writeLine({...out.entry, produced: now.produced, ctx});
     }
 
     private slotContext(input: ShadowStepInput, at: number): SlotContext {
@@ -1520,21 +1492,6 @@ export class HotwaterAutopilot {
                 if (++this.dayLines > DAYS_KEPT + 31) this.dayLines = await trimLines(name, DAYS_KEPT);
             })
             .catch((error) => this.log('Autopilot hot water: day record write failed:', error?.message ?? error));
-    }
-
-    // TEMP(early-draw log): remove before the release is packaged (tasks/todo.md, "Before the
-    // release"), with `ShadowEntry.early`/`withEarly` and the `early` input, unless the two-week
-    // comparison has moved the credit into the live plan by then.
-    /** What the plan would do with the early draws taken off (`creditEarly`), for the log only. */
-    private withEarly(input: ShadowStepInput): Pick<ShadowEntry, 'early' | 'withEarly'> {
-        const model = this.model;
-        if (!model) return {};
-        const early = drawnEarly(this.history, model, input.slot * SLOT_MS, input.clock,
-            (ms) => profileFor(model, input.dayTypeOf ? input.dayTypeOf(ms) : input.dayType));
-        if (!(early / KWH_PER_LITRE >= 3)) return {};
-        const out = hotwaterShadowStep({...input, early});
-        return {early: round(early / KWH_PER_LITRE, 0),
-            ...('entry' in out ? {withEarly: {action: out.entry.action, next: out.entry.next}} : {})};
     }
 
     private writeLine(line: ShadowEntry | ShadowSkip) {

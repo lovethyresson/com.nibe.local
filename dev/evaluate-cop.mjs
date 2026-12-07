@@ -11,12 +11,11 @@
 // Arms, all the live build (shift-only, live profiles, the S1155's learned curve):
 //   constant   the planner as it shipped: heat priced at COP 3
 //   learned    the planner pricing heat at the learned COP (η × --eta-error)
-//   dp         the DP optimiser on the learned COP (slow: --no-dp skips it)
 // plus `old view`: the constant arm scored on a constant-COP pump, the yardstick §7.3's numbers used.
 //
 //   node --import tsx dev/evaluate-cop.mjs <prices dir> [--weather open-meteo.json | --outdoor 2]
 //       [--formula "(p+0.609)*1.25"] [--eta 0.5] [--source ground|air] [--brine 1] [--eta-error 1]
-//       [--wrong-house] [--houses radiator,slab] [--profiles save_some] [--no-dp] [--days 30]
+//       [--wrong-house] [--houses radiator,slab] [--profiles save_some] [--days 30]
 //
 // Prices: Homey's `homey api energy fetch-dynamic-electricity-prices --json` per day, or any file
 // with `pricesPerInterval: [{periodStart, value}]` (spot per kWh). Weather: Open-Meteo's historical
@@ -25,7 +24,6 @@
 // true house runs.
 import fs from 'node:fs';
 import {COP, buyBackCop, marginals, planShift, simulate, steadyState} from '../lib/autopilot/planner.ts';
-import {optimise} from '../lib/autopilot/optimiser.ts';
 import {PROFILE_LIMITS} from '../lib/autopilot/live.ts';
 import {fedValue} from '../lib/autopilot/actuator.ts';
 import {weatherSlots} from '../lib/autopilot/weather.ts';
@@ -49,7 +47,9 @@ const eta = Number(option('eta', 0.5));
 const source = option('source', 'ground');
 const brine = Number(option('brine', 1));
 const etaError = Number(option('eta-error', 1));
-const runDp = !flag('no-dp');
+// The DP optimiser (lib/autopilot/optimiser.ts) was removed on 2026-12-07 with the heating shadow
+// that ran it; the dp arm and --no-dp are gone with it.
+const runDp = false;
 const maxDays = Number(option('days', 1000));
 
 let days = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => {
@@ -106,18 +106,9 @@ async function runDay(house, truth, day, ahead, limits, arm) {
         let want = new Array(m).fill(0);
         if (arm) {
             const horizon = forecast.slice(k, k + 96);
-            if (arm === 'dp') {
-                const r = await optimise({house: planHouse, comfort, state, forecast: horizon, limits, pump: plans.learned, previous: lastPlan},
-                    {defer: async () => {}, budgetMs: Infinity, perSide: Number(option('dp-levels', 3))});
-                if (r.fallback) fallbacks++;
-                dpMs.push(r.ms);
-                want = r.biases;
-                lastPlan = r.biases.slice(4);
-            } else {
-                const plan = planShift(planHouse, comfort, state, horizon, limits, plans[arm], lastPlan);
-                want = plan.biases;
-                lastPlan = plan.biases.slice(4);
-            }
+            const plan = planShift(planHouse, comfort, state, horizon, limits, plans[arm], lastPlan);
+            want = plan.biases;
+            lastPlan = plan.biases.slice(4);
         }
         const applied = [];
         let previous = state.bias;

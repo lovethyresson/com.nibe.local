@@ -377,17 +377,16 @@ listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0
   [hotwater-estimate-ground-truth.md](hotwater-estimate-ground-truth.md). Remove once step 3 of
   that plan is decided; the file goes with the app.
 
-- [ ] **TEMP(early-draw log)**, added 2026-11-17 (a826834, `lib/autopilot/hotwater-shadow.ts`):
-  the hot water log's `early` and `withEarly` fields and `withEarly()`, which plan a second time
-  with early draws credited (`creditEarly`, `drawnEarly`). Logged only, never acted on. Kept
-  until two weeks of Autopilot-run days are compared: how often the credit would have waited,
-  what it saves, and how close each wait came to the reserve (the 2026-11-16 19:15 charge was an
-  early shower counted twice; a 7-day replay found a busy Saturday read as early draws, tank held
-  at 35–56 L, so a 50 L floor is the candidate). Then either the credit goes live with its floor,
-  or this and `creditEarly`/`drawnEarly` are removed. The skip lines and the `produced` field may
-  stay.
-  - Days to read with care in that comparison: **2026-11-17**, one of the household home sick,
-    a midday shower; not a normal working day.
+- [x] **TEMP(early-draw log)** removed 2026-12-07. Its own log, 18 events since 20 Nov: it would
+  have waited instead of heating 18 times, rightly 14, and 4 times the tank would have run empty
+  (21 Nov 12:00, 22 Nov 09:30, 26 Nov 18:45, 1 Dec 16:45). Replaced, if anything, by a rule on the
+  day's total use, tested the same way before it acts.
+
+- [ ] **Orchestrator v3 shadow: decide on 21 Dec.** Run `dev/joint-replay.mts` closed loop over
+  7–20 Dec. Promote v3 if it realizes at least about 5 kr a week with no comfort loss; otherwise
+  remove the shadow and keep the design in docs/orchestrator.md for when a third source arrives.
+  Its own log (699 rounds, 30 Nov – 7 Dec): plans differ in 571, predicted gain median 0.07 kr a
+  round, sign flipping; predictions, not realized savings.
 
 ## Autopilot hot water: built, live on the maintainer's Homey (2026-11-08 on, [docs/autopilot-hot-water.md](../docs/autopilot-hot-water.md))
 

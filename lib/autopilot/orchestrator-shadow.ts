@@ -1,4 +1,7 @@
-/** The orchestrator's shadow: v3 (docs/orchestrator.md) run beside today's plan round, logging what
+/** Decision due 21 Dec 2026 (docs/orchestrator.md): live if the closed-loop replay realizes ~5 kr a
+ *  week, else removed. A log-only part without an end date and a rule is not kept.
+ *
+ *  The orchestrator's shadow: v3 (docs/orchestrator.md) run beside today's plan round, logging what
  *  it would have done. It writes nothing to the pump, publishes nothing to the controllers and
  *  changes no value they read.
  *

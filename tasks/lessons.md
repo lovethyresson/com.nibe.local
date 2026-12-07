@@ -714,3 +714,10 @@ I read demand mode Small and a 5 °C start off the live pump and built conclusio
 you don't use", then "the owner's choice", then setup copy that varied by pump setting. Autopilot's own
 takeover (`hotwater-takeover.ts`) writes exactly those values for every owner while it runs. Before
 explaining any pump setting under Autopilot, check whether Autopilot itself writes it.
+
+## Log-only parts need an end date and a decision rule (2026-12-07)
+
+The heating shadow, the DP optimiser and the early-shower credit ran log-only for weeks with nobody
+deciding: work on the Homey every slot, log noise, and a correction that looked like it existed but
+did not act. Every log-only part gets, next to it in code and in tasks/todo.md, the date it is
+decided and the rule ("live if X, else removed"). Clear old ones before adding new ones.

@@ -18,8 +18,7 @@ import {profileAt, slotHour} from './daily-profile';
 import {DailyFit, HouseAnswers, HouseFit, drifting, profileReady, fitHistory, learningDays, READY_DAYS, Readiness, readiness, recordDailyFit, sunReady} from './house';
 import {HouseInsights, houseInsights, insightsLine} from './insights';
 import {ForecastBias, forecastCorrection, learnForecastBias, newForecastBias, usableSensor} from './outdoor';
-import {SHADOW_PRESETS, ShadowMemory, curveViewOf, shadowForecast, shadowStep, wiredOf} from './shadow';
-import {DP_PRESET, shadowOptimise} from './optimiser';
+import {curveViewOf, heatingForecast, wiredOf} from './heating-forecast';
 import {PumpThresholds} from './actuator';
 import {INDOOR_PLAUSIBLE, LiveEntry, ShiftInput, indoorMean} from './live';
 import {gainBetween} from './curve';
@@ -58,7 +57,7 @@ export async function searchPlaces(query: string, language = 'en'): Promise<Plac
 /** Minute readings a slot needs before its sensor mean stands for the slot. */
 const SENSOR_MIN_READINGS = 5;
 /** Shadow log lines kept: 28 days of slots, trimmed once it passes 30. */
-const SHADOW_KEEP = 28 * 96;
+const LIVE_KEEP = 28 * 96;
 
 /** The pump settings the controller reads, as of the latest poll. */
 export interface Controls {
@@ -120,12 +119,9 @@ export class AutopilotCollector {
     /** The saved model has been read: before that, nothing is known about learning. */
     private loaded = false;
     private controls: Controls = {thresholds: {}};
-    private shadowMemory: ShadowMemory = {};
     private forecastBias: ForecastBias = newForecastBias();
-    private shadowSlot?: number;
+    /** Lines in the live log (`shadowLogName`, the file the heating shadow used to write). */
     private shadowLines = 0;
-    private shadowSkipped = new Map<string, number>();
-    private lastShadow?: any;
     private sensorSums = new Map<number, {sum: number; n: number}>();
     private sensorState = '';
     /** The last usable outdoor sensor reading and when it was read, for the live feed. */
@@ -148,8 +144,7 @@ export class AutopilotCollector {
     private journal(slot: number, values: Record<Field, number>) {
         appendJournal(this.fileName, encodeRecord(slot, values))
             .catch((error) => this.log('Autopilot history: journal write failed:', error?.message ?? error));
-        // Off the poll's call stack: three plans take a moment on a Homey.
-        this.homey.setTimeout(() => this.shadow(slot, values), 0);
+        this.closeSlot(slot, values);
     }
 
     async start() {
@@ -176,22 +171,19 @@ export class AutopilotCollector {
         this.loaded = true;
         // `outdoorBias`, not the earlier `forecastBias`: that one learned from the BT1 test feeds of
         // 2026-11-02 before fed slots were recognised, and starts over.
-        const shadow = await loadJson<{memory?: ShadowMemory; outdoorBias?: ForecastBias; slot?: number}>(
-            shadowStateName(this.fileName)).catch(() => undefined);
-        if (shadow?.memory) this.shadowMemory = shadow.memory;
-        if (shadow?.outdoorBias?.mean?.length === 24) this.forecastBias = shadow.outdoorBias;
-        this.shadowSlot = shadow?.slot;
-        this.shadowLines = await trimLines(shadowLogName(this.fileName), SHADOW_KEEP).catch(() => 0);
+        const state = await loadJson<{outdoorBias?: ForecastBias}>(shadowStateName(this.fileName)).catch(() => undefined);
+        if (state?.outdoorBias?.mean?.length === 24) this.forecastBias = state.outdoorBias;
+        this.shadowLines = await trimLines(shadowLogName(this.fileName), LIVE_KEEP).catch(() => 0);
         this.log(`Autopilot history: ${this.history.range().length} slots in /userdata/${this.fileName}.`);
         this.loop(() => this.fetchPrices(), 5_000);
         this.loop(() => this.fetchWeather(), 20_000);
         this.loop(() => this.readOutdoorSensor(), 30_000);
-        // First fit soon after start, so shadow doesn't wait an hour for a model.
+        // First fit soon after start, so the live feed doesn't wait an hour for a model.
         this.loop(async () => {
             await this.save();
             this.logStatus();
             await this.fitModel();
-            await this.saveShadow();
+            await this.saveState();
             return HOUR;
         }, 2 * 60 * 1000);
     }
@@ -370,7 +362,7 @@ export class AutopilotCollector {
     /** Called after each hourly refit, for the owner-facing labels. */
     onFit?: () => void;
 
-    /** The live feed's record for the slot it planned, logged with that slot's shadow line. */
+    /** The live feed's record for the slot it planned, logged when the slot closes (`closeSlot`). */
     recordLive(entry: LiveEntry) {
         this.liveEntry = entry;
     }
@@ -387,7 +379,7 @@ export class AutopilotCollector {
         const curve = curveViewOf(this.history);
         if (!last || !Number.isFinite(last.ti) || mean === undefined || curve === undefined) return undefined;
         const fresh = Date.now() - this.weatherAt < WEATHER_STALE_MS ? this.weather : new Map<number, WeatherSlot>();
-        const forecast = shadowForecast(slot, fresh, this.prices, (s) => forecastCorrection(this.forecastBias, this.localHour(s)),
+        const forecast = heatingForecast(slot, fresh, this.prices, (s) => forecastCorrection(this.forecastBias, this.localHour(s)),
             undefined, this.profileGains());
         if (forecast.length < 8) return undefined;
         return {house: fit.params, lever: fit.lever!, ti: last.ti, tm: fit.state.tm, mean, curve, bias: 0, forecast,
@@ -638,79 +630,29 @@ export class AutopilotCollector {
         return Number(parts.find((p) => p.type === 'hour')?.value ?? 0);
     }
 
-    /** A slot closed: learn the forecast's outdoor error from it, then plan the next slot in
-     *  shadow (§7.5). The app feeds nothing, and a slot BT1 was fed from elsewhere already carries
-     *  the forecast's outdoor temperature (history.ts FLAG.fedOutdoor). */
-    private shadow(slot: number, values: Record<Field, number>) {
+    /** A slot closed: learn the forecast's outdoor error from it (a real reading only, never the
+     *  forecast itself or a slot BT1 was fed in), and log the live feed's record for it. */
+    private closeSlot(slot: number, values: Record<Field, number>) {
         if (this.stopped) return;
         const forecastTe = this.weather.get(slot)?.te;
-        // Learn from a real reading (the sensor, or an unfed input 1), never from the forecast itself.
         if (Number.isFinite(values.te) && forecastTe !== undefined && !(values.flags & FLAG.forecastOutdoor))
             this.forecastBias = learnForecastBias(this.forecastBias, this.localHour(slot), values.te, forecastTe);
-        const skip = (why: string) => this.shadowSkipped.set(why, (this.shadowSkipped.get(why) ?? 0) + 1);
-        const fit = this.fit;
-        const c = this.controls;
-        if (!fit?.params || !fit.state) return skip('no model');
-        if (!Number.isFinite(values.ti) || !Number.isFinite(values.te)) return skip('no reading');
-        // The setpoint: Autopilot holds it itself (trim.ts), with room-sensor control off.
-        const comfort = c.comfort;
-        if (comfort === undefined || c.mode === undefined) return skip('no settings');
-        if (c.mode === 2) return skip('immersion only');
-        const next = slot + 1;
-        const fresh = Date.now() - this.weatherAt < WEATHER_STALE_MS ? this.weather : new Map<number, WeatherSlot>();
-        const forecast = shadowForecast(next, fresh, this.prices,
-            (s) => forecastCorrection(this.forecastBias, this.localHour(s)), undefined, this.profileGains());
-        if (forecast.length < 8) return skip('no forecast');
-        const started = Date.now();
-        const before = this.shadowMemory[DP_PRESET];
-        const curveNow = curveViewOf(this.history);
-        const slots = this.shadowSlot !== undefined && slot > this.shadowSlot ? Math.min(4, slot - this.shadowSlot) : 1;
-        const out = shadowStep({
-            house: fit.params, pump: fit.pump, ti: values.ti,
-            // The mass moves slowly: the hourly fit's is close enough, the air is the reading.
-            tm: fit.state.tm, comfort, real: values.te,
-            forecast, memory: this.shadowMemory, wired: wiredOf(this.history), curveNow, slots,
-        });
-        this.shadowMemory = out.memory;
-        this.shadowSlot = slot;
-        // tm: the model's mass (walls, floors), logged to judge a felt indoor temperature against air.
-        this.lastShadow = {slot: next, at: new Date(next * SLOT_MS).toISOString(), ti: values.ti, tm: Math.round(fit.state.tm * 100) / 100, te: values.te,
-            comfort, setpoint: c.comfort, mode: c.mode, horizon: forecast.length, ms: Date.now() - started,
-            fitSlot: fit.state.slot, baseline: out.baseline, presets: out.presets,
-            ...(this.liveEntry ? {live: this.liveEntry} : {})};
+        const live = this.liveEntry;
         this.liveEntry = undefined;
-        const line = this.lastShadow;
-        // The predictive optimiser (§13) beside the default preset: logged, never fed. It yields
-        // as it goes and falls back to the planner after 5 s; the line waits for it.
-        shadowOptimise({house: fit.params, pump: fit.pump, ti: values.ti, tm: fit.state.tm, comfort, forecast,
-            memory: before, curveNow: curveNow ?? values.te, slots})
-            .then((dp) => { line.dp = dp; }, (error) => { line.dp = {error: error?.message ?? String(error)}; })
-            .then(() => appendLine(shadowLogName(this.fileName), line))
+        if (!live) return;
+        const next = slot + 1;
+        const line = {slot: next, at: new Date(next * SLOT_MS).toISOString(), ti: values.ti, te: values.te,
+            setpoint: this.controls.comfort, mode: this.controls.mode, live};
+        appendLine(shadowLogName(this.fileName), line)
             .then(() => { this.shadowLines++; })
-            .catch((error) => this.log('Autopilot shadow: log write failed:', error?.message ?? error));
+            .catch((error) => this.log('Autopilot live log: write failed:', error?.message ?? error));
     }
 
-    private async saveShadow() {
-        await saveJson(shadowStateName(this.fileName), {memory: this.shadowMemory, outdoorBias: this.forecastBias,
-            slot: this.shadowSlot});
-        if (this.shadowLines > SHADOW_KEEP + 2 * 96)
-            this.shadowLines = await trimLines(shadowLogName(this.fileName), SHADOW_KEEP);
-        const last = this.lastShadow;
-        const skipped = [...this.shadowSkipped].map(([why, n]) => `${n} ${why}`).join(', ');
-        this.shadowSkipped.clear();
-        if (!last) {
-            this.log(`Autopilot shadow: nothing planned yet${skipped ? ` (${skipped})` : ''}.`);
-            return;
-        }
-        const presets = SHADOW_PRESETS.map((id) => {
-            const p = last.presets[id];
-            return p ? `${id} ${p.bias > 0 ? '+' : ''}${p.bias} K → ${p.fed} °C (${(p.saving * 100).toFixed(1)} %)` : `${id} -`;
-        }).join(', ');
-        const dp = last.dp && Number.isFinite(last.dp.cost)
-            ? `; DP ${last.dp.bias > 0 ? '+' : ''}${last.dp.bias} K, cost ${last.dp.cost} vs planner ${last.dp.planner}`
-                + ` (${last.dp.ms} ms${last.dp.fallback ? `, ${last.dp.fallback}` : ''})` : '';
-        this.log(`Autopilot shadow: ${presets}${dp}; doing nothing ${last.baseline.join('/')} °C in 1/6 h; `
-            + `${last.horizon} slots ahead, ${last.ms} ms${skipped ? `; skipped ${skipped}` : ''}.`);
+    /** The outdoor correction, kept across restarts, and the live log trimmed. */
+    private async saveState() {
+        await saveJson(shadowStateName(this.fileName), {outdoorBias: this.forecastBias});
+        if (this.shadowLines > LIVE_KEEP + 2 * 96)
+            this.shadowLines = await trimLines(shadowLogName(this.fileName), LIVE_KEEP);
     }
 
     private logStatus() {

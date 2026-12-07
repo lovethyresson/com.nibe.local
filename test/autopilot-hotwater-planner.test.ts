@@ -255,20 +255,6 @@ test('a planned charge ends when it fills the tank: no holding it full for hours
     }
 });
 
-test('creditEarly takes an early draw off the next hours, nearest first, and nothing past them', async () => {
-    const {creditEarly, EARLY_DRAW_HOURS} = await import('../lib/autopilot/hotwater-planner');
-    const n = EARLY_DRAW_HOURS * 4;
-    const draws = Array.from({length: n + 4}, () => 1);
-    const out = creditEarly(draws, 2.5);
-    assert.deepStrictEqual(out.slice(0, 4), [0, 0, 0.5, 1]);
-    // More than the window holds: the window empties, the hours past it stay as planned.
-    const all = creditEarly(draws, 100);
-    assert.deepStrictEqual(all.slice(0, n), new Array(n).fill(0));
-    assert.deepStrictEqual(all.slice(n), [1, 1, 1, 1]);
-    assert.deepStrictEqual(creditEarly(draws, 0), draws);
-    assert.deepStrictEqual(creditEarly(draws, NaN), draws);
-});
-
 test('risk: expected overrun fills more before a dear evening, and only then', () => {
     // 15:00, stored just above the reserve, a dear evening draw: the plain plan fills what the forecast needs.
     const slots = day(price, (h) => h >= 18 && h <= 19 ? 1.4 : 0).slice(60);

@@ -1472,7 +1472,7 @@ without making everyone read sliders.
 - **Exit:** two weeks on at least 3 houses (one radiator, one slab, one air-source), with no
   would-have plan leaving its band by more than 0.3 K under the realised weather.
 
-**Built (2026-11-01, `lib/autopilot/shadow.ts`, wired in `collector.ts`).** Every closed slot plans
+**Removed 2026-12-07:** nothing read its log after 11 Nov and it cost about 2 s a slot; the live planner replaced it. Its helpers (wired BT1, the curve's view, the forecast) moved to `heating-forecast.ts`, and the live feed's per-slot record keeps its own line in the same log file. **Built (2026-11-01, `lib/autopilot/shadow.ts`, wired in `collector.ts`).** Every closed slot plans
 the next one for all three presets, off the poll's call stack, from: the hourly fit (parameters,
 lever, and the mass at the last slot the filter corrected), the slot's indoor reading, the real
 outdoor temperature (input 1: nothing is fed), the setpoint (2505), operating mode (237) and the
@@ -2083,6 +2083,7 @@ phase A (offline) can run alongside M2.
 - **PV:** moved to M4 (§19.3). The optimiser keeps the same rule: a slot with forecast surplus is
   priced at the export value.
 - **Fallback:** if the solve throws or takes longer than 5 s, use the M3 plan.
+- **Removed 2026-12-07 with the heating shadow that ran it.** It stayed shadow only and nothing used its output.
 - **Built 2026-11-15 (`lib/autopilot/optimiser.ts`), shadow only.**
   - State: `ti` 40 points over the band ±0.5 K, `tm` 40 points over doing nothing's mass ±(band
     + 1 K), and what the curve sees beyond the real outdoor temperature, `d` (12 points), stepped

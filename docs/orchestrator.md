@@ -95,6 +95,11 @@ I see nothing left that blocks v3.
 
 ## The shadow: v3 side by side with today
 
+**Decision due 21 Dec 2026.** Closed-loop replay (`dev/joint-replay.mts`) over 7–20 Dec: v3 goes live
+if it realizes at least about 5 kr a week with no comfort loss, else the shadow is removed and this
+design waits for a third source (pool, cooling, an EV or a battery). Its log to 7 Dec: plans differ
+from today's in 571 of 699 rounds, predicted gain a median 0.07 kr a round with the sign flipping.
+
 **What it is.** An `OrchestratorShadow` per pump, beside today's `PumpRound`. Every slot it takes
 the same inputs the live controllers just used (each function's state, prices, forecast, budgets),
 builds the requests, allocates, and logs what it would have done. It writes nothing to the pump,
