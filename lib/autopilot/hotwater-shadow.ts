@@ -190,9 +190,11 @@ export function comfortInputs(comfort: HotwaterComfort, reserveLitres: number):
 }
 
 /** Litres the forecast may run the tank short before the next planned heating for a rescue to
- *  wait anyway: about a shower. The forecast spreads small draws over the night (hands, dishes),
- *  so "any use expected" would rescue after every last shower (2026-12-07, 21:15: 24 L in the
- *  tank, about 25 L of small draws forecast before the 04:00 run). */
+ *  wait anyway: about a shower. The profile's evening hours are an average over days, so after
+ *  an evening's showers came early it still expects some later (2026-12-07, 21:15: 24 L in the
+ *  tank, the 21–22 hour's usual showers still forecast); a shower's worth of that is tolerated.
+ *  Standing loss is not use: the learner and the plan count it separately. Provisional: set from
+ *  one evening, to be checked on the logged rescues (dev/balanced-rescues.mts). */
 export const WAIT_SHORT_LITRES = 40;
 
 /** Balanced, under the minimum: the next planned heating, what the forecast expects to be used
@@ -200,24 +202,30 @@ export const WAIT_SHORT_LITRES = 40;
  *  otherwise force a charge now; its first charge is the heating the owner is told about
  *  (`until` undefined: none planned within the known prices). Undefined when the rule is off, the
  *  tank is not under the minimum, a charge runs or starts now, or there is no plan. Pure. */
-export function rescueOutlook(input: ShadowStepInput): {until?: number; need: number; stored: number} | undefined {
+export function rescueOutlook(input: ShadowStepInput): {until: number; need: number; stored: number} | undefined {
     if (!input.rescueOnlyIfNeeded || !((input.now.litres ?? Infinity) < (input.reserveLitres ?? DEFAULT_RESERVE_LITRES))) return undefined;
     const out = planFrom({...input, reserveLitres: 0});
     if ('skip' in out || out.charging) return undefined;
+    // No planned heating within the known prices (a short horizon before the next day's prices):
+    // nothing to wait for, so the minimum holds.
     const first = out.plan.charges[0];
-    if (first && first.start === 0) return undefined;
-    const end = first ? first.start : out.slots.length;
+    if (!first || first.start === 0) return undefined;
     let need = 0;
-    for (let k = 0; k < end; k++) need += out.draws[k] ?? 0;
-    return {...first ? {until: out.slots[first.start] * SLOT_MS} : {}, need, stored: input.now.litres! * KWH_PER_LITRE};
+    for (let k = 0; k < first.start; k++) need += out.draws[k] ?? 0;
+    return {until: out.slots[first.start] * SLOT_MS, need, stored: input.now.litres! * KWH_PER_LITRE};
 }
 
 /** Balanced may wait for its planned heating: the forecast use before it runs the tank short by
  *  less than about a shower (`WAIT_SHORT_LITRES`). */
-export function rescueWait(input: ShadowStepInput): {until?: number} | undefined {
+export function rescueWait(input: ShadowStepInput): {until: number} | undefined {
+    // The step, the start and the status line each ask in the same slot: one plan answers all three.
+    if (waits.has(input)) return waits.get(input);
     const o = rescueOutlook(input);
-    return o && o.need - o.stored < WAIT_SHORT_LITRES * KWH_PER_LITRE ? (o.until !== undefined ? {until: o.until} : {}) : undefined;
+    const out = o && o.need - o.stored < WAIT_SHORT_LITRES * KWH_PER_LITRE ? {until: o.until} : undefined;
+    waits.set(input, out);
+    return out;
 }
+const waits = new WeakMap<ShadowStepInput, {until: number} | undefined>();
 
 /** The plan from `input.slot` over the contiguous run of known prices, or why there is none. */
 function planFrom(input: ShadowStepInput): Planned | {skip: string} {
@@ -1670,7 +1678,7 @@ export class HotwaterAutopilot {
             // and nothing heats it now, so the owner is told when it will and how to heat now.
             const wait = rescueWait(input);
             const savingsLow = input.comfort && !COMFORT_RULES[input.comfort].minimum && (input.now.litres ?? Infinity) < DEFAULT_RESERVE_LITRES;
-            s = wait ? {state: 'planned', next: wait.until !== undefined ? {...out.next!, at: wait.until} : undefined,
+            s = wait ? {state: 'planned', next: {...out.next!, at: wait.until},
                     until: out.until, now: input.slot * SLOT_MS, low: true}
                 : {state: 'planned', next: out.next, until: out.until, now: input.slot * SLOT_MS, ...savingsLow ? {low: true} : {}};
         }

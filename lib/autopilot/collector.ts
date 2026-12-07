@@ -641,8 +641,10 @@ export class AutopilotCollector {
         this.liveEntry = undefined;
         if (!live) return;
         const next = slot + 1;
+        // tm: the model's mass (walls, floors), kept to judge a felt indoor temperature against air.
+        const tm = this.fit?.state?.tm;
         const line = {slot: next, at: new Date(next * SLOT_MS).toISOString(), ti: values.ti, te: values.te,
-            setpoint: this.controls.comfort, mode: this.controls.mode, live};
+            ...Number.isFinite(tm) ? {tm: Math.round(tm! * 100) / 100} : {}, setpoint: this.controls.comfort, mode: this.controls.mode, live};
         appendLine(shadowLogName(this.fileName), line)
             .then(() => { this.shadowLines++; })
             .catch((error) => this.log('Autopilot live log: write failed:', error?.message ?? error));
