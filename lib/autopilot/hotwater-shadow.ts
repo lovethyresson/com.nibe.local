@@ -199,16 +199,18 @@ export function comfortInputs(comfort: HotwaterComfort, reserveLitres: number):
         ...rule.rescueOnlyIfNeeded ? {rescueOnlyIfNeeded: true} : {}};
 }
 
-/** Share of the tank's heat the forecast use before the next planned heating may take for a
- *  rescue to wait: the rest is margin for a forecast that runs a little short. */
-export const WAIT_COVER = 0.9;
+/** Litres the forecast may run the tank short before the next planned heating for a rescue to
+ *  wait anyway: about a shower. The forecast spreads small draws over the night (hands, dishes),
+ *  so "any use expected" would rescue after every last shower (2026-12-07, 21:15: 24 L in the
+ *  tank, about 25 L of small draws forecast before the 04:00 run). */
+export const WAIT_SHORT_LITRES = 40;
 
-/** Balanced, under the minimum: the next planned heating when the forecast use until then fits in
- *  what the tank holds, so the rescue can wait for it; undefined when it cannot (or the rule is
- *  off, or the tank is not under the minimum). The plan is made without the minimum, which would
- *  otherwise force the charge now; its first charge is the heating the owner is told about.
- *  `until`: undefined when no heating is planned within the known prices. Pure. */
-export function rescueWait(input: ShadowStepInput): {until?: number} | undefined {
+/** Balanced, under the minimum: the next planned heating, what the forecast expects to be used
+ *  before it and what the tank holds, both kWh. The plan is made without the minimum, which would
+ *  otherwise force a charge now; its first charge is the heating the owner is told about
+ *  (`until` undefined: none planned within the known prices). Undefined when the rule is off, the
+ *  tank is not under the minimum, a charge runs or starts now, or there is no plan. Pure. */
+export function rescueOutlook(input: ShadowStepInput): {until?: number; need: number; stored: number} | undefined {
     if (!input.rescueOnlyIfNeeded || !((input.now.litres ?? Infinity) < (input.reserveLitres ?? DEFAULT_RESERVE_LITRES))) return undefined;
     const out = planFrom({...input, reserveLitres: 0});
     if ('skip' in out || out.charging) return undefined;
@@ -217,8 +219,14 @@ export function rescueWait(input: ShadowStepInput): {until?: number} | undefined
     const end = first ? first.start : out.slots.length;
     let need = 0;
     for (let k = 0; k < end; k++) need += out.draws[k] ?? 0;
-    if (need > WAIT_COVER * input.now.litres! * KWH_PER_LITRE) return undefined;
-    return first ? {until: out.slots[first.start] * SLOT_MS} : {};
+    return {...first ? {until: out.slots[first.start] * SLOT_MS} : {}, need, stored: input.now.litres! * KWH_PER_LITRE};
+}
+
+/** Balanced may wait for its planned heating: the forecast use before it runs the tank short by
+ *  less than about a shower (`WAIT_SHORT_LITRES`). */
+export function rescueWait(input: ShadowStepInput): {until?: number} | undefined {
+    const o = rescueOutlook(input);
+    return o && o.need - o.stored < WAIT_SHORT_LITRES * KWH_PER_LITRE ? (o.until !== undefined ? {until: o.until} : {}) : undefined;
 }
 
 /** The plan from `input.slot` over the contiguous run of known prices, or why there is none. */
