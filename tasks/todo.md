@@ -4,6 +4,34 @@ Open work first. What has shipped is in the commits and in the **Releases** tabl
 [`docs/releases.md`](../docs/releases.md), the durable rules are in
 [`CLAUDE.md`](../CLAUDE.md), and the design write-ups are under [`docs/`](../docs).
 
+## Hot water comfort profiles and Flow cards (plan, 2026-12-07)
+
+Mock: tasks/hw-profiles-mock.png. Same ids as heating (`comfortable`, `save_some`, `save_most`), stored on the
+Hot water device as `autopilotHotwaterComfort`. **Default `comfortable` = today's behaviour exactly**, so the
+running A/B trial and the heating weeks are untouched until the owner picks another. No switching before 21 Dec.
+
+| | Plans for (draw blend) | Charge top (`maxC`) | Below the minimum |
+|---|---|---|---|
+| Prioritize comfort | busy-ish day, 0.5 (today) | ceiling (today) | heats now, DP sets the target (today) |
+| Balanced | usual day, 0 | ceiling | heats now to the minimum run only (`MIN_C` 45 °C), the rest at the next cheap hours |
+| Prioritize savings | usual day, 0 | 50 °C | no rescue (reserve 0); the reserve setting is kept for switching back |
+
+- [ ] Planner inputs: `hotwaterProfile()` → `{blend, maxC, reserve, rescueToMin}` in one table (presets-like), passed
+      through `planFrom`; `SlotContext.comfort` so replays and the trial scorer stay faithful.
+- [ ] Balanced rescue: target capped to `MIN_C` (`chargesOf` first charge when reason 'reserve').
+- [ ] Device: store + `setHotwaterComfort()` (role check, store, log, replan); `hotwaterComfort()` getter.
+- [ ] Setup: a "Hot water comfort" step (pills, example day, facts, what to expect) holding the reserve select,
+      shown under comfort and Balanced only; summary row; Repair waits for Save like the range.
+- [ ] Flow: action "Set Autopilot hot water comfort to …" (Hot water device, filter
+      `measure_volume_NIBE.hotwater_estimate`); conditions "Hot water comfort is …" and "Heating comfort range
+      is …"; unit-test allow-list.
+- [ ] Status line: Balanced "heating a little now, the rest at HH:MM"; Savings low tank "Next heating at HH:MM.
+      Need it sooner? Turn on More hot water."
+- [ ] Locales ×6, both layers. Docs: autopilot-hot-water.md §4.2/§4.5, FAQ entry.
+- [ ] Tests: default = today (planner decisions identical on the logged days), each profile's rule, cards, setup.
+- [ ] After building: replay the three on 27 Nov – 6 Dec (`--variants`) and report kr and run-outs.
+- Not now: analytics event (needs the shared taxonomy changed in both repos), Carnot API field.
+
 ## Range weeks (plan, 2026-12-05; Savings first)
 
 - [ ] Comfort week Wed 2 – Sun 6 Dec (scored Fri–Sun): the reference.
