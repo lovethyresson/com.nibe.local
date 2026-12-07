@@ -179,3 +179,24 @@ failure is the one an owner notices: no hot water at 21:00.
 more than a shower short before the next planned heating). Better evening forecasts (per weekday
 evenings, the household's busy-evening answers) are the lever to look at instead, tested the same
 way before anything acts.
+
+## Evening forecasts: per weekday against day type (tested 2026-12-07)
+
+25 whole days (11 Nov – 7 Dec) from the 15-minute hot water log. Question at 20, 21 and 22: will
+40 L or more still be drawn before midnight? Per-weekday forecasts use only earlier weeks.
+
+| Forecast | at 21:00: right | says "no more", 40+ L came | says "more", none came |
+|---|---|---|---|
+| Today's day-type profile | 4 of 25 | 0 | 21 |
+| Same weekday, any earlier week had 40+ L after 21:00 | 16 of 25 | 2 | 7 |
+
+At 22:00 both are right 25 of 25; at 20:00 per weekday is right 12–13, day type 10.
+- Today's profile is never wrong in the dangerous direction but expects more after 21:00 on every
+  working day (the 21–22 hour averages several evenings that end at different times), which is
+  why Balanced still heats after an early last shower.
+- Per weekday's two misses at 21:00: Wed 2 Dec, an unusual Wednesday (173 L after 21; earlier
+  Wednesdays 0, 6, 0), and Mon 7 Dec, which is tonight's 21:00 shower itself (the hourly
+  checkpoint cannot tell before and after a 21:00 draw).
+- Thursdays show it working: 19 and 26 Nov both had about 180 L after 21:00, so a Thursday keeps
+  expecting it.
+- Caveats: 3–4 samples per weekday; seasons, holidays and visitors change patterns.
