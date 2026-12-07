@@ -160,3 +160,22 @@ can come up short and be made up later at a higher price.
       runs hot water too. A hint, not a block.
 - [ ] Note only: learn the pump's hot water pattern for heating's busy slots, if analytics show the mix
       is common.
+
+## Day-total rule: planned, tested, not built (2026-12-07)
+
+**Idea.** For the rest of today, expect only what is left of the day's usual amount (day type mean;
+Prioritize comfort its heavier-day figure), shaped like the profile's remaining hours; tomorrow as
+before. "You've used today's usual amount" would let Balanced wait after the evening's showers.
+
+**Test on every low-tank heat since 11 Nov (26 events, shadow log, litres since local midnight).**
+The rule says "done" in 10 of them: right 7, wrong 3. The wrong ones are evenings that were
+already above the usual total and then had another big draw: Tue 17 Nov 17:45 (203 L more),
+Thu 26 Nov 19:45 (180 L), Wed 2 Dec 20:00 (172 L). Using the heavier-day total instead still
+misses 2 of 4. Daily totals vary 5–47 kWh; a heavy day stays heavy, so a total says little about
+whether the evening is over. Not better than the early-shower credit (4 wrong of 18), and the
+failure is the one an owner notices: no hot water at 21:00.
+
+**Decision.** Not built. Balanced keeps the forecast check (heat now when the tank would run
+more than a shower short before the next planned heating). Better evening forecasts (per weekday
+evenings, the household's busy-evening answers) are the lever to look at instead, tested the same
+way before anything acts.
