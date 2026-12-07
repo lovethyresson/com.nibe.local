@@ -86,5 +86,9 @@
   {
     "at": "2026-12-07T05:57:24Z",
     "text": "Relaunch: Heating setup CSS fix (no heating change)"
+  },
+  {
+    "at": "2026-12-07T10:08:00Z",
+    "text": "App off about 25 min (dev run ended with the session); relaunched, same code"
   }
 ]
