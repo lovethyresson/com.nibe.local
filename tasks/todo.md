@@ -14,9 +14,12 @@ running A/B trial and the heating weeks are untouched until the owner picks anot
 |---|---|---|---|
 | Prioritize comfort | busy-ish day, 0.5 (today) | ceiling (today) | heats now, DP sets the target (today) |
 | Balanced | usual day, 0 | ceiling | heats now to the minimum run only (`MIN_C` 45 °C), the rest at the next cheap hours |
-| Prioritize savings | usual day, 0 | 50 °C | no rescue (reserve 0); the reserve setting is kept for switching back |
+| Prioritize savings | usual day, 0 | ceiling | no rescue (reserve 0); the reserve setting is kept for switching back |
 
-- [ ] Planner inputs: `hotwaterProfile()` → `{blend, maxC, reserve, rescueToMin}` in one table (presets-like), passed
+No lower temperature for Savings: the planner already prices COP by tank temperature (`copAt`) and standing
+loss (`lossAt`), so it picks the cheapest top itself; a cap could only cost more (dropped 2026-12-07).
+
+- [ ] Planner inputs: `hotwaterProfile()` → `{blend, reserve, rescueToMin}` in one table (presets-like), passed
       through `planFrom`; `SlotContext.comfort` so replays and the trial scorer stay faithful.
 - [ ] Balanced rescue: target capped to `MIN_C` (`chargesOf` first charge when reason 'reserve').
 - [ ] Device: store + `setHotwaterComfort()` (role check, store, log, replan); `hotwaterComfort()` getter.
