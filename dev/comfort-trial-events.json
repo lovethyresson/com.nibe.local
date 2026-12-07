@@ -1,23 +1,90 @@
 [
-  {"at": "2026-11-28T18:46:00Z", "text": "New house model live"},
-  {"at": "2026-11-28T21:01:00Z", "text": "Getting started restarted"},
-  {"at": "2026-11-28T21:05:00Z", "text": "Heating setup saved"},
-  {"at": "2026-11-29T13:45:00Z", "text": "Level fix installed (bias response restarted)"},
-  {"at": "2026-11-30T12:34:00Z", "text": "Hot water start limit 4 a day, planned within it"},
-  {"at": "2026-12-01T19:30:00Z", "text": "Homey restarted"},
-  {"at": "2026-12-01T20:23:00Z", "text": "Vacation switched on: next day a day off for hot water"},
-  {"at": "2026-12-01T23:38:00Z", "text": "Setup done"},
-  {"at": "2026-12-02T07:00:00Z", "text": "Day type set back to working"},
-  {"at": "2026-12-03T05:45:00Z", "text": "App relaunched; hot water trial on (B on alternate days from 4 Dec)"},
-  {"at": "2026-12-03T14:45:00Z", "text": "App relaunched: Heating setup asks how the house is heated (no answer yet)"},
-  {"at": "2026-12-03T15:45:00Z", "text": "App relaunched: Heating setup About your home (no answers yet)"},
-  {"at": "2026-12-03T23:00:00Z", "text": "Hot water B day: B booked its runs as 10-17 h, heating pre-heated for a day without heat (bug, fixed bfe5db1)"},
-  {"at": "2026-12-04T05:15:00Z", "text": "App stopped by accident and restarted (about 10 min, 215b58e)"},
-  {"at": "2026-12-04T05:30:00Z", "text": "App relaunched: hot water trial message fix only"},
-  {"at": "2026-12-04T14:45:00Z", "text": "App relaunched: Balanced ±1.5, Savings ±3 (Comfortable unchanged)"},
-  {"at": "2026-12-04T18:45:00Z", "text": "Relaunched (3af4f42) to restore the log stream; heating code unchanged, Carnot API only"},
-  {"at": "2026-12-05T09:15:00Z", "text": "Relaunched (1cf11a5) to restore the log stream; heating unchanged, hot water wording only"},
-  {"at": "2026-12-05T23:00:00Z", "text": "Hot water B day: B booked its runs as 10-17 h, heating pre-heated for a day without heat (bug, fixed bfe5db1)"},
-  {"at": "2026-12-06T16:00:00Z", "text": "Relaunched (59b141c): daily profile, no Auto clamps, Curve check and B fixes, range weights; still Comfortable. Early, so hot water could start (tank empty since 14:55)"},
-  {"at": "2026-12-06T23:02:12Z", "text": "Range switched to Prioritize savings (weight 1)"}
+  {
+    "at": "2026-11-28T18:46:00Z",
+    "text": "New house model live"
+  },
+  {
+    "at": "2026-11-28T21:01:00Z",
+    "text": "Getting started restarted"
+  },
+  {
+    "at": "2026-11-28T21:05:00Z",
+    "text": "Heating setup saved"
+  },
+  {
+    "at": "2026-11-29T13:45:00Z",
+    "text": "Level fix installed (bias response restarted)"
+  },
+  {
+    "at": "2026-11-30T12:34:00Z",
+    "text": "Hot water start limit 4 a day, planned within it"
+  },
+  {
+    "at": "2026-12-01T19:30:00Z",
+    "text": "Homey restarted"
+  },
+  {
+    "at": "2026-12-01T20:23:00Z",
+    "text": "Vacation switched on: next day a day off for hot water"
+  },
+  {
+    "at": "2026-12-01T23:38:00Z",
+    "text": "Setup done"
+  },
+  {
+    "at": "2026-12-02T07:00:00Z",
+    "text": "Day type set back to working"
+  },
+  {
+    "at": "2026-12-03T05:45:00Z",
+    "text": "App relaunched; hot water trial on (B on alternate days from 4 Dec)"
+  },
+  {
+    "at": "2026-12-03T14:45:00Z",
+    "text": "App relaunched: Heating setup asks how the house is heated (no answer yet)"
+  },
+  {
+    "at": "2026-12-03T15:45:00Z",
+    "text": "App relaunched: Heating setup About your home (no answers yet)"
+  },
+  {
+    "at": "2026-12-03T23:00:00Z",
+    "text": "Hot water B day: B booked its runs as 10-17 h, heating pre-heated for a day without heat (bug, fixed bfe5db1)"
+  },
+  {
+    "at": "2026-12-04T05:15:00Z",
+    "text": "App stopped by accident and restarted (about 10 min, 215b58e)"
+  },
+  {
+    "at": "2026-12-04T05:30:00Z",
+    "text": "App relaunched: hot water trial message fix only"
+  },
+  {
+    "at": "2026-12-04T14:45:00Z",
+    "text": "App relaunched: Balanced ±1.5, Savings ±3 (Comfortable unchanged)"
+  },
+  {
+    "at": "2026-12-04T18:45:00Z",
+    "text": "Relaunched (3af4f42) to restore the log stream; heating code unchanged, Carnot API only"
+  },
+  {
+    "at": "2026-12-05T09:15:00Z",
+    "text": "Relaunched (1cf11a5) to restore the log stream; heating unchanged, hot water wording only"
+  },
+  {
+    "at": "2026-12-05T23:00:00Z",
+    "text": "Hot water B day: B booked its runs as 10-17 h, heating pre-heated for a day without heat (bug, fixed bfe5db1)"
+  },
+  {
+    "at": "2026-12-06T16:00:00Z",
+    "text": "Relaunched (59b141c): daily profile, no Auto clamps, Curve check and B fixes, range weights; still Comfortable. Early, so hot water could start (tank empty since 14:55)"
+  },
+  {
+    "at": "2026-12-06T23:02:12Z",
+    "text": "Range switched to Prioritize savings (weight 1)"
+  },
+  {
+    "at": "2026-12-07T05:57:24Z",
+    "text": "Relaunch: Heating setup CSS fix (no heating change)"
+  }
 ]
