@@ -275,3 +275,58 @@ if (process.argv.includes('--grid')) {
     console.log(['flow', '', '', fs2.reduce((a, x) => a + x.cost, 0).toFixed(1), fs2.reduce((a, x) => a + x.el, 0).toFixed(1),
         fs2.reduce((a, x) => a + x.starts, 0), 0, fs2.filter((x) => x.minLitres <= 0.5).length, fs2.reduce((a, x) => a + x.unmet, 0).toFixed(1)].join('\t'));
 }
+
+// --strategies: rescue rules on top of the planner (floor 40 L, today's blend), on the same scaled draws.
+// gated: a rescue starts only when the forecast draws before the next cheap hour (a third of the day's
+// cheapest prices) reach one shower; small: a rescue heats to MIN_C only. Each with its kr and comfort.
+if (process.argv.includes('--strategies')) {
+    const byDate = new Map<string, number[]>();
+    for (const s of slots) (byDate.get(s.date) ?? byDate.set(s.date, []).get(s.date)!).push(s.price);
+    for (const ps of byDate.values()) ps.sort((a, b) => a - b);
+    const cheap = (k: number) => { const ps = byDate.get(slots[k].date)!; return slots[k].price <= ps[Math.floor(ps.length / 3)]; };
+    const SHOWER_KWH = 40 * KWH_PER_LITRE;
+    const ruled = (reserve: number, blend: number, gated: boolean, small: boolean): Policy => (v) => {
+        const s = v.slots[v.k];
+        const e = autopilotCharge({slot: s.at / SLOT_MS, prices, model, tank: v.sim.tank, clock, dayType: s.dayType,
+            now: {litres: v.stored / KWH_PER_LITRE, powerW: 0}, reserveLitres: reserve, maxC: v.sim.maxC, drawBlend: blend} as any);
+        if ('skip' in e) return undefined;
+        const rescue = e.reason === 'reserve';
+        if (rescue && gated && !cheap(v.k)) {
+            let need = 0;
+            for (let j = v.k; j < v.slots.length && !cheap(j); j++) need += v.forecast(j);
+            if (need < SHOWER_KWH) return undefined;
+        }
+        return {targetC: rescue && small ? 45 : e.targetC!, rescue};
+    };
+    const show = (name: string, r: Map<string, DayResult>) => {
+        const ds = dates.map((d) => r.get(d)).filter((x): x is DayResult => !!x);
+        const sum = (key: keyof DayResult) => ds.reduce((a, x) => a + (x[key] as number), 0);
+        console.log([name.padEnd(30), sum('cost').toFixed(1), sum('el').toFixed(1), sum('starts'), sum('rescues'),
+            ds.filter((x) => x.minLitres <= 0.5).length, sum('unmet').toFixed(1), Math.round(sum('unmet') / KWH_PER_LITRE)].join('\t'));
+    };
+    // Plan as if there were no floor; a safety net starts a run (to targetC) only when the tank is really under `net` L.
+    const netted = (net: number, blend: number, targetC: number, gated: boolean): Policy => (v) => {
+        const s = v.slots[v.k];
+        const e = autopilotCharge({slot: s.at / SLOT_MS, prices, model, tank: v.sim.tank, clock, dayType: s.dayType,
+            now: {litres: v.stored / KWH_PER_LITRE, powerW: 0}, reserveLitres: 0, maxC: v.sim.maxC, drawBlend: blend} as any);
+        if (!('skip' in e)) return {targetC: e.targetC!};
+        if (v.stored / KWH_PER_LITRE >= net) return undefined;
+        if (gated && !cheap(v.k)) {
+            let need = 0;
+            for (let j = v.k; j < v.slots.length && !cheap(j); j++) need += v.forecast(j);
+            if (need < SHOWER_KWH) return undefined;
+        }
+        return {targetC, rescue: true};
+    };
+    for (const [name, net, blend, target, gated] of [
+        ['net 40, to 50, busy-ish', 40, 0.5, 50, false], ['net 40, to 45, busy-ish', 40, 0.5, 45, false],
+        ['net 40, to 50, usual', 40, 0, 50, false], ['net 40, to 45, usual', 40, 0, 45, false],
+        ['net 20, to 45, usual', 20, 0, 45, false], ['net 40, to 45, usual, gated', 40, 0, 45, true],
+        ['net 10, to 45, usual', 10, 0, 45, false]] as [string, number, number, number, boolean][])
+        show(name, run(capped(3, netted(net, blend, target, gated)), scale));
+    for (const [name, reserve, blend, gated, small] of [
+        ['today (40 L, 0.5)', 40, 0.5, false, false], ['gated', 40, 0.5, true, false], ['small', 40, 0.5, false, true],
+        ['gated + small', 40, 0.5, true, true], ['gated, usual day', 40, 0, true, false], ['gated + small, usual day', 40, 0, true, true],
+        ['no rescue, usual day', 0, 0, false, false]] as [string, number, number, boolean, boolean][])
+        show(name, run(capped(3, ruled(reserve, blend, gated, small)), scale));
+}
