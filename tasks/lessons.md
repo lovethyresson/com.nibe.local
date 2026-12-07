@@ -695,3 +695,9 @@ and 184 is each owner's setting. The fed-value clamp in `actuator.ts` is the app
 stricter cap, not the pump's behaviour. Rule: when describing what the pump does, name the register
 the pump itself reads and say the threshold is the owner's setting; keep "what the pump does" and
 "what the app caps" apart.
+
+## Hot water "before Autopilot" is the owner's Flow (2026-12-07)
+
+On this house the hot water baseline is the maintainer's own Flow, not the pump's built-in schedule. In the
+trial replay that is strategy C. Compare Autopilot's hot water against C, and never call the baseline "the
+pump's own schedule". The 28 Nov analysis (tasks/hotwater-savings-analysis.md) used that wrong label too.
