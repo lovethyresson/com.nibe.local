@@ -97,6 +97,10 @@ one is settled on real days before it ships.**
 
 ## Test (from 23 Dec)
 
+The A/B trial (A planner, B night + top-ups) keeps running to 20 Dec (decided 2026-12-07): it keeps
+the heating weeks comparable with the Comfort week, and B's days inform Balanced. Hot water stays on
+Prioritize comfort until then.
+
 - **Arms:**
   - Prioritize comfort, Balanced, Prioritize savings, and the owner's Flow (C), with Autopilot hot
     water off on Flow days.
