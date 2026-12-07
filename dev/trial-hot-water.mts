@@ -216,6 +216,11 @@ if (process.argv.includes('--draws')) {
 const out = arg('json');
 const r2 = (v: number | undefined, d = 2) => v === undefined || !Number.isFinite(v) ? undefined : Math.round(v * 10 ** d) / 10 ** d;
 const pack = (x?: DayResult) => x && {kr: r2(x.cost), kWh: r2(x.el), starts: x.starts, minLitres: r2(x.minLitres, 0), short: r2(x.unmet), rescues: x.rescues};
+// A day's type is the one most of its slots carry: the logged type switches a slot late at
+// midnight, so the 00:00 slot still has the day before's.
+const typeCount = new Map<string, {working: number; free: number}>();
+for (const s of slots) { const n = typeCount.get(s.date) ?? {working: 0, free: 0}; n[s.dayType]++; typeCount.set(s.date, n); }
+const dayTypeOf = (date: string): DayType => { const n = typeCount.get(date); return n && n.free > n.working ? 'free' : 'working'; };
 if (out) fs.writeFileSync(out, JSON.stringify({from, scale: r2(scale, 3), meanPrice: r2(slots.reduce((a, s) => a + s.price, 0) / slots.length, 3), cop: model.charge.cop,
-    days: dates.map((d) => ({date: d, inControl: trialArm(TRIAL_FROM, d, (x) => slots.find((s) => s.date === x)?.dayType ?? 'working'), metered: r2(meteredByDay.get(d), 0), measured: {kr: r2(measured.get(d)!.cost), kWh: r2(measured.get(d)!.el)},
+    days: dates.map((d) => ({date: d, inControl: trialArm(TRIAL_FROM, d, dayTypeOf), metered: r2(meteredByDay.get(d), 0), measured: {kr: r2(measured.get(d)!.cost), kWh: r2(measured.get(d)!.el)},
         a: pack(results.aSim.get(d)), b: pack(results.b.get(d)), c: pack(results.c.get(d))}))}, null, 1));
