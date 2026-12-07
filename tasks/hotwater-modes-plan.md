@@ -122,3 +122,25 @@ one is settled on real days before it ships.**
    FAQ).
 5. Test, typecheck, validate, code review. Install only on the owner's word.
 6. Separately: the savings widget baseline check.
+
+## Smart moments (added 2026-12-07)
+
+The owner's view: feeling that Autopilot is smart matters almost as much as the savings. So moments
+where a decision is visibly clever are built for their own sake, each with a one-line status and a
+timeline entry saying what and why. Narrated where it acts, never as a nudge on a daily screen (see
+"don't overmarket").
+
+1. **Free power, in every mode:**
+   - When the effective price is zero or below for about an hour (a negative all-in price, or solar
+     surplus at a negative export price), heat hot water to the legionella temperature (65 °C by
+     default), with the immersion heater finishing above the heat pump's ceiling.
+   - It counts as the legionella run and resets its interval.
+   - Guards: a window long enough to finish, the daily start limit, a top not already near 65 °C, and
+     check how alarms 216/382 are handled on legionella runs today.
+2. **Legionella in free or cheapest hours:** pull the due run forward into a free window. Check that
+   the legionella planner sees solar surplus; it appears to pick by purchase price only.
+3. **Later, heating:** on free power, warm the house to the top of its range and say so.
+
+Then a pass over the existing hot water and heating status and timeline lines, so each decision says
+why it is clever in plain words. Example: "Heated at 03:00, the cheapest hour before your morning
+showers." Wording goes through the writer.
