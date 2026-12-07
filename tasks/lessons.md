@@ -705,5 +705,5 @@ pump's own schedule". The 28 Nov analysis (tasks/hotwater-savings-analysis.md) u
 ## The Flow's "shortfall" is not a real cost (2026-12-07)
 
 The replay counts kWh the Flow (C) would not have delivered when the simulated tank hits empty. In practice
-the owner presses for hot water when they need it, so it never ran short. Compare Autopilot with C's real
-cost, not with "shortfall made up", and don't describe the Flow as running short.
+the tank did run out at times, and the owner pressed for hot water when they needed it. That is a comfort
+cost, not kWh to price in. Compare Autopilot with C's real cost, and count run-outs as events beside it.
