@@ -26,6 +26,7 @@ its connection while a probe runs** and reconnects by itself afterwards.
 | `review-hotwater-shadow.mjs` | scores the hot water test run log (`autopilot-….shadow.jsonl` plus its `.model.json`): its no-charge litres prediction against the tank's readings, 1–12 h ahead and at the usage peaks, per day against the ±50 L go-live check; reads only |
 | `fit-house-model.mjs` | fits the Autopilot house model to that history file and prints heat loss, τ, stored heat and the 6 h prediction error (same inputs; `--system`/`--era` are the Setup answers) |
 | `analyse-energylog.mjs` | hour by hour, does the pump's own per-function split add up to its own total (reads a `homey app run` log, not the pump) |
+| `hw-estimate-bench.mjs` | which hot water (V40) model matches a house water meter and run energy (reads a 1-minute tank trace, not the pump); see `tasks/hotwater-estimate-bench.md` |
 
 **Why these are probes and not registers.** A probe reads things the app has no reason to poll —
 configuration, permits, ladders, alternate addresses. Adding a register to answer a one-off
