@@ -166,3 +166,13 @@ test('water used while low: a fall of more than 10 L since the slot before, unde
     assert.strictEqual(usedWhileLow({slot: 9, litres: 20}, 10, 34, 40), false, 'litres rising');
     assert.strictEqual(usedWhileLow(undefined, 10, 24, 40), false);
 });
+
+test('above the minimum Balanced plans like Prioritize savings, with no floor', () => {
+    const as = (slot: number, litres: number, comfort: 'save_some' | 'save_most') =>
+        ({slot, prices: twoDays, model, tank, clock, now: {litres, top: 50}, ...comfortInputs(comfort, 40)});
+    for (const hour of [6, 15, 19]) for (const litres of [45, 80, 160]) {
+        const b = hotwaterShadowStep(as(S0 + hour * 4, litres, 'save_some')), s = hotwaterShadowStep(as(S0 + hour * 4, litres, 'save_most'));
+        assert.ok(!('skip' in b) && !('skip' in s));
+        assert.deepStrictEqual(b.entry.next, s.entry.next, `${hour}:00 with ${litres} L`);
+    }
+});

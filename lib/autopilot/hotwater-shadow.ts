@@ -191,14 +191,6 @@ export function comfortInputs(comfort: HotwaterComfort, reserveLitres: number):
         ...rule.rescueOnlyIfNeeded ? {rescueOnlyIfNeeded: true} : {}};
 }
 
-/** Litres the forecast may run the tank short before the next planned heating for a rescue to
- *  wait anyway: about a shower. The profile's evening hours are an average over days, so after
- *  an evening's showers came early it still expects some later (2026-12-07, 21:15: 24 L in the
- *  tank, the 21–22 hour's usual showers still forecast); a shower's worth of that is tolerated.
- *  Standing loss is not use: the learner and the plan count it separately. Provisional: set from
- *  one evening, to be checked on the logged rescues (dev/balanced-rescues.mts). */
-export const WAIT_SHORT_LITRES = 40;
-
 /** Litres used in one slot that count as water used, not the estimate settling. */
 export const USED_LITRES = 10;
 
@@ -231,13 +223,15 @@ export function rescueOutlook(input: ShadowStepInput): {until: number; need: num
     return {until: out.slots[first.start] * SLOT_MS, need, stored: input.now.litres! * KWH_PER_LITRE, ...out.weekday ? {weekday: true} : {}};
 }
 
-/** Balanced may wait for its planned heating: the forecast use before it runs the tank short by
- *  less than about a shower (`WAIT_SHORT_LITRES`). */
+/** Balanced may wait for its planned heating: the tank holds the forecast use before it. More use
+ *  than the tank holds heats now (2026-12-08, the owner's rule; a shower's margin ran the tank dry
+ *  on 1 Dec and made Balanced riskier than Prioritize savings). The weekday evening forecast keeps
+ *  it from heating for showers that already came (`weekdayEvening`). */
 export function rescueWait(input: ShadowStepInput): {until: number} | undefined {
     // The step, the start and the status line each ask in the same slot: one plan answers all three.
     if (waits.has(input)) return waits.get(input);
     const o = rescueOutlook(input);
-    const out = o && o.need - o.stored < WAIT_SHORT_LITRES * KWH_PER_LITRE ? {until: o.until} : undefined;
+    const out = o && o.need <= o.stored ? {until: o.until} : undefined;
     waits.set(input, out);
     return out;
 }
@@ -267,6 +261,11 @@ export function planFrom(input: ShadowStepInput, weekday = false): Planned | {sk
         draws[k] = k === 0 ? evening[c.hour] * (4 - q) / 4 : q === 0 ? evening[c.hour] : 0;
     });
     const charging = (now.powerW ?? 0) > 0;
+    // Balanced keeps no floor in its plan: above the minimum it heats for expected use only, as
+    // Prioritize savings does. The minimum only starts its check (rescueWait) once the tank is under
+    // it (2026-12-08: as a floor it pre-heated before every evening, the same as Prioritize comfort).
+    const minimum = input.reserveLitres ?? DEFAULT_RESERVE_LITRES;
+    const floor = input.rescueOnlyIfNeeded && !(now.litres! < minimum) ? 0 : minimum;
     const adders = input.adders ? slots.map((_, j) => input.adders![j] ?? 0)
         : preheatAdders(slots, slots.map((k) => input.prices.get(k)!.price), input.preheat);
     const p = plan({
@@ -277,7 +276,7 @@ export function planFrom(input: ShadowStepInput, weekday = false): Planned | {sk
         }),
         stored: now.litres! * KWH_PER_LITRE, charging, runningTargetC: now.more ? now.largeStopC : now.stopC,
         topC: now.top, tank: input.tank, charge: model.charge, loss: model.loss,
-        reserve: reserveKwh(input.reserveLitres ?? DEFAULT_RESERVE_LITRES), minC: MIN_C, maxC: input.maxC ?? MAX_C,
+        reserve: reserveKwh(floor), minC: MIN_C, maxC: input.maxC ?? MAX_C,
         due: input.dueAt !== undefined && input.dueAt <= slot * SLOT_MS,
         ...input.shortfallKrPerKwh !== undefined ? {shortfallKrPerKwh: input.shortfallKrPerKwh} : {},
         ...input.adders ? {endAdder: input.adders.reduce((a, b) => a + b, 0) / Math.max(1, input.adders.length)} : {},

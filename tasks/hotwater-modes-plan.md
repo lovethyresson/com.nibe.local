@@ -223,3 +223,11 @@ other: Balanced heats for expected use, not for the litres (owner's rule).
   1.55 kr; on the other 3 the plan itself heats now. Small here because low-tank heats are rare.
 - The replay's ±1–3 kr between modes is noise (11 days, scaled draws, path dependence): use it
   only for large gaps.
+
+**2026-12-08 (later): Balanced plans like Prioritize savings.** As a floor in the plan, the minimum
+made Balanced heat before every evening, the same as Prioritize comfort (replay: 174.7 against
+175.4 kr). Now Balanced keeps no floor above the minimum; under it, it heats now when the expected
+use before the next planned heating is more than the tank holds, else waits (the owner's rule; the
+shower's margin is gone). Replay 26 Nov – 7 Dec: Comfort 175.4 kr, Balanced 163.4 (2 dry days,
+44 L short), Savings 165.8 (3 dry days, 51 L). The 1 Dec dry tank is a forecast miss: it expected
+under 20 L before 19:45 and 25 L came, so the stricter wait does not change it.

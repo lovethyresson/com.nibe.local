@@ -31,8 +31,9 @@ export interface ComfortRule {
 export const COMFORT_RULES: Record<HotwaterComfort, ComfortRule> = {
     // Today exactly: the default blend, the minimum, a full rescue.
     comfortable: {minimum: true, smallRescue: false, rescueOnlyIfNeeded: false},
-    // A usual day; below the minimum, heat only if water is expected before the next planned
-    // heating, and then only a short top-up, the rest when it is cheap.
+    // A usual day, planned like Prioritize savings with no floor; below the minimum, heat only if
+    // water is expected (or seen used) before the next planned heating, and then only a short
+    // top-up, the rest when it is cheap.
     save_some: {drawBlend: 0, minimum: true, smallRescue: true, rescueOnlyIfNeeded: true},
     // A usual day, no minimum: heats only when planned.
     save_most: {drawBlend: 0, minimum: false, smallRescue: false, rescueOnlyIfNeeded: false},
