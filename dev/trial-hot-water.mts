@@ -16,7 +16,9 @@
 //   npx tsx dev/trial-hot-water.mts <log url or file> [--from 2026-11-21] [--flow-stop 50] [--json out.json]
 import fs from 'node:fs';
 import {HotwaterModel, KWH_PER_LITRE, localClock, profileFor, tankHeatIn, DayType} from '../lib/autopilot/hotwater-learner';
-import {autopilotCharge, MAX_C} from '../lib/autopilot/hotwater-shadow';
+import {autopilotCharge, comfortInputs, MAX_C, USED_LITRES} from '../lib/autopilot/hotwater-shadow';
+import {HotwaterComfort} from '../lib/autopilot/hotwater-comfort';
+import {MAX_STARTS_PER_DAY} from '../lib/autopilot/hotwater-lever';
 import {plannedHours} from '../lib/autopilot/hotwater-planner';
 import {SimSlot, SimTank, flowPolicy, nightTopUpPolicy, simulate, Policy, DayResult} from '../lib/autopilot/hotwater-strategies';
 import {SLOT_MS} from '../lib/autopilot/prices';
@@ -330,3 +332,102 @@ if (process.argv.includes('--strategies')) {
         ['no rescue, usual day', 0, 0, false, false]] as [string, number, number, boolean, boolean][])
         show(name, run(capped(3, ruled(reserve, blend, gated, small)), scale));
 }
+
+// --modes: the three hot water comforts and the Flow, on the same scaled draws. Balanced and
+// Prioritize savings read tonight from the same weekday's earlier evenings, built here from the
+// draws (only days before the slot's count, as live). Each Balanced wait under the minimum is listed
+// with the water drawn before its next heating, and whether the tank ran dry meanwhile.
+if (process.argv.includes('--modes')) {
+    slots.forEach((s, i) => { s.draw = base[i] * scale; });
+    const byDay = new Map<string, {hours: number[]; n: number; free: number}>();
+    for (const s of slots) {
+        const d = byDay.get(s.date) ?? byDay.set(s.date, {hours: new Array(24).fill(0), n: 0, free: 0}).get(s.date)!;
+        d.hours[s.hour] += s.draw; d.n++; if (s.dayType === 'free') d.free++;
+    }
+    // Days before the draws start come from the whole log's 15-minute litres (falls over 3 L, scaled
+    // like the draws), so the weekday has earlier evenings from the log's first day.
+    const logDays = new Map<string, {hours: number[]; n: number; free: number}>();
+    for (let i = 1; i < lines.length; i++) {
+        const a = lines[i - 1], b = lines[i], ta = Date.parse(a.at), tb = Date.parse(b.at);
+        if (tb !== ta + SLOT_MS || !Number.isFinite(a.litres) || !Number.isFinite(b.litres)) continue;
+        const c = clock(tb), d = logDays.get(c.date) ?? logDays.set(c.date, {hours: new Array(24).fill(0), n: 0, free: 0}).get(c.date)!;
+        if (a.litres! - b.litres! > 3) d.hours[c.hour] += (a.litres! - b.litres!) * KWH_PER_LITRE;
+        d.n++; if (b.ctx?.dt === 'free') d.free++;
+    }
+    for (const [date, d] of logDays) if (!byDay.has(date) || byDay.get(date)!.n < 90) byDay.set(date, d);
+    const eveModel: HotwaterModel = {...model, eveDays: [...byDay].filter(([, d]) => d.n >= 90)
+        .map(([date, d]) => ({date, dayType: d.free > d.n / 2 ? 'free' as const : 'working' as const, w: 1, hours: d.hours}))
+        .sort((a, b) => a.date.localeCompare(b.date))};
+    console.log(`Evenings for the weekday forecast: ${eveModel.eveDays!.length}, ${eveModel.eveDays![0]?.date} to ${eveModel.eveDays!.at(-1)?.date}`);
+    type Mark = {k: number; stored: number; heat: boolean; rescue: boolean; used: boolean; targetC?: number};
+    const moded = (comfort: HotwaterComfort, over: Record<string, unknown> = {}): Policy => {
+        let prev: {k: number; stored: number} | undefined;
+        return (v) => {
+            const s = v.slots[v.k];
+            const inputs: any = {...comfortInputs(comfort, v.sim.reserveLitres), ...over};
+            const litres = v.stored / KWH_PER_LITRE;
+            // As live: water used since the last slot while under the minimum.
+            const used = prev?.k === v.k - 1 && (prev.stored - v.stored) / KWH_PER_LITRE > USED_LITRES && litres < v.sim.reserveLitres;
+            prev = {k: v.k, stored: v.stored};
+            const e = autopilotCharge({slot: s.at / SLOT_MS, prices, model: eveModel, tank: v.sim.tank, clock, dayType: s.dayType,
+                now: {litres, powerW: 0}, maxC: v.sim.maxC, ...inputs, ...used ? {usedWhileLow: true} : {}} as any);
+            lastUsed = used;
+            return 'skip' in e ? undefined : {targetC: e.targetC!, rescue: e.reason === 'reserve'};
+        };
+    };
+    let lastUsed = false;
+    // What really ran, after the live cap of MAX_STARTS_PER_DAY planned starts (rescues exempt).
+    const recorded = (trace: Mark[], p: Policy): Policy => (v) => {
+        const d = p(v);
+        trace.push({k: v.k, stored: v.stored, heat: !!d, rescue: !!d?.rescue, used: lastUsed, targetC: d?.targetC});
+        return d;
+    };
+    const traces: Record<string, Mark[]> = {};
+    const variants: [string, HotwaterComfort, Record<string, unknown>?][] = [
+        ['Prioritize comfort', 'comfortable'], ['Balanced', 'save_some'], ['Prioritize savings', 'save_most']];
+    const res: [string, Map<string, DayResult>][] = variants.map(([name, c, over]) =>
+        [name, run(recorded(traces[name] = [], capped(MAX_STARTS_PER_DAY, moded(c, over))), scale)]);
+    res.push(['Your Flow', run(recorded(traces['Your Flow'] = [], flowPolicy(flowStop)), scale)]);
+    console.log(['mode'.padEnd(20), 'kr', 'kWh', 'starts', 'rescues', 'dry days', 'short L'].join('\t'));
+    for (const [name, r] of res) {
+        const ds = dates.map((d) => r.get(d)).filter((x): x is DayResult => !!x);
+        const sum = (key: keyof DayResult) => ds.reduce((a, x) => a + (x[key] as number), 0);
+        console.log([name.padEnd(20), sum('cost').toFixed(1), sum('el').toFixed(1), sum('starts'), sum('rescues'),
+            ds.filter((x) => x.unmet > 0.05).length, Math.round(sum('unmet') / KWH_PER_LITRE)].join('\t'));
+    }
+    console.log('day          ' + res.map(([n]) => n.slice(0, 15).padEnd(10)).join('| '));
+    for (const d of dates) {
+        const c = res.map(([, r]) => r.get(d));
+        console.log(d, c.map((x) => x ? `${x.cost.toFixed(1).padStart(5)} ${String(Math.round(x.unmet / KWH_PER_LITRE)).padStart(3)}` : '   -').join(' | '));
+    }
+    // Balanced's waits: under the minimum with no heating, a stretch to its next heating.
+    const t = traces['Balanced'], reserve = sim.reserveLitres * KWH_PER_LITRE;
+    let waits = 0, dry = 0, used = 0;
+    for (let i = 0; i < t.length; i++) {
+        const m = t[i];
+        if (m.heat || m.stored >= reserve || (i > 0 && t[i - 1].k === m.k - 1 && !t[i - 1].heat && t[i - 1].stored < reserve)) continue;
+        let j = i; while (j + 1 < t.length && t[j + 1].k === t[j].k + 1 && !t[j + 1].heat) j++;
+        const end = t[j + 1]?.k ?? t[j].k + 1;
+        const drawn = slots.slice(m.k, end).reduce((a, s) => a + s.draw, 0);
+        const ranDry = drawn > m.stored, next = t[j + 1];
+        waits++; if (ranDry) dry++; if (next?.used) used++;
+        const c = clock(slots[m.k].at), e = clock(slots[Math.min(end, slots.length - 1)].at);
+        console.log(`${c.date} ${String(c.hour).padStart(2, '0')}:${String(c.minute).padStart(2, '0')}  ${Math.round(m.stored / KWH_PER_LITRE)} L, waits to ${String(e.hour).padStart(2, '0')}:${String(e.minute).padStart(2, '0')}, drawn ${Math.round(drawn / KWH_PER_LITRE)} L${next?.used ? ', water used: heats' : next?.rescue ? ', rescue' : ''}${ranDry ? '  RAN DRY' : ''}`);
+    }
+    console.log(`Balanced waits under the minimum: ${waits}; ended by water used ${used}; ran dry ${dry}`);
+    // Every start of Prioritize comfort and the new Balanced, side by side per day.
+    const starts = (name: string) => traces[name].filter((m) => m.heat).map((m) => {
+        const c = clock(slots[m.k].at);
+        return {date: c.date, line: `${String(c.hour).padStart(2, '0')}:${String(c.minute).padStart(2, '0')} ${slots[m.k].price.toFixed(2)} kr ${Math.round(m.stored / KWH_PER_LITRE)} L→${m.targetC}°${m.rescue ? ' R' : ''}${m.used ? ' U' : ''}`};
+    });
+    const a = starts('Prioritize savings'), o = starts('Your Flow');
+    // Each day's cheapest four hours' mean price: about what one day's heating could cost at best.
+    for (const d of dates) {
+        const ps = slots.filter((s) => s.date === d).map((s) => s.price).sort((x, y) => x - y);
+        const best = ps.slice(0, 16).reduce((x, y) => x + y, 0) / 16, mean = ps.reduce((x, y) => x + y, 0) / ps.length;
+        const r = (n: string) => res.find(([m]) => m === n)![1].get(d);
+        const per = (x?: DayResult) => x && x.el > 0 ? (x.cost / x.el).toFixed(2) : '-';
+        console.log(`${d}  cheapest 4 h ${best.toFixed(2)}, mean ${mean.toFixed(2)} | savings ${per(r('Prioritize savings'))} kr/kWh, flow ${per(r('Your Flow'))}\n  savings: ${a.filter((x) => x.date === d).map((x) => x.line).join(', ')}\n  flow:    ${o.filter((x) => x.date === d).map((x) => x.line).join(', ')}`);
+    }
+}
+

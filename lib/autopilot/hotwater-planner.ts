@@ -339,6 +339,11 @@ export function plan(input: PlanInput): Plan {
         && (first.start === 0 || dueNow)
         && (first.heat >= (input.minChargeKwh ?? MIN_CHARGE_KWH) || (rescue && first.start === 0)
             || (first.start === 0 && first.heat >= MIN_CHEAP_CHARGE_KWH && cheapestBeforeNeed()));
+    // A charge planned for now but too small to start is not a plan: kept, it slid a slot each
+    // round while the status said it was heating (2026-12-06 and 12-07, 18:15: 3.9, 2.7, 2.4 kWh).
+    // Planned again without this slot, the heat goes where it can really start.
+    if (!input.charging && first?.start === 0 && !startNow && !slots[0].reserved)
+        return plan({...input, slots: [{...slots[0], reserved: true}, ...slots.slice(1)]});
     return {charges, stored, cost, shortfall, startNow, rescue};
 
     /** A small charge still starts when this slot is cheaper than every slot left before the

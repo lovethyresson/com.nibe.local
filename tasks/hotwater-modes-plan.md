@@ -200,3 +200,26 @@ At 22:00 both are right 25 of 25; at 20:00 per weekday is right 12–13, day typ
 - Thursdays show it working: 19 and 26 Nov both had about 180 L after 21:00, so a Thursday keeps
   expecting it.
 - Caveats: 3–4 samples per weekday; seasons, holidays and visitors change patterns.
+
+**Built (2026-12-07), in Balanced's check only.** Below the minimum, Balanced plans tonight's
+evening (17–24) as the earlier evening of the same weekday and day type that drew most from now
+on (`weekdayEvening`), once two such evenings are known; until then the day type's profile, as
+before. The learner now carries its evening days between relearns for six weeks
+(`EVE_KEEP_DAYS`): Insights keeps hourly readings for only 14 days, two of each weekday.
+- Scored with the shipped function on the shadow log (22 whole days, 11 Nov – 7 Dec; evenings
+  with two earlier same-weekday evenings only): at 21:00 right 5 of 7, one dangerous miss
+  (Wed 2 Dec), against the profile's 3 of 22; at 22:00 7 of 7.
+- The logged rescues (dev/balanced-rescues.mts, evenings rebuilt from the log): Balanced waits on
+  5 of 15 (was 2), water drawn meanwhile on none. Tonight's 21:15 cannot be replayed: the log has
+  no prices past its last line. The unit test covers its shape.
+
+**2026-12-08: yesterday's Balanced kept, with three fixes.** The "planner decides" Balanced was
+rejected. Fixed: water seen used while Balanced waits ends the wait (`usedWhileLow`); a charge
+planned for now either starts or is planned later, never slides slot by slot; the replay's own
+bugs (start cap 3 not 4, blocked starts logged, no weekday forecast). An empty tank waits like any
+other: Balanced heats for expected use, not for the litres (owner's rule).
+- Measured on the log without simulation (dev/balanced-rescues.mts, episode starts only): 6
+  low-tank heats in 4 weeks, 33 kr of 275 kr hot water. Balanced waits on 3, all right, saving
+  1.55 kr; on the other 3 the plan itself heats now. Small here because low-tank heats are rare.
+- The replay's ±1–3 kr between modes is noise (11 days, scaled draws, path dependence): use it
+  only for large gaps.

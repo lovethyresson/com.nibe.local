@@ -11,7 +11,7 @@ import {withApi} from '../indoor-sensors';
 import {DayPrices, PriceSlot, SLOT_MS, localDate, nextPriceFetchMs, slotOf} from './prices';
 import {pricesFor} from '../gateway-prices';
 import {PRIORITY} from '../gateway';
-import {DayDraw, DayProfile, DayType, EVENING_FROM, EVENING_TO, HotwaterModel, Household, KWH_PER_LITRE, LocalClock, MORNING_FROM, MORNING_TO, TankPoint, chargeMinutes, chargeRate, drawsByHour, intervals, learn, localClock, lossAt, morningEvening, profileFor, similarEvening, weekdayOf} from './hotwater-learner';
+import {DayDraw, DayProfile, DayType, EVENING_FROM, EVENING_TO, HotwaterModel, Household, KWH_PER_LITRE, LocalClock, MORNING_FROM, MORNING_TO, TankPoint, chargeMinutes, chargeRate, drawsByHour, intervals, learn, localClock, lossAt, morningEvening, profileFor, similarEvening, weekdayEvening, weekdayOf} from './hotwater-learner';
 import {TankCapabilities, fetchTankInsights, pointsFromInsights} from './hotwater-insights';
 import {DEFAULT_RESERVE_LITRES, MIN_CHARGE_KWH, Plan, SLOT_H, TankSpec, drawsFor, heatAt, plan, plannedHours, reserveKwh} from './hotwater-planner';
 import {preheatAdders} from './orchestrator';
@@ -92,6 +92,8 @@ export interface ShadowStepInput {
     smallRescue?: boolean;
     /** Below the minimum, heat only when water is expected before the next planned heating (Balanced). */
     rescueOnlyIfNeeded?: boolean;
+    /** Water was used since the last slot while under the minimum: Balanced's wait ends. */
+    usedWhileLow?: boolean;
     /** The owner's hot water comfort (hotwater-comfort.ts), for the log and the status line. */
     comfort?: HotwaterComfort;
     /** Start of the charge the last slot's plan had next (ms): due once this slot reaches it. */
@@ -167,7 +169,7 @@ export type ShadowStep = {entry: ShadowEntry; next?: ChargeFacts; until: number;
 
 const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 
-type Planned = {slots: number[]; plan: Plan; charging: boolean; profile?: DayProfile; draws: number[]};
+type Planned = {slots: number[]; plan: Plan; charging: boolean; profile?: DayProfile; draws: number[]; weekday?: boolean};
 
 /** When planned starts may go on: the next local midnight once the day's `MAX_STARTS_PER_DAY`
  *  are used, else undefined. Walked slot by slot, so a DST night still lands on midnight. Pure. */
@@ -197,14 +199,28 @@ export function comfortInputs(comfort: HotwaterComfort, reserveLitres: number):
  *  one evening, to be checked on the logged rescues (dev/balanced-rescues.mts). */
 export const WAIT_SHORT_LITRES = 40;
 
+/** Litres used in one slot that count as water used, not the estimate settling. */
+export const USED_LITRES = 10;
+
+/** Water used since the last slot while under the minimum: the litres fell by more than
+ *  USED_LITRES from the slot just before and are now under `reserveLitres`. Pure. */
+export function usedWhileLow(last: {slot: number; litres: number} | undefined, slot: number, litres: number | undefined,
+    reserveLitres: number): boolean {
+    return last?.slot === slot - 1 && Number.isFinite(litres) && last.litres - litres! > USED_LITRES && litres! < reserveLitres;
+}
+
 /** Balanced, under the minimum: the next planned heating, what the forecast expects to be used
  *  before it and what the tank holds, both kWh. The plan is made without the minimum, which would
  *  otherwise force a charge now; its first charge is the heating the owner is told about
  *  (`until` undefined: none planned within the known prices). Undefined when the rule is off, the
  *  tank is not under the minimum, a charge runs or starts now, or there is no plan. Pure. */
-export function rescueOutlook(input: ShadowStepInput): {until: number; need: number; stored: number} | undefined {
+export function rescueOutlook(input: ShadowStepInput): {until: number; need: number; stored: number; weekday?: boolean} | undefined {
     if (!input.rescueOnlyIfNeeded || !((input.now.litres ?? Infinity) < (input.reserveLitres ?? DEFAULT_RESERVE_LITRES))) return undefined;
-    const out = planFrom({...input, reserveLitres: 0});
+    // Water being used: the wait is over, the minimum holds. An empty tank still waits when the
+    // plan expects no use before its heating (the owner's rule, 2026-12-08): Balanced heats for
+    // expected use, not for the litres. Under about 10 L the estimate cannot fall to show use.
+    if (input.usedWhileLow) return undefined;
+    const out = planFrom({...input, reserveLitres: 0}, true);
     if ('skip' in out || out.charging) return undefined;
     // No planned heating within the known prices (a short horizon before the next day's prices):
     // nothing to wait for, so the minimum holds.
@@ -212,7 +228,7 @@ export function rescueOutlook(input: ShadowStepInput): {until: number; need: num
     if (!first || first.start === 0) return undefined;
     let need = 0;
     for (let k = 0; k < first.start; k++) need += out.draws[k] ?? 0;
-    return {until: out.slots[first.start] * SLOT_MS, need, stored: input.now.litres! * KWH_PER_LITRE};
+    return {until: out.slots[first.start] * SLOT_MS, need, stored: input.now.litres! * KWH_PER_LITRE, ...out.weekday ? {weekday: true} : {}};
 }
 
 /** Balanced may wait for its planned heating: the forecast use before it runs the tank short by
@@ -227,8 +243,10 @@ export function rescueWait(input: ShadowStepInput): {until: number} | undefined 
 }
 const waits = new WeakMap<ShadowStepInput, {until: number} | undefined>();
 
-/** The plan from `input.slot` over the contiguous run of known prices, or why there is none. */
-function planFrom(input: ShadowStepInput): Planned | {skip: string} {
+/** The plan from `input.slot` over the contiguous run of known prices, or why there is none.
+ *  `weekday`: tonight's evening from the same weekday's evenings, where enough are known (Balanced's
+ *  check, `weekdayEvening`). */
+export function planFrom(input: ShadowStepInput, weekday = false): Planned | {skip: string} {
     const {slot, now, model} = input;
     if (!model?.charge) return {skip: 'no model'};
     if (!Number.isFinite(now.litres)) return {skip: 'no reading'};
@@ -239,6 +257,15 @@ function planFrom(input: ShadowStepInput): Planned | {skip: string} {
     const times = slots.map((k) => input.clock(k * SLOT_MS));
     const draws = drawsFor(slots.map((k) => input.dayTypeOf ? profileFor(model, input.dayTypeOf(k * SLOT_MS)) : profile),
         times.map((c) => c.hour), input.drawBlend, times.map((c) => Math.floor((c.minute ?? 0) / 15)));
+    const today = times[0], from = Math.max(today.hour, EVENING_FROM);
+    const evening = weekday ? weekdayEvening(model, today.date, input.dayTypeOf ? input.dayTypeOf(slot * SLOT_MS) : input.dayType, from,
+        from === today.hour ? Math.floor((today.minute ?? 0) / 15) : 0) : undefined;
+    // The evening's hours as that day drew them, spread over the hour's slots like drawsFor does.
+    if (evening) times.forEach((c, k) => {
+        if (c.date !== today.date || c.hour < EVENING_FROM) return;
+        const q = Math.floor((c.minute ?? 0) / 15);
+        draws[k] = k === 0 ? evening[c.hour] * (4 - q) / 4 : q === 0 ? evening[c.hour] : 0;
+    });
     const charging = (now.powerW ?? 0) > 0;
     const adders = input.adders ? slots.map((_, j) => input.adders![j] ?? 0)
         : preheatAdders(slots, slots.map((k) => input.prices.get(k)!.price), input.preheat);
@@ -255,7 +282,7 @@ function planFrom(input: ShadowStepInput): Planned | {skip: string} {
         ...input.shortfallKrPerKwh !== undefined ? {shortfallKrPerKwh: input.shortfallKrPerKwh} : {},
         ...input.adders ? {endAdder: input.adders.reduce((a, b) => a + b, 0) / Math.max(1, input.adders.length)} : {},
     });
-    return {slots, plan: p, charging, profile, draws};
+    return {slots, plan: p, charging, profile, draws, ...evening ? {weekday: true} : {}};
 }
 
 /** Litres at the end of each whole hour ahead with no charge: draws and standing loss only. */
@@ -968,6 +995,8 @@ export interface TankView extends HotwaterOutlook {
 export class HotwaterAutopilot {
     private prices = new Map<number, PriceSlot>();
     private model?: HotwaterModel;
+    /** The saved model's read at start: its evening days carry into the first learn. */
+    private savedRead?: Promise<HotwaterModel | undefined>;
     /** The timers still pending. Each removes itself when it fires, so this holds only the live ones
      *  (it used to keep every timer ever started: thousands a day). */
     private timers = new Set<any>();
@@ -1068,13 +1097,15 @@ export class HotwaterAutopilot {
         this.logCeiling();
         this.loop(() => this.fetchPrices(), 5_000);
         // The last model learned, so a restart plans at once; the relearn runs in the background.
-        loadJson<{at?: string; model?: HotwaterModel}>(modelFileName(this.fileName)).then((saved) => {
+        // Its evening days are kept whatever its age: Insights has only 14 days of hourly readings.
+        this.savedRead = loadJson<{at?: string; model?: HotwaterModel}>(modelFileName(this.fileName)).then((saved) => {
             const age = Date.now() - Date.parse(saved?.at ?? '');
             if (!this.model && saved?.model && age >= 0 && age < MODEL_KEEP_MS) {
                 this.model = saved.model;
                 this.log(`Autopilot hot water: resumed the model learned ${Math.round(age / 60_000)} min ago.`);
             }
-        }).catch((error) => this.log('Autopilot hot water: saved model not read:', error?.message ?? error));
+            return saved?.model;
+        }).catch((error) => { this.log('Autopilot hot water: saved model not read:', error?.message ?? error); return undefined; });
         // A learn that found too little (Insights refusing requests, say) tries again soon.
         // Each failure in a row waits longer (15 min, 1 h, then 6 h), so a Homey refusing Insights
         // is not asked 18 logs every 15 minutes.
@@ -1335,7 +1366,8 @@ export class HotwaterAutopilot {
         const dayTypes = this.hooks.dayType();
         const clock = this.clock();
         for (const point of points) point.dayType = dayTypeAt(dayTypes, point.t, clock);
-        const model = learn(points, this.clock(), started, undefined, this.hooks.household());
+        const kept = this.model?.eveDays ?? (await this.savedRead)?.eveDays;
+        const model = learn(points, this.clock(), started, undefined, this.hooks.household(), kept);
         this.model = model;
         // Before the polls' own record, read from the counter. Where the polls saw the tank, they win.
         const firstSeen = Math.min(...this.ran);
@@ -1411,6 +1443,7 @@ export class HotwaterAutopilot {
             dayType: dayTypeAt(dayTypes, at, clock), dayTypeOf: (ms) => dayTypeAt(dayTypes, ms, clock),
             ...comfortInputs(this.hooks.comfort?.() ?? DEFAULT_HOTWATER_COMFORT, this.hooks.reserveLitres()), maxC: this.ceiling().maxC,
             dueAt: this.last?.next && this.last.slot === slot - 1 ? Date.parse(this.last.next.at) : undefined,
+            ...usedWhileLow(this.last, slot, now.litres, this.hooks.reserveLitres()) ? {usedWhileLow: true} : {},
             noStartBefore: this.shadow ? undefined : startsResumeAt(countFor(this.hooks.store.get(WRITES_KEY), clock(at).date), at, clock),
             preheat: this.hooks.preheat?.(slot)};
     }

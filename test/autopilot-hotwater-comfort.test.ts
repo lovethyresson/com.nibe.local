@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert';
-import {HotwaterModel, localClock} from '../lib/autopilot/hotwater-learner';
-import {autopilotCharge, comfortInputs, hotwaterShadowStep, hotwaterStatusText, MIN_C, rescueWait} from '../lib/autopilot/hotwater-shadow';
+import {HotwaterModel, localClock, weekdayEvening} from '../lib/autopilot/hotwater-learner';
+import {autopilotCharge, comfortInputs, hotwaterShadowStep, hotwaterStatusText, MIN_C, rescueOutlook, rescueWait, usedWhileLow} from '../lib/autopilot/hotwater-shadow';
 import {COMFORT_RULES, DEFAULT_HOTWATER_COMFORT, HOTWATER_COMFORTS, OFFERED_HOTWATER_COMFORTS, hotwaterComfort, isOfferedComfort} from '../lib/autopilot/hotwater-comfort';
 import {SLOT_MS, slotOf} from '../lib/autopilot/prices';
 
@@ -114,4 +114,55 @@ test('Balanced heats now, a short top-up, when the evening\'s use comes before t
 test('the wait only applies under the minimum, and never to Prioritize comfort', () => {
     assert.strictEqual(rescueWait(late(S0 + 85, 120, 50, 'save_some')), undefined);
     assert.strictEqual(rescueWait(late(S0 + 85, 24, 44, 'comfortable')), undefined);
+});
+
+test('water used while Balanced waits ends the wait', () => {
+    const slot = S0 + 22 * 4 + 1;
+    assert.ok(rescueWait(late(slot, 24, 44, 'save_some')), 'waits');
+    assert.strictEqual(rescueWait({...late(slot, 24, 44, 'save_some'), usedWhileLow: true}), undefined);
+    const e = autopilotCharge({...late(slot, 24, 44, 'save_some'), usedWhileLow: true});
+    assert.ok(!('skip' in e) && e.reason === 'reserve');
+});
+
+test('an empty tank waits like any other when no use is expected before the planned heating', () => {
+    for (const litres of [0, 24]) {
+        assert.ok(rescueWait(late(S0 + 22 * 4 + 1, litres, 44, 'save_some'))?.until, `22:15 with ${litres} L waits`);
+        assert.strictEqual(rescueWait(late(S0 + 21 * 4 + 1, litres, 44, 'save_some')), undefined, `21:15 with ${litres} L heats`);
+    }
+});
+
+/** A Monday (T0) and the two Mondays before it, whose evenings end at `last` (showers 18:00 to it). */
+const mondays = (last: number) => ['2026-10-26', '2026-11-02'].map((date) =>
+    ({date, dayType: 'working' as const, w: 1, hours: Array.from({length: 24}, (_, h) => h >= 18 && h < last ? 1.5 : 0)}));
+
+test('Balanced\'s evening forecast: the earlier evening of the same weekday that drew most from now on', () => {
+    const m: HotwaterModel = {...model, eveDays: [...mondays(21), {...mondays(23)[0], date: '2026-10-19'}]};
+    assert.strictEqual(weekdayEvening(m, '2026-11-09', 'working', 21)![22], 1.5, 'the Monday that ran to 23:00');
+    assert.strictEqual(weekdayEvening(m, '2026-11-09', 'free', 20), undefined, 'not a free day');
+    assert.strictEqual(weekdayEvening(m, '2026-11-10', 'working', 20), undefined, 'not a Tuesday');
+    assert.strictEqual(weekdayEvening({...m, eveDays: m.eveDays!.slice(0, 1)}, '2026-11-09', 'working', 20), undefined,
+        'one Monday is not enough');
+    assert.strictEqual(weekdayEvening(m, '2026-10-26', 'working', 20), undefined, 'only earlier evenings count');
+});
+
+test('Balanced waits after the evening\'s last shower when this weekday\'s evenings end early, not only the day type\'s', () => {
+    // 21:15 with 24 L: the day type's profile still has showers at 21:00, so on its own Balanced heats now.
+    const slot = S0 + 21 * 4 + 1;
+    const early = {...late(slot, 24, 44, 'save_some'), model: {...model, eveDays: mondays(21)}, dayType: 'working' as const};
+    assert.strictEqual(rescueWait(late(slot, 24, 44, 'save_some')), undefined, 'the profile alone heats now');
+    const o = rescueOutlook(early);
+    assert.ok(o?.weekday && o.need < 0.2, `the Mondays drew nothing after 21:00 (${o?.need})`);
+    assert.ok(rescueWait(early)?.until, 'it waits for the night\'s planned heating');
+    // Mondays whose showers run to 23:00: heat now, a short top-up.
+    const lateMondays = {...late(slot, 24, 44, 'save_some'), model: {...model, eveDays: mondays(23)}, dayType: 'working' as const};
+    assert.strictEqual(rescueWait(lateMondays), undefined);
+});
+
+test('water used while low: a fall of more than 10 L since the slot before, under the minimum', () => {
+    assert.strictEqual(usedWhileLow({slot: 9, litres: 38}, 10, 24, 40), true);
+    assert.strictEqual(usedWhileLow({slot: 9, litres: 30}, 10, 24, 40), false, 'a 6 L fall is the estimate settling');
+    assert.strictEqual(usedWhileLow({slot: 8, litres: 38}, 10, 24, 40), false, 'not the slot just before');
+    assert.strictEqual(usedWhileLow({slot: 9, litres: 70}, 10, 50, 40), false, 'still over the minimum');
+    assert.strictEqual(usedWhileLow({slot: 9, litres: 20}, 10, 34, 40), false, 'litres rising');
+    assert.strictEqual(usedWhileLow(undefined, 10, 24, 40), false);
 });

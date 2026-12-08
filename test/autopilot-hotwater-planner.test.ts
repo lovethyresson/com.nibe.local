@@ -116,6 +116,22 @@ test('a small charge starts in the cheapest hour before the water is needed inst
     assert.ok(heat < 4, `a small charge (${heat} kWh)`);
 });
 
+test('a charge planned for now either starts or is planned for later: it never slides', () => {
+    // 2026-12-06 and 12-07, 18:15: each round put a 2–4 kWh run in the current slot and held it as
+    // too small, while the status said it was heating. Evening showers from 19:00, the evening
+    // dearer than the night, a well-filled tank: replanned slot by slot.
+    const slots = Array.from({length: 48}, (_, k) => {
+        const h = (19 + k / 4) % 24;
+        return {price: 3 + (h < 21 && h >= 17 ? 1 : h < 6 ? -1 : 0) + (k % 3) * 0.1, draw: h >= 19 && h < 22 ? 0.6 : h >= 6 && h < 8 ? 0.6 : 0};
+    });
+    let slid = 0;
+    for (let litres = 120; litres <= 180; litres += 5) for (let k = 0; k < 8; k++) {
+        const p = plan(input(slots.slice(k), {stored: reserveKwh(litres), reserve: reserveKwh(40), topC: 50}));
+        if (p.charges[0]?.start === 0 && !p.startNow) slid++;
+    }
+    assert.strictEqual(slid, 0);
+});
+
 test('a nearly full tank is not topped up for being in the cheapest slot', () => {
     const slots = day((h) => h === 0 ? 1 : 1.5, (h) => h === 6 ? 6 : h === 7 ? 4 : 0);
     const p = plan(input(slots, {stored: heatAt(tank, 59.5), reserve: reserveKwh(40)}));

@@ -598,7 +598,7 @@ export function starterProfiles(h: Household): {any: DayProfile; working: DayPro
 /** Learns from readings in time order. `now` sets the age weights. `household`, when setup asked
  *  it, is the prior a young history leans on. */
 export function learn(points: TankPoint[], clock: LocalClock, now: number, halfLifeDays = HALF_LIFE_DAYS,
-                      household?: Household): HotwaterModel {
+                      household?: Household, keptEveDays: EveDay[] = []): HotwaterModel {
     const loss = learnLoss(points, clock);
     // Charges first: what they put into the tank is what tells a draw from a charge's lost heat.
     const charge = learnCharge(intervals(points, loss));
@@ -632,8 +632,15 @@ export function learn(points: TankPoint[], clock: LocalClock, now: number, halfL
         ...(away.includes(d) ? {away: true} : {}),
         ...(d.hoursCovered < FULL_DAY_HOURS ? {partial: Math.round(d.hoursCovered * 10) / 10} : {})}));
     const r2 = (v: number) => Math.round(v * 100) / 100;
-    const eveDays = shapeDays.filter((d) => d.date < today && dayKnown(d))
+    const fresh = shapeDays.filter((d) => d.date < today && dayKnown(d))
         .map((d): EveDay => ({date: d.date, ...d.dayType ? {dayType: d.dayType} : {}, w: r2(weight(d)), hours: d.byHour!.map(r2)}));
+    // Insights keeps hourly readings for 14 days, two of each weekday: the days learned before are
+    // carried, so a weekday's evenings reach back EVE_KEEP_DAYS. Read again, a day takes the new read.
+    const ageWeight = (date: string) => 0.5 ** (Math.max(0, now - Date.parse(`${date}T12:00:00Z`)) / 86_400_000 / halfLifeDays);
+    const cut = clock(now - EVE_KEEP_DAYS * 86_400_000).date;
+    const eveDays = [...keptEveDays.filter((d) => !fresh.some((f) => f.date === d.date) && !away.some((a) => a.date === d.date))
+        .map((d) => ({...d, w: r2(ageWeight(d.date))})), ...fresh]
+        .filter((d) => d.date >= cut).sort((a, b) => (a.date < b.date ? -1 : 1));
     return {loss, charge, profiles, away: away.map((d) => d.date), days: all.length, recent, ...evenings ? {evenings} : {},
         ...eveDays.length ? {eveDays} : {}};
 }
@@ -689,6 +696,27 @@ export function similarEvening(model: HotwaterModel, dayType: DayType | undefine
     const scale = Math.max(0.5, ref.mean);
     return shrunk(near.map((x) => sumHours(x.d.hours, EVENING_FROM, EVENING_TO)),
         near.map((x) => x.d.w / (1 + x.dist / scale)), ref);
+}
+
+/** Days of hourly draws kept for the evening forecasts: six of each weekday. */
+export const EVE_KEEP_DAYS = 42;
+/** Balanced's evening forecast needs this many earlier evenings of the same weekday. */
+export const WEEKDAY_REST_DAYS = 2;
+
+/** Balanced's evening forecast (tested 2026-12-07, tasks/hotwater-modes-plan.md): of the earlier
+ *  evenings of `date`'s weekday and day type, the one that drew most from `hour` (from `quarter`
+ *  0–3 of it) to midnight; its kWh per local hour. The day type's profile averages evenings that
+ *  end at different times, so after an early last shower it still expects more; the same weekday
+ *  says when this household's evening ends. Undefined before WEEKDAY_REST_DAYS such evenings. Pure. */
+export function weekdayEvening(model: HotwaterModel, date: string, dayType: DayType | undefined, hour: number,
+    quarter = 0): number[] | undefined {
+    const wd = weekdayOf(date);
+    const same = (model.eveDays ?? []).filter((d) => d.date < date && weekdayOf(d.date) === wd
+        && (d.dayType ?? 'working') === (dayType ?? 'working'));
+    if (same.length < WEEKDAY_REST_DAYS) return undefined;
+    const q = Math.max(0, Math.min(3, quarter));
+    const rest = (d: EveDay) => (d.hours[hour] ?? 0) * (4 - q) / 4 + sumHours(d.hours, hour + 1, 24);
+    return same.reduce((best, d) => (rest(d) > rest(best) ? d : best)).hours;
 }
 
 /** A learned fact shows in Hot water setup once its day type has this many days of its own. */

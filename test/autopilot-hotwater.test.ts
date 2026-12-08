@@ -406,3 +406,17 @@ test('setup\'s two new answers: when the working day showers, and which evenings
         {people: 2, morningHour: 6, freeDay: 'daytime', busyEvenings: [2]}).evenings!;
     assert.ok(ev[2]!.mean > ev[1]!.mean * 1.1, `Tuesday ${ev[2]!.mean} against Monday ${ev[1]!.mean}`);
 });
+
+test('evening days are carried between relearns for six weeks; a day read again takes the new read', () => {
+    const points = simulate(14, (_day, hour) => workingDay(hour));
+    const now = points[points.length - 1].t;
+    const first = learn(points, clock, now);
+    const read = first.eveDays!.map((d) => d.date);
+    // Days from before the readings: one inside six weeks, one older; and a stale read of a day read again.
+    const kept = [{date: '2026-09-28', w: 1, hours: new Array(24).fill(0.5)}, {date: '2026-08-01', w: 1, hours: new Array(24).fill(0.5)},
+        {date: read[1], w: 1, hours: new Array(24).fill(9)}];
+    const again = learn(points, clock, now, undefined, undefined, kept).eveDays!;
+    assert.deepStrictEqual(again.map((d) => d.date), ['2026-09-28', ...read]);
+    assert.ok(again[0].w < 1, 'an older day weighs less');
+    assert.ok(again.find((d) => d.date === read[1])!.hours[12] < 9, 'the new read wins');
+});
