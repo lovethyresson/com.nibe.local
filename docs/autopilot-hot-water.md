@@ -270,9 +270,11 @@ at 195).
 | **Taken over while live** | 56 = Small, 60 = 5 °C, 65 = off | the pump starts no charge of its own; Autopilot runs legionella itself (below) |
 
 - **Writes:** one or two per charge, at most 6 a day (8 on a day of rescues). 62 is left at its last value, not restored:
-  only boosts use it, and a hotter or cooler tank afterwards is harmless if the app stops.
+  only boosts use it, and a hotter or cooler tank afterwards is harmless if the app stops. The pump
+  keeps the Large start (58) below 62, so a low 62 lowers 58 too (2026-12-08: 62 = 44 took 58
+  from 42 to 41). The log names that as the heat pump's answer to the write, not a pump-side change.
 - **Takeover (2026-11-20, `hotwater-takeover.ts`).** When hot water Autopilot goes live (not
-  Simulated, Off or SPA) it reads 56, 60, 61, 62, 65 and 66, keeps them in the store
+  Simulated, Off or SPA) it reads 56, 58, 60, 61, 62, 65 and 66, keeps them in the store
   (`hotwaterOwnerSettings`) and only then writes what differs: demand mode Small, Small's start
   5 °C, periodic hot water off. So the pump starts no charge itself, and an owner in Medium or Large
   becomes Small, whose 62 the lever may write. Smart control (56 = 4) is left alone and stays a
@@ -282,7 +284,8 @@ at 195).
 - **Restore.** When it stops being live (Off, Simulated, SPA) each setting goes back to the kept
   value, but only where the pump still holds what Autopilot left there. An owner going back to
   Large also gets their own 62 back first, unconditionally: while Autopilot ran, 62 was its charge
-  target. Deleting the device makes one unread attempt at every value; a failure goes to the log
+  target. A Large start (58) the pump lowered goes back too, after 62 so it is not lowered again;
+  read higher than kept, the owner set it. Deleting the device makes one unread attempt at every value; a failure goes to the log
   and the timeline with the values to set by hand.
 - **Retries.** Anything left undone is tried again after 5 min, 30 min, 2 h, then every 6 h. After
   4 failed tries on one setting Autopilot stops writing it and names it in a device warning.

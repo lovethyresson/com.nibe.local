@@ -75,6 +75,19 @@ test('an owner back to Large gets their Large stop (62) back first, whatever Aut
     assert.deepEqual(restoreAll(large), [{key: 'largeStopC', value: 58}, {key: 'demandMode', value: 2}], 'on delete, without reading');
 });
 
+test('a Large start the pump lowered goes back to the owner\'s, with the Large stop written before it', () => {
+    const small: TakeoverRecord = {owner: {demandMode: 0, startSmallC: 42, periodic: false, largeStopC: 51, largeStartC: 42},
+        wrote: {startSmallC: 5}, at: T0};
+    const now = {demandMode: 0, startSmallC: 5, periodic: false, largeStopC: 44, largeStartC: 41};
+    assert.deepEqual(restorePlan(now, small).writes,
+        [{key: 'largeStopC', value: 51}, {key: 'largeStartC', value: 42}, {key: 'startSmallC', value: 42}]);
+    assert.deepEqual(restorePlan({...now, largeStartC: 45}, small).writes, [{key: 'startSmallC', value: 42}],
+        'raised since: the owner\'s, and the stop stays');
+    assert.deepEqual(restorePlan({...now, largeStartC: undefined}, small).unread, ['largeStartC']);
+    assert.deepEqual(restoreAll(small), [{key: 'largeStopC', value: 51}, {key: 'largeStartC', value: 42}, {key: 'startSmallC', value: 42}]);
+    assert.deepEqual(noteRestored(small, 'largeStartC').wrote, small.wrote, 'not one of the taken settings');
+});
+
 test('after 4 failed tries a setting is no longer written; retries back off to every 6 h', () => {
     let r: TakeoverRecord = {owner: record.owner, wrote: {}, at: T0};
     for (let k = 0; k < MAX_FAILURES; k++) {

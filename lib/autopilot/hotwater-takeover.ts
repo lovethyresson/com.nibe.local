@@ -33,6 +33,10 @@ export interface OwnerHotwater {
     periodic?: boolean;
     /** The Large stop (62), °C: the lever's while Autopilot runs, the owner's own in Large. */
     largeStopC?: number;
+    /** The Large start (58), °C. Never written while Autopilot runs, but the pump keeps it below
+     *  the Large stop, so a low stop Autopilot writes lowers it (2026-12-08: stop 44 took the
+     *  start 42 → 41). */
+    largeStartC?: number;
     /** Days between periodic boosts (66). */
     intervalDays?: number;
     /** Stop temperature of the periodic boost (61), °C. */
@@ -42,8 +46,9 @@ export interface OwnerHotwater {
 /** The settings Autopilot writes when it takes over. */
 export type TakenKey = 'demandMode' | 'startSmallC' | 'periodic';
 export const TAKEN_KEYS: TakenKey[] = ['demandMode', 'startSmallC', 'periodic'];
-/** What a restore can write: the taken settings, and the Large stop for an owner back in Large. */
-export type RestoreKey = TakenKey | 'largeStopC';
+/** What a restore can write: the taken settings, the Large stop for an owner back in Large, and
+ *  the Large start where the pump lowered it to keep it below a stop Autopilot wrote. */
+export type RestoreKey = TakenKey | 'largeStopC' | 'largeStartC';
 
 /** What each taken setting is set to while Autopilot runs live. */
 export const TAKEN: Record<TakenKey, number | boolean> = {
@@ -143,11 +148,20 @@ export function restorePlan(now: OwnerHotwater, saved: TakeoverRecord): {writes:
             if (key === 'demandMode' && owner === DEMAND_LARGE) backToLarge = true;
         }
     }
+    // The Large start only ever moves down, by the pump keeping it below a stop Autopilot wrote:
+    // read lower than the owner's, it goes back. Read higher, the owner set it since.
+    const start = saved.owner.largeStartC, stop = saved.owner.largeStopC;
+    let startBack = false;
+    if (start !== undefined && !gaveUp(saved, 'largeStartC')) {
+        if (now.largeStartC === undefined) unread.push('largeStartC');
+        else if (now.largeStartC < start - 0.05) { writes.unshift({key: 'largeStartC', value: start}); startBack = true; }
+    }
     // An owner going back to Large gets their own Large stop back, whatever it reads: while
     // Autopilot ran, 62 was the target of every charge it started (and the legionella run's), so
-    // whatever it holds now is Autopilot's. Written before 56, so Large never runs on Autopilot's stop.
-    const stop = saved.owner.largeStopC;
-    if (backToLarge && stop !== undefined && !gaveUp(saved, 'largeStopC')) {
+    // whatever it holds now is Autopilot's. So does an owner whose Large start goes back: the
+    // pump would lower it again under Autopilot's stop. Written first, so Large never runs on
+    // Autopilot's stop and the start is never clamped on its way back.
+    if ((backToLarge || startBack) && stop !== undefined && !gaveUp(saved, 'largeStopC')) {
         if (now.largeStopC === undefined) unread.push('largeStopC');
         else if (!same(now.largeStopC, stop)) writes.unshift({key: 'largeStopC', value: stop});
     }
@@ -162,7 +176,10 @@ export function restoreAll(saved: TakeoverRecord): TakeoverWrite[] {
         const owner = saved.owner[key];
         if (saved.wrote[key] !== undefined && owner !== undefined && !same(owner, saved.wrote[key])) writes.push({key, value: owner});
     }
-    if (saved.owner.demandMode === DEMAND_LARGE && saved.wrote.demandMode !== undefined && saved.owner.largeStopC !== undefined)
+    // Unread, the Large start may have been lowered: it goes back whenever it was kept, after its stop.
+    if (saved.owner.largeStartC !== undefined) writes.unshift({key: 'largeStartC', value: saved.owner.largeStartC});
+    if (saved.owner.largeStopC !== undefined && (saved.owner.largeStartC !== undefined
+        || (saved.owner.demandMode === DEMAND_LARGE && saved.wrote.demandMode !== undefined)))
         writes.unshift({key: 'largeStopC', value: saved.owner.largeStopC});
     return writes;
 }
@@ -182,7 +199,7 @@ export function retryDelayMs(attempt: number): number {
 /** The record after `key` went back to the owner's value: no longer Autopilot's to give back. */
 export function noteRestored(saved: TakeoverRecord, key: RestoreKey): TakeoverRecord {
     const wrote = {...saved.wrote}, failures = {...saved.failures};
-    if (key !== 'largeStopC') delete wrote[key];
+    if ((TAKEN_KEYS as RestoreKey[]).includes(key)) delete wrote[key as TakenKey];
     delete failures[key];
     return {...saved, wrote, failures};
 }

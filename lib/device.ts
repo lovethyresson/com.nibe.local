@@ -860,6 +860,17 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         if (Date.now() - lastSaid < NibePumpDevice.EXTERNAL_NOTE_MS)
             return;
         this.lastExternalNote.set(register.name, Date.now());
+        // Right after a write from Homey, the pump moving another setting is its answer to that
+        // write: it keeps linked settings consistent (a start below its stop: 2026-12-08, the
+        // Large stop written to 44 took the Large start 42 → 41). Logged as such, not blamed on
+        // a schedule or myUplink.
+        const cause = [...this.recentWrites].filter(([name, w]) => name !== register.name
+            && Date.now() - w.at < NibePumpDevice.WRITE_ECHO_MS).map(([name, w]) => `${this.registerTitle(this.register(name))} = ${w.value}`);
+        if (cause.length) {
+            this.log(`Heat pump adjusted: ${this.registerTitle(register)} (register ${register.address}) went ${oldValue} -> ${value} `
+                + `right after Homey wrote ${cause.join(', ')}.`);
+            return;
+        }
         this.log(`Pump-side change: ${this.registerTitle(register)} (register ${register.address}) `
             + `went ${oldValue} -> ${value}, not set from Homey. A schedule, the pump's own panel `
             + `or myUplink can do this.`);
@@ -1817,6 +1828,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         if (!spec || !t) return {};
         return {demandMode: await this.readTakenValue('demandMode'), startSmallC: await this.readTakenValue('startSmallC'),
             periodic: await this.readTakenValue('periodic') as boolean | undefined, largeStopC: await this.readTakenValue('largeStopC') as number | undefined,
+            largeStartC: spec.largeStart ? await this.readTakenValue('largeStartC') as number | undefined : undefined,
             intervalDays: await this.readNumber(t.interval), periodicStopC: await this.readNumber(t.periodicStop)};
     }
 
@@ -1829,7 +1841,8 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
 
     private takenRegister(key: RestoreKey): string {
         const spec = this.profile.autopilotHotwater!, t = spec.takeover!;
-        return key === 'demandMode' ? spec.demandMode : key === 'startSmallC' ? t.startSmall : key === 'periodic' ? t.periodic : spec.largeStop;
+        return key === 'demandMode' ? spec.demandMode : key === 'startSmallC' ? t.startSmall : key === 'periodic' ? t.periodic
+            : key === 'largeStartC' ? spec.largeStart! : spec.largeStop;
     }
 
     private async readTakenValue(key: RestoreKey): Promise<any> {
@@ -1981,8 +1994,8 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         if (plan.unread.length) return this.retryTakeover('given back (no reading)');
         const failed: TakeoverWrite[] = [];
         for (const w of plan.writes) {
-            // 56 back to Large only once Large's own stop is back.
-            if (w.key === 'demandMode' && failed.length) continue;
+            // 56 back to Large, and the Large start, only once Large's own stop is back.
+            if ((w.key === 'demandMode' || w.key === 'largeStartC') && failed.length) continue;
             const back = await this.writeTaken(w);
             saved = same(back, w.value) ? noteRestored(saved!, w.key) : noteFailure(saved!, w.key);
             if (!same(back, w.value) && !gaveUp(saved, w.key)) failed.push(w);

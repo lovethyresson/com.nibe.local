@@ -21,7 +21,7 @@ try {
     loader._load = originalLoad;
 }
 
-const DEMAND = 56, START = 60, LARGE_STOP = 62, PERIODIC = 65, INTERVAL = 66, PERIODIC_STOP = 61;
+const DEMAND = 56, START = 60, LARGE_START = 58, LARGE_STOP = 62, PERIODIC = 65, INTERVAL = 66, PERIODIC_STOP = 61;
 
 /** A pump whose holding registers hold raw values. */
 function pump(raw: Record<number, number>) {
@@ -65,7 +65,7 @@ function device(wire: ReturnType<typeof pump>, mode: string, stored: Record<stri
     return {d, store, timers, warnings, notes, errors, sync: () => d.syncHotwaterTakeover()};
 }
 
-const OWNER = {[DEMAND]: 1, [START]: 420, [PERIODIC]: 1, [LARGE_STOP]: 580, [INTERVAL]: 14, [PERIODIC_STOP]: 600};
+const OWNER = {[DEMAND]: 1, [START]: 420, [PERIODIC]: 1, [LARGE_START]: 420, [LARGE_STOP]: 580, [INTERVAL]: 14, [PERIODIC_STOP]: 600};
 
 test('a takeover cut short by a restart is finished, and what was already done is only recorded', async () => {
     const wire = pump({...OWNER, [DEMAND]: 0, [START]: 50});
@@ -83,7 +83,7 @@ test('a fresh takeover keeps the owner values first, then writes and confirms ea
     await f.sync();
     assert.deepEqual(wire.writes, [[DEMAND, 0], [START, 50], [PERIODIC, 0]]);
     assert.deepEqual(f.store.get('hotwaterOwnerSettings').owner,
-        {demandMode: 1, startSmallC: 42, periodic: true, largeStopC: 58, intervalDays: 14, periodicStopC: 60});
+        {demandMode: 1, startSmallC: 42, periodic: true, largeStopC: 58, largeStartC: 42, intervalDays: 14, periodicStopC: 60});
     assert.deepEqual(f.store.get(LEGIONELLA_STATE_KEY), {since: f.store.get('hotwaterOwnerSettings').at});
     f.store.set(LEGIONELLA_STATE_KEY, {since: 1, lastReachedAt: 2, runAt: 3, fallbackAt: 4});
     f.store.set('smartMode', 'test');
@@ -120,6 +120,20 @@ test('an owner in Large gets Large\'s stop (62) back before Large itself, after 
     assert.deepEqual(wire.writes.slice(from, from + 2), [[LARGE_STOP, 580], [DEMAND, 2]]);
 });
 
+test('a Large start the pump lowered under a stop Autopilot wrote goes back, after its stop', async () => {
+    const wire = pump(OWNER);
+    const f = device(wire, 'autopilot');
+    await f.sync();
+    // A charge to 44 °C: the pump keeps the Large start 3 K under it (2026-12-08).
+    wire.holding.set(LARGE_STOP, 440);
+    wire.holding.set(LARGE_START, 410);
+    f.store.set('smartMode', 'off');
+    const from = wire.writes.length;
+    await f.sync();
+    assert.deepEqual(wire.writes.slice(from), [[LARGE_STOP, 580], [LARGE_START, 420], [DEMAND, 1], [START, 420], [PERIODIC, 1]]);
+    assert.equal(f.store.get('hotwaterOwnerSettings'), undefined);
+});
+
 test('a setting the pump keeps refusing is tried with a back-off, then given up and named on the device', async () => {
     const wire = pump(OWNER);
     wire.refuse.add(PERIODIC);
@@ -153,4 +167,18 @@ test('the legionella boost counts as started when More hot water reads on, even 
     assert.deepEqual(wire.writes, [[697, 6]]);
     wire.clamp[697] = () => 0; // refused silently: still off
     await assert.rejects(f.d.writeBoost(6), /did not confirm/);
+});
+
+test('a setting the pump moves right after a Homey write is logged as its answer to that write, not a pump-side change', () => {
+    const f = device(pump(OWNER), 'autopilot');
+    const lines: string[] = [];
+    f.d.log = (...args: any[]) => { lines.push(args.join(' ')); };
+    const reg = (name: string) => sProfile.registerByName[name];
+    f.d.recentWrites.set('target_temperature.h62_hotwater_stop_large', {value: 44, at: Date.now()});
+    f.d.noteExternalChange(reg('target_temperature.h58_hotwater_start_large'), 42, 41);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^Heat pump adjusted: .*register 58\) went 42 -> 41 right after Homey wrote .* = 44\.$/);
+    f.d.recentWrites.clear();
+    f.d.noteExternalChange(reg('target_temperature.h60_hotwater_start_small'), 42, 41);
+    assert.match(lines[1], /^Pump-side change:/);
 });

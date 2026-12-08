@@ -225,6 +225,8 @@ export interface ModelProfile {
         demandMode: string;
         stops: Record<number, string>;
         largeStop: string;
+        /** The Large start (58): read at takeover and put back if the pump lowered it under a stop Autopilot wrote. */
+        largeStart?: string;
         /** Allow hot water (195), and Smart price adaption's switches for hot water (every one on
          *  means it is active): Autopilot never fights either. */
         allowed: string;
