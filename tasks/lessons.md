@@ -721,3 +721,8 @@ The heating shadow, the DP optimiser and the early-shower credit ran log-only fo
 deciding: work on the Homey every slot, log noise, and a correction that looked like it existed but
 did not act. Every log-only part gets, next to it in code and in tasks/todo.md, the date it is
 decided and the rule ("live if X, else removed"). Clear old ones before adding new ones.
+
+**2026-12-08: don't explain the owner's past with a guess.** I said the owner's Flow "felt fine"
+because the heat pump also started hot water on its own before Autopilot. It didn't: the Flow ran
+alone. When a replay disagrees with what the owner lived, the replay is the suspect; ask or check,
+never invent a mechanism that makes both true.
