@@ -51,11 +51,11 @@ loss (`lossAt`), so it picks the cheapest top itself; a cap could only cost more
 What is known: on the maintainer's house the model's 3 h error follows the time of day (mornings colder,
 evenings warmer than modelled), and a learned daily profile of extra heat cut it 0.27 → 0.21 K on 6.4
 unseen days. What is not: whether that profile is household heat, one sensor's room or the model's
-oversized air node; whether it explains the warm daily means; whether the drift persists (the level fell
+oversized air node; whether it explains the warm daily means; whether the drift persists (the base offset fell
 1.96 → 1.31 and 3 Dec ran near 22.5). Setup's answers showed no gain beyond noise on this house and
 several made the fit clearly worse.
 
-- [ ] **1. Does the drift persist?** At each midnight check: the day's mean against 22.5 and the level's
+- [ ] **1. Does the drift persist?** At each midnight check: the day's mean against 22.5 and the base offset's
   trend. If the means settle within ±0.15 K, the rest is model quality, not a comfort problem.
 - [ ] **2. The daily profile, offline** (`dev/fit-daily-gains.mjs`, no code in the app):
   - a noise estimate: the 3 h error per unseen day, so a gain can be told from noise;
@@ -101,7 +101,7 @@ several made the fit clearly worse.
   - Gate (like the sun): plans use it only while it beats no profile on the last 3 days, which it
     does not learn from.
   - Use: `ForecastSlot.gains?` (kW, mean zero over the day); `stepHouse` adds it to the heat that
-    warms the air, `pumpHeat` takes it off the heat the curve must give. The level is untouched:
+    warms the air, `pumpHeat` takes it off the heat the curve must give. The base offset is untouched:
     the profile averages to zero over a day.
   - Log: "Autopilot model:" says the profile's size, peak hours and gate; owner text unchanged.
   - Tests: the fit recovers a known profile on a simulated house with a daily gain; the gate
@@ -123,9 +123,9 @@ several made the fit clearly worse.
   indoor 3 h on (97 heating hours, 28 Nov–3 Dec): after a pre-heat of +5 K or more the house ends 0.14 K warmer
   than planned, after a coast of −5 K or more 0.14 K colder. No trend with outdoor (+0.09 / −0.03 / +0.12 K for
   below 2, 2–4, above 4 °C). Reading: the model's lever is too small, so pre-heats land harder than planned, and
-  nights are mostly pre-heat. The level's gap reads that warmth through the same model and lowers b (1.96 → 1.50),
-  which then leaves coasts too cold (3 Dec 09:00, −0.4 K in an hour). The outdoor-dependent level idea is not
-  supported. To check at midnight: the level that would have held 22.5 (b + gap × H/lever) against the trailing
+  nights are mostly pre-heat. The base offset's gap reads that warmth through the same model and lowers b (1.96 → 1.50),
+  which then leaves coasts too cold (3 Dec 09:00, −0.4 K in an hour). The outdoor-dependent base offset idea is not
+  supported. To check at midnight: the base offset that would have held 22.5 (b + gap × H/lever) against the trailing
   24 h outdoor, on 3–4 Dec, which are colder.
   Dug in the same day:
   - The 3 h error grows with the shift fed: +0.021 K per K of mean shift over the 3 h (89 windows, r 0.49).
@@ -163,7 +163,7 @@ docs/autopilot-control-loops.md and the summary artifact (claude.ai/artifact/8td
 
 - [ ] Mock the Setup card: curve recommendation (rough, firm, raised, ask), offsets as "+6", no
   "Started over", no fixed durations (only the card's own estimate), Done "Autopilot is running".
-- [ ] **Level `b`**: one stored number, the BT1 bias that holds the setpoint at zero shift. Learns
+- [ ] **Base offset `b`**: one stored number, the BT1 bias that holds the setpoint at zero shift. Learns
   from the planner's forecast misses over a day (hot water runs left out); before the model is
   ready, from setpoint − 24 h mean. Starts from the house model's estimate.
 - [ ] **Planner predicts the house as it is** (zero shift holds the level, not the setpoint).
@@ -173,10 +173,10 @@ docs/autopilot-control-loops.md and the summary artifact (claude.ai/artifact/8td
   pump can: firm weight from 24 h on. Never restarts Setup.
 - [ ] **Heat curve recommendation** in Setup: rough from Insights while learning, firm when the
   model is ready; applied with the owner's "auto", asked otherwise. Curve check may move the
-  offset during Setup when the level is past its range.
+  offset during Setup when the base offset is past its range.
 - [ ] **Delete**: trim (P and I), Setup hold and flat prices, `levelPush`/held shifts, owed heat,
   comfort band per profile, "Started over".
-- [ ] Logs: hourly level, forecast vs measured, weight; daily mean error, spread, cost.
+- [ ] Logs: hourly base offset, forecast vs measured, weight; daily mean error, spread, cost.
 - [ ] Tests, typecheck, validate, code review.
 - [ ] Back up heating history, model file and Autopilot stores. Hot water untouched.
 - [ ] Owner sets curve offset 3, then relaunch.
@@ -283,7 +283,7 @@ A week on each comfort range (Comfortable 30 Nov, Save some 7 Dec, Save most 14 
   off, room control (2978) off, curve offset unchanged, same indoor sensor. Read locally only.
 - [ ] Then Balanced: how much more it shifts and saves against Comfort, and what indoor does.
   Not before the trim is judged, or the two changes can't be told apart.
-- Since 37e1431 the feed held the level without price shifts until Getting started's fourth step;
+- Since 37e1431 the feed held the base offset without price shifts until Getting started's fourth step;
   since 2026-11-23 only until the first day within the comfort range (`liveAt`, `holdShift`). On a reinstall the trim is judged during Settling
   and Calibrating, and "no Pre-heating for a trim-only shift" and Balanced only after Saving.
 
@@ -350,15 +350,15 @@ listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0
   the test Homey reads them again under 0624c39's rule (counted from Getting started's Saving).
   Remove once the 0624c39 build has run on the test Homey.
 
-- [ ] **TEMP(level unlearn)**, added 2026-11-28 (`lib/device.ts` `tempUnlearnLevel`, the heating
-  feed's `loadLevel` hook): marks the stored level's ring unlearned once (store flag
-  `autopilotLevelUnlearned`), so the maintainer's −13 K level, left by a Save that kept a wrong
+- [ ] **TEMP(base offset unlearn)**, added 2026-11-28 (`lib/device.ts` `tempUnlearnBaseOffset`, the heating
+  feed's `loadBaseOffset` hook): marks the stored base offset's ring unlearned once (store flag
+  `autopilotLevelUnlearned`), so the maintainer's −13 K base offset, left by a Save that kept a wrong
   estimate, is replaced by the heat curve's estimate. Remove once it has run on the test Homey.
 
 - [ ] **TEMP(response restart)**, added 2026-11-29 (`lib/device.ts` `tempRestartResponse`, chained on
-  the same `loadLevel` hook): once (store flag `autopilotResponseRestarted`), restarts the level's bias
+  the same `loadBaseOffset` hook): once (store flag `autopilotResponseRestarted`), restarts the base offset's bias
   response from no bias at Saturday's Save (28 Nov 21:05 UTC). The unlearn above kept the response
-  shifted by the −14 K hand-over, so the level read a −4.4 K gap and fell. Remove once it has run.
+  shifted by the −14 K hand-over, so the base offset read a −4.4 K gap and fell. Remove once it has run.
 
 - [ ] **TEMP(hw trial)**, added 2026-11-30 (`lib/autopilot/hotwater-trial.ts`, wired in
   `lib/autopilot/hotwater-shadow.ts` at `trialNightTopUps`, `nightTopUpsFacts`, `nightTopUpsDaily`,

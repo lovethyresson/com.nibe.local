@@ -35,10 +35,10 @@ test('pre-heating says until when', () => {
     assert.match(heatingStatus(s, now, t, time).reason, /^preheating\(until=s2\), before\(why=peak/);
 });
 
-test('the level alone is holding, not pre-heating for a price', () => {
+test('the base offset alone is holding, not pre-heating for a price', () => {
     // 2026-11-19 17:13: the house 0.8 K under its setpoint, the plan flat until a pre-heat at 21:00,
     // and the widget said "Pre-heating until 17:00, before prices peak 18:00–18:15".
-    const s = live({bias: 1.2, level: 1.2, biases: [0, 0, 0, 2, 2], forecast: forecast([3.6, 3.65, 3.5, 2.5, 2.3])});
+    const s = live({bias: 1.2, baseOffset: 1.2, biases: [0, 0, 0, 2, 2], forecast: forecast([3.6, 3.65, 3.5, 2.5, 2.3])});
     assert.deepEqual(heatingStatus(s, now, t, time), {status: 'holding', reason: 'next_preheating(at=s3)'});
 });
 
@@ -102,9 +102,9 @@ test('learning shows progress; waits are paused with their reason; off is off', 
         'a feed that failed is not quietly off');
 });
 
-test('the level alone while learning reads as learning', () => {
+test('the base offset alone while learning reads as learning', () => {
     const learning = {days: 2, needed: 5, ready: false, missing: ['days' as const]};
-    assert.deepEqual(heatingStatus(live({bias: 1, level: 1, learning: true}), now, t, time, learning),
+    assert.deepEqual(heatingStatus(live({bias: 1, baseOffset: 1, learning: true}), now, t, time, learning),
         {status: 'learning', reason: 'learning_day(day=2,of=5)'});
 });
 
@@ -203,8 +203,8 @@ test('pool and cooling: SPA on and off through their own switches; the pool\'s i
     assert.deepEqual(smartModeWrites('pool', 'spa', {...spa, poolInfluence: undefined}), [], 'no pool SPA on this model');
 });
 
-test('the level alone says why: no indoor, no forecast once started, waiting for the forecast only just after a start', () => {
-    assert.deepEqual(heatingStatus(live({levelOnly: true, noIndoor: true, started: true}), now, t, time), {status: 'holding', reason: 'no_indoor'});
-    assert.deepEqual(heatingStatus(live({levelOnly: true, started: true}), now, t, time), {status: 'holding', reason: 'no_forecast'});
-    assert.deepEqual(heatingStatus(live({levelOnly: true}), now, t, time), {status: 'holding', reason: 'waiting'});
+test('the base offset alone says why: no indoor, no forecast once started, waiting for the forecast only just after a start', () => {
+    assert.deepEqual(heatingStatus(live({baseOffsetOnly: true, noIndoor: true, started: true}), now, t, time), {status: 'holding', reason: 'no_indoor'});
+    assert.deepEqual(heatingStatus(live({baseOffsetOnly: true, started: true}), now, t, time), {status: 'holding', reason: 'no_forecast'});
+    assert.deepEqual(heatingStatus(live({baseOffsetOnly: true}), now, t, time), {status: 'holding', reason: 'waiting'});
 });

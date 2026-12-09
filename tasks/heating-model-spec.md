@@ -2,8 +2,8 @@
 
 > **Superseded.** What was built is described in
 > [docs/autopilot-control-loops.md](../docs/autopilot-control-loops.md), which is the source of truth.
-> The forecast-miss learning this spec describes was replaced by the level learning from the house as
-> measured (lib/autopilot/level.ts), and the home target since (2026-11-28 review).
+> The forecast-miss learning this spec describes was replaced by the base offset learning from the house as
+> measured (lib/autopilot/base-offset.ts), and the home target since (2026-11-28 review).
 
 Approved by the owner. Background: docs/autopilot-control-loops.md, tasks/todo.md ("Heating:
 working model"). Autopilot is unreleased: no migration or back-compat for its stores, settings or
@@ -11,13 +11,13 @@ cards. Owner text rules: CLAUDE.md, docs/voice.md, six languages, Dutch informal
 
 ## Goal
 
-One owner of the level, one planner, one objective. The house holds its target in every profile;
+One owner of the base offset, one planner, one objective. The house holds its target in every profile;
 profiles only trade comfort (indoor steadiness) against price. Remove the parts that fought each
 other: trim P and I, the Setup hold, levelPush, owed heat.
 
 ## Part A: control (lib/autopilot)
 
-1. **Level `b`** (new `level.ts`, pure; replaces `setpoint.ts`'s trim). K of fed-BT1 bias (positive
+1. **Base offset `b`** (new `base-offset.ts`, pure; replaces `setpoint.ts`'s trim). K of fed-BT1 bias (positive
    = fed colder = more heat), the bias that holds the target at zero price shift. Fed bias =
    `b + shift` (live.ts `cycle`, where `trim` is today).
    - Learns from the planner's own forecast miss: each slot, compare measured indoor with what the
@@ -56,14 +56,14 @@ other: trim P and I, the Setup hold, levelPush, owed heat.
    `heldShifts`, `noteHeld`, `owedHeat`/`comfortWeight`. Curve check (curve-advice.ts) samples `b`
    and its handover moves `b` by `trimShiftFor`. Settling (settling.ts): a target change no longer
    restarts Setup ("Started over" goes); days whose target moved are still skipped.
-6. **Logs**: hourly heating line adds `level b, miss m (n pairs)`, and `w`; keep the existing
+6. **Logs**: hourly heating line adds `base offset b, miss m (n pairs)`, and `w`; keep the existing
    detail lines (plan expects 3/6/12 h, hot water next 12 h, supply, degree minutes). Daily line:
    yesterday's mean error, indoor spread (max − min), heating cost.
 
 ## Part B: curve recommendation and owner text
 
 7. **Curve recommendation** (curve-advice.ts + device.ts + Heating setup): from the house model
-   (or a rough fit on Insights-backfilled history while not ready): offset that makes the level
+   (or a rough fit on Insights-backfilled history while not ready): offset that makes the base offset
    ≈ 0 at the current target: `steps = round(b_est · curveGain / stepK)`, stepK measured or
    DEFAULT_STEP_K, at most ±MAX_STEPS. Shown in Heating setup's curve step (mock:
    scratchpad curvesetup), applied when Autopilot starts with choice "auto" (b moved by
@@ -82,7 +82,7 @@ other: trim P and I, the Setup hold, levelPush, owed heat.
 ## Verification
 
 `npm test`, `npm run typecheck`, `npx homey app validate --level publish`. Unit tests for:
-level learns from a persistent miss and not from a planned pre-heat; restart resumes level and
+base offset learns from a persistent miss and not from a planned pre-heat; restart resumes base offset and
 pairs; planner with `r` sizes catch-up; symmetric penalty (warm overshoot costs); target change
 reached by 24 h with save_most; no Started over; curve recommendation steps. No commits, no
 installs, no pump writes.

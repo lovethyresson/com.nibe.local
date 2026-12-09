@@ -117,7 +117,7 @@ export function heatingStatus(s: FeedSnapshot, now: number, t: Translate, time: 
     const test = s.mode === 'test';
     const say = (text: string) => (test ? t('test', {text}) : text);
     if (s.mode === 'off' && s.stopped !== 'feed_failed') return {status: 'off', reason: ''};
-    // Learning: no plan, or the level alone while the model learns (live.ts `learn`).
+    // Learning: no plan, or the base offset alone while the model learns (live.ts `learn`).
     if (s.stopped === 'no_model' || (s.learning && !s.stopped)) {
         // Not read yet (just after a restart): nothing is known about learning.
         if (!learning) return {status: 'holding', reason: say(t('starting'))};
@@ -128,11 +128,11 @@ export function heatingStatus(s: FeedSnapshot, now: number, t: Translate, time: 
     if (s.startingUp) return {status: 'holding', reason: say(t('starting'))};
     if (s.stopped) return {status: 'paused', reason: say(t(`paused.${s.stopped}`))};
     if (s.neutral) return {status: 'holding', reason: say(t('range_off'))};
-    // The level alone (live.ts `feedLevel`): no indoor reading, or no forecast (the model's other
+    // The base offset alone (live.ts `feedBaseOffset`): no indoor reading, or no forecast (the model's other
     // input once it is ready); just after a start, the model's inputs not loaded yet.
     if (s.noIndoor) return {status: 'holding', reason: say(t('no_indoor'))};
-    if (s.levelOnly) return {status: 'holding', reason: say(t(s.started ? 'no_forecast' : 'waiting'))};
-    // The plan's price part (`priceShift`), never the level inside the bias nor the catch-up: a
+    if (s.baseOffsetOnly) return {status: 'holding', reason: say(t(s.started ? 'no_forecast' : 'waiting'))};
+    // The plan's price part (`priceShift`), never the base offset inside the bias nor the catch-up: a
     // house held up to its setpoint, or brought back to it, is not pre-heating for a price.
     const biases = priceShift(s) ?? [];
     const slot0 = s.slot ?? Math.floor(now / SLOT_MS);
@@ -141,7 +141,7 @@ export function heatingStatus(s: FeedSnapshot, now: number, t: Translate, time: 
     const prices = (s.forecast ?? []).map((f) => f.price).slice(at);
     const clock = (k: number) => time((slot0 + k) * SLOT_MS);
     const catchUp = catchUpPart(s)?.[at] ?? 0;
-    const shift = at < biases.length ? biases[at] : s.bias - (s.level ?? 0) - catchUp;
+    const shift = at < biases.length ? biases[at] : s.bias - (s.baseOffset ?? 0) - catchUp;
     // The larger part names it: closing the gap to the thermostat, or the price. Not while warming
     // for Away's return, which says so itself.
     if (Math.abs(catchUp) >= SHIFT_K && Math.abs(catchUp) > Math.abs(shift) && s.setpoint !== undefined)

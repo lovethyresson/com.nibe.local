@@ -676,8 +676,8 @@ had to ask again. Rule: the user's explicit chart spec and method win over style
 an alternative in one line if there is a real concern.
 
 ## A fresh start means auditing every store, not patching the one that broke (2026-11-29)
-The user wanted a truly fresh start for the test. I reset pieces one at a time (level unlearn, settle
-restart) and left the level's bias response shifted by a −14 K hand-over; it pulled the level down for
+The user wanted a truly fresh start for the test. I reset pieces one at a time (base offset unlearn, settle
+restart) and left the base offset's bias response shifted by a −14 K hand-over; it pulled the base offset down for
 two hours. Rule: before calling a restart clean, list every persisted store (`grep _STORE = lib`) and
 state for each whether it is wiped, kept on purpose (and why), or display-only.
 

@@ -11,7 +11,7 @@
  *  It learns on the 14 days before the last 3 and is scored on those 3, which it never saw.
  *  Plans count on it only once it has beaten no profile there by `PROFILE_MARGIN` at each of the
  *  last `PROFILE_DAYS` daily fits (house.ts `profileReady`), as the sun term must earn its place
- *  (`sunReady`). Mean zero over a day, so the level (level.ts)
+ *  (`sunReady`). Mean zero over a day, so the base offset (base-offset.ts)
  *  keeps reading the house as before. */
 import {Ekf, EkfTuning, HouseParams, ModelSlot, SLOT_H, TUNING, ekfStep, stepHouse} from './model';
 import {localMinutes} from './prices';

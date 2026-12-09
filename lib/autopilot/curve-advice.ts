@@ -1,6 +1,6 @@
-/** Heat curve advice: the heating level, read as a heat curve setting. Pure.
+/** Heat curve advice: the heating base offset, read as a heat curve setting. Pure.
  *
- *  The level (level.ts `b`) learns how far the owner's heat curve is from holding the setpoint, as K
+ *  The base offset (base-offset.ts `b`) learns how far the owner's heat curve is from holding the setpoint, as K
  *  of fed outdoor temperature. Once it is steady, that is a curve offset to set on the heat pump
  *  (register 30, "set value for heating (curve offset)" in menu 1.1.1 with room-sensor control
  *  off), so the heat pump holds the setpoint on its own whenever Autopilot does not steer: Homey
@@ -17,28 +17,28 @@
 export const OFFSET_RANGE = [-10, 10] as const;
 /** At most this many offset steps in one change. */
 export const MAX_STEPS = 3;
-/** Days the model has been ready before the first advice: a week of the level at the house's pace. */
+/** Days the model has been ready before the first advice: a week of the base offset at the house's pace. */
 export const READY_DAYS_BEFORE = 7;
-/** The level counts as steady when its daily values over this many days stay within
+/** The base offset counts as steady when its daily values over this many days stay within
  *  `STEADY_K`, K of fed outdoor. */
 export const STEADY_DAYS = 3;
 export const STEADY_K = 0.4;
 /** Supply K per offset step before the curve fit has measured it (curve.ts `offsetGain`): NIBE's
  *  example, "+2 steps increases the supply temperature by 5 °C". The S1155 measured 1.53, so this
- *  errs towards fewer steps; the level covers the rest, and the fit measures the real gain once the
+ *  errs towards fewer steps; the base offset covers the rest, and the fit measures the real gain once the
  *  offset has moved. */
 export const DEFAULT_STEP_K = 2.5;
 /** Days between Autopilot's own changes, and between repeating the same advice. */
 export const REPEAT_DAYS = 30;
-/** Days on a curve the owner changed before advice reads it: the level settles at the house's
- *  pace, so three steady days alone can be a half-settled level. */
+/** Days on a curve the owner changed before advice reads it: the base offset settles at the house's
+ *  pace, so three steady days alone can be a half-settled base offset. */
 export const OWNER_SETTLE_DAYS = 7;
-/** The slope is off when the level moves this many K per K of outdoor temperature, over a
+/** The slope is off when the base offset moves this many K per K of outdoor temperature, over a
  *  spread of at least `SLOPE_SPREAD_K` of daily outdoor means. */
 export const SLOPE_K_PER_K = 0.15;
 export const SLOPE_SPREAD_K = 5;
-/** A day the level's gap averaged more than this, K indoor, the level was still catching up (a
- *  misread after a long pre-heat, an outage, a first week): its level says where b was on the way,
+/** A day the base offset's gap averaged more than this, K indoor, the base offset was still catching up (a
+ *  misread after a long pre-heat, an outage, a first week): its base offset says where b was on the way,
  *  not what the day's weather needed, so the slope does not read it. A curve with the wrong slope
  *  keeps the gap small: b follows the weather within the day (about 0.1 K at 0.3 K per K of slope
  *  and 1 K of weather a day). The maintainer's 30 Nov – 4 Dec: 0.2–0.3 K for days, and a "flatter"
@@ -47,17 +47,18 @@ export const CATCHING_UP_K = 0.15;
 /** Days of samples kept. */
 export const KEEP_DAYS = 21;
 
-/** One day: the level (K of fed outdoor, positive warms), the day's mean outdoor and the thermostat
- *  it held. The level is the bias for that thermostat, so only days at the owner's thermostat now
+/** One day: the base offset (K of fed outdoor, positive warms), the day's mean outdoor and the thermostat
+ *  it held. The base offset is the bias for that thermostat, so only days at the owner's thermostat now
  *  are read (`curveVerdict`). */
 export interface CurveSample {
     day: number;
+    /** The base offset, stored as `level`: the samples are kept across restarts. */
     level: number;
     te: number;
     target?: number;
-    /** The level's gap through the day (`noteDay`): the sum of the hourly |gap| (K indoor) and their
+    /** The base offset's gap through the day (`noteDay`): the sum of the hourly |gap| (K indoor) and their
      *  count. Absent on samples from before it was kept: those are not read for the slope, since
-     *  nothing says whether the level had settled (the maintainer's 30 Nov – 4 Dec had not). */
+     *  nothing says whether the base offset had settled (the maintainer's 30 Nov – 4 Dec had not). */
     gapSum?: number;
     gapN?: number;
 }
@@ -89,7 +90,7 @@ export interface CurveStore {
     /** The day the offset was last read as already right (`curveVerdict`), for Getting started
      *  (settling.ts): cleared when a later reading wants a change. */
     fits?: number;
-    /** The last day Away was on: that day has no sample (the level then holds Away's temperature,
+    /** The last day Away was on: that day has no sample (the base offset then holds Away's temperature,
      *  not the owner's), and nothing is written while it is on. */
     away?: number;
     /** The recommendation made when Autopilot heating started (`startRecommendation`): written
@@ -104,8 +105,8 @@ export interface Advice {
     to: number;
     /** The supply change the offset is for, K. */
     supplyK: number;
-    /** The level this advice reads, K of fed outdoor. */
-    level: number;
+    /** The base offset this advice reads, K of fed outdoor. */
+    baseOffset: number;
     slope?: Slope;
 }
 
@@ -139,19 +140,19 @@ export function addSample(samples: CurveSample[], sample: CurveSample): CurveSam
         .sort((a, b) => a.day - b.day);
 }
 
-/** Curve check's hourly sample of the level (`level`, at the day's mean outdoor `te` and the
- *  owner's thermostat `target`). Away is not the house's normal: the level then holds Away's
+/** Curve check's hourly sample of the base offset (`baseOffset`, at the day's mean outdoor `te` and the
+ *  owner's thermostat `target`). Away is not the house's normal: the base offset then holds Away's
  *  temperature. So a day with Away has no sample, before or after it went on, and while it is on
  *  nothing is read or written (`away`: the caller stops there). */
-export function noteDay(store: CurveStore, day: {today: number; away: boolean; level: number; te?: number; target?: number; gap?: number}): CurveStore {
+export function noteDay(store: CurveStore, day: {today: number; away: boolean; baseOffset: number; te?: number; target?: number; gap?: number}): CurveStore {
     if (day.away) return {...store, away: day.today, samples: store.samples.filter((s) => s.day !== day.today)};
     if (day.te === undefined || store.away === day.today || day.target === undefined || !Number.isFinite(day.target)) return store;
-    // The day's gap adds up hour by hour (`CATCHING_UP_K`); the level and outdoor are the latest.
+    // The day's gap adds up hour by hour (`CATCHING_UP_K`); the base offset and outdoor are the latest.
     const before = store.samples.find((s) => s.day === day.today);
     const gap = day.gap !== undefined && Number.isFinite(day.gap)
         ? {gapSum: (before?.gapSum ?? 0) + Math.abs(day.gap), gapN: (before?.gapN ?? 0) + 1}
         : before?.gapN ? {gapSum: before.gapSum, gapN: before.gapN} : {};
-    return {...store, samples: addSample(store.samples, {day: day.today, level: day.level, te: day.te, target: day.target, ...gap})};
+    return {...store, samples: addSample(store.samples, {day: day.today, level: day.baseOffset, te: day.te, target: day.target, ...gap})};
 }
 
 export interface AdviceInput {
@@ -184,7 +185,7 @@ export function curveAdvice(input: AdviceInput): Advice | undefined {
     return verdict && (verdict.to !== verdict.from || verdict.slope) ? verdict : undefined;
 }
 
-/** What the steady level says the offset should be, the offset it already has included (`to` equal
+/** What the steady base offset says the offset should be, the offset it already has included (`to` equal
  *  to `from`: the curve fits). Undefined while there is no verdict yet. */
 export function curveVerdict(input: AdviceInput): Advice | undefined {
     const {today, readyDays, offset, curveGain} = input;
@@ -199,20 +200,20 @@ export function curveVerdict(input: AdviceInput): Advice | undefined {
     if (recent.length < STEADY_DAYS) return undefined;
     const values = recent.map((s) => s.level);
     if (Math.max(...values) - Math.min(...values) > STEADY_K) return undefined;
-    const level = values.reduce((a, b) => a + b, 0) / values.length;
+    const baseOffset = values.reduce((a, b) => a + b, 0) / values.length;
     const slope = slopeOf(since);
-    return {...offsetFor(level, offset, curveGain, input.stepK), ...slope ? {slope} : {}};
+    return {...offsetFor(baseOffset, offset, curveGain, input.stepK), ...slope ? {slope} : {}};
 }
 
-/** The offset that brings the level to about 0: positive level, the house needs more heat than the
- *  curve gives, a higher offset. `round(level · curveGain / stepK)` steps, at most `MAX_STEPS`,
+/** The offset that brings the base offset to about 0: positive base offset, the house needs more heat than the
+ *  curve gives, a higher offset. `round(baseOffset · curveGain / stepK)` steps, at most `MAX_STEPS`,
  *  within `OFFSET_RANGE`. */
-export function offsetFor(level: number, offset: number, curveGain: number, stepK?: number, maxSteps = MAX_STEPS): Advice {
-    const supplyK = level * curveGain;
+export function offsetFor(baseOffset: number, offset: number, curveGain: number, stepK?: number, maxSteps = MAX_STEPS): Advice {
+    const supplyK = baseOffset * curveGain;
     const k = stepK !== undefined && stepK > 0 ? stepK : DEFAULT_STEP_K;
     const steps = Math.max(-maxSteps, Math.min(maxSteps, Math.round(supplyK / k)));
     const to = Math.max(OFFSET_RANGE[0], Math.min(OFFSET_RANGE[1], offset + steps));
-    return {from: offset, to, supplyK, level};
+    return {from: offset, to, supplyK, baseOffset};
 }
 
 /** Valid days of history (house.ts `validDays`) a start recommendation needs while the model is
@@ -221,9 +222,9 @@ export const RECOMMEND_MIN_DAYS = 7;
 export const RECOMMEND_WINDOW_DAYS = 14;
 
 export interface RecommendInput {
-    /** The level that would hold the home target on the curve as the fit has it (collector
+    /** The base offset that would hold the home target on the curve as the fit has it (collector
      *  `curveEstimate`), at the offset `fitOffset`. */
-    level?: number;
+    baseOffset?: number;
     fitOffset?: number;
     /** The offset in force. */
     offset?: number;
@@ -241,19 +242,19 @@ export interface RecommendInput {
  *  set it since) is handed over to it first (`trimShiftFor`), so a change already made is not
  *  recommended again. The steps and that hand-over use the same gain. */
 export function startRecommendation(input: RecommendInput): Advice | undefined {
-    const {level, offset, curveGain, fitOffset} = input;
+    const {baseOffset, offset, curveGain, fitOffset} = input;
     if (!input.ready && !((input.days ?? 0) >= RECOMMEND_MIN_DAYS)) return undefined;
-    if (level === undefined || !Number.isFinite(level) || offset === undefined || !Number.isFinite(offset)
+    if (baseOffset === undefined || !Number.isFinite(baseOffset) || offset === undefined || !Number.isFinite(offset)
         || curveGain === undefined || !(curveGain > 0)) return undefined;
     const moved = fitOffset !== undefined && Number.isFinite(fitOffset) ? trimShiftFor(offset - fitOffset, curveGain, input.stepK) : 0;
     // The whole way at the start: the owner is shown what the home needs, so the recommendation is
     // that, not a capped step towards it (28 Nov: "needs +7, recommend +6?"). Curve check's own
     // later changes keep the 3-step cap.
-    return offsetFor(level + moved, offset, curveGain, input.stepK, Infinity);
+    return offsetFor(baseOffset + moved, offset, curveGain, input.stepK, Infinity);
 }
 
 export interface StartCurveInput extends RecommendInput {
-    /** Autopilot heating has fed live on this device before: its level is learned, not estimated. */
+    /** Autopilot heating has fed live on this device before: its base offset is learned, not estimated. */
     ranBefore: boolean;
     choice: CurveChoice;
     away: boolean;
@@ -261,23 +262,23 @@ export interface StartCurveInput extends RecommendInput {
 }
 
 /** What Autopilot heating's first start does with the curve (device.ts `applyStartCurve`), or
- *  nothing: on a later start (a re-Verify must not replace a learned level), during Away (the
- *  thermostat is not the home target) or without a recommendation. `level`: b, the estimate at the
+ *  nothing: on a later start (a re-Verify must not replace a learned base offset), during Away (the
+ *  thermostat is not the home target) or without a recommendation. `baseOffset`: b, the estimate at the
  *  offset in force, whatever else happens (a curve the owner already set right gets only the
  *  residual, never the estimate on the curve before it). `change`: the recommendation is a change.
- *  With "auto" it is written (`write`) and the level then handed over to it by `handOver` K, with
+ *  With "auto" it is written (`write`) and the base offset then handed over to it by `handOver` K, with
  *  the gain the steps were counted with. No month's wait: that is for Curve check, which changes
  *  the curve on its own. This runs only on the owner's word (Verify, Heating setup's Save), and
  *  only with no start in force (`choiceAppliesStart`); the maintainer's 28 Nov setup was refused
  *  because Autopilot had written the curve the same day. */
 export function startCurve(input: StartCurveInput):
-    {advice: Advice; level: number; change: boolean; write: boolean; handOver: number} | undefined {
+    {advice: Advice; baseOffset: number; change: boolean; write: boolean; handOver: number} | undefined {
     if (input.ranBefore || input.away) return undefined;
     const advice = startRecommendation(input);
     if (!advice) return undefined;
     const change = advice.to !== advice.from;
     const write = change && input.choice === 'auto';
-    return {advice, level: advice.level, change, write, handOver: write ? trimShiftFor(advice.to - advice.from, input.curveGain, input.stepK) : 0};
+    return {advice, baseOffset: advice.baseOffset, change, write, handOver: write ? trimShiftFor(advice.to - advice.from, input.curveGain, input.stepK) : 0};
 }
 
 /** Whether Heating setup's "Set it for me" applies the start recommendation now
@@ -299,8 +300,8 @@ export function startFineTune(store: CurveStore): boolean {
         && store.wrote === store.start.day;
 }
 
-/** Whether the level grows with the cold (curve too flat: steeper) or with the warmth
- *  (too steep: flatter), from a least-squares line through the daily samples the level was not
+/** Whether the base offset grows with the cold (curve too flat: steeper) or with the warmth
+ *  (too steep: flatter), from a least-squares line through the daily samples the base offset was not
  *  catching up on (`CATCHING_UP_K`). */
 export function slopeOf(all: CurveSample[]): Slope | undefined {
     const samples = all.filter((s) => { const g = meanGap(s); return g !== undefined && g <= CATCHING_UP_K; });
@@ -325,8 +326,8 @@ export function isNews(advice: Advice, told: CurveStore['told'], today: number):
     return told.to !== to || told.slope !== advice.slope;
 }
 
-/** How much the level moves when the offset changes by `steps`: the curve now gives that much
- *  more heat itself, so the level gives that much less, K of fed outdoor. Without it the
+/** How much the base offset moves when the offset changes by `steps`: the curve now gives that much
+ *  more heat itself, so the base offset gives that much less, K of fed outdoor. Without it the
  *  two would correct the same error for a day and the house would run warm. */
 export function trimShiftFor(steps: number, curveGain: number | undefined, stepK: number | undefined): number {
     if (!Number.isFinite(steps) || steps === 0 || curveGain === undefined || !(curveGain > 0)) return 0;

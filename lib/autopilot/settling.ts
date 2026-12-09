@@ -1,10 +1,10 @@
 /** Autopilot heating's first weeks, shown to the owner, in four steps. Pure.
  *
- *  1. Learning: the house model learns (collector.ts `readyAt`). The level already holds the house.
- *  2. Settling: the level brings the house to the thermostat (below).
+ *  1. Learning: the house model learns (collector.ts `readyAt`). The base offset already holds the house.
+ *  2. Settling: the base offset brings the house to the thermostat (below).
  *  3. Calibrating: the heat curve advice (curve-advice.ts) changes the offset or asks the owner to,
  *     then `CHECK_DAYS` in a row holding the thermostat end it. A curve that already fits ends it
- *     at once. The advice reads the level, not the house, and the level steadies days before the
+ *     at once. The advice reads the base offset, not the house, and the base offset steadies days before the
  *     house reaches the thermostat, so a change can come while settling: the settled days after
  *     it are the check (`checkedWhileSettling`), and calibrating can end the day settling does.
  *  4. Done: the house holds the thermostat and the curve is checked.
@@ -14,7 +14,7 @@
  *  savings.
  *
  *  Settling. When Autopilot heating starts, room-sensor control is off and the owner's heat curve holds the
- *  house alone, often some way from the thermostat. The level (level.ts) closes that gap
+ *  house alone, often some way from the thermostat. The base offset (base-offset.ts) closes that gap
  *  at the house's own pace: a day or two for a light house, more than a week for a heavy one
  *  (the S1155's 115 h, 2026-11-22). Until then indoor can sit up to about 1 °C off, which reads as
  *  "Autopilot is getting it wrong" unless the owner can see it moving the right way.
@@ -23,7 +23,7 @@
  *  over it, time-weighted (the mean of target − indoor over its read slots), so a schedule's day is
  *  scored like any other. The Getting started widget draws the days, and a timeline message says it
  *  from 07:00. Two days in a row within `SETTLED_K` is settled. A day with Away in it, or the day
- *  the home target changed (level.ts `retarget`), is skipped: the house is between two levels. A
+ *  the home target changed (base-offset.ts `retarget`), is skipped: the house is between two levels. A
  *  new thermostat does not start it over: each day is scored against its own, and the planner
  *  reaches a new one within a day. After `MAX_DAYS` it stops and calibrating starts: a curve that
  *  far off is what the curve advice is for. */
@@ -40,16 +40,16 @@ export const MIN_COVERAGE = 0.75;
  *  target move (`targetAt`), K. */
 export const SETPOINT_MOVED_K = 0.2;
 /** Days in a row holding the thermostat after a curve change that end calibrating: the same as
- *  settling's, since the level gives back what the offset adds (curve-advice.ts `trimShiftFor`)
+ *  settling's, since the base offset gives back what the offset adds (curve-advice.ts `trimShiftFor`)
  *  and the house barely moves (a simulation of the trim era, 2026-11-23). */
 export const CHECK_DAYS = SETTLED_DAYS;
 /** Days the owner has to change the curve offset they were asked to before Autopilot goes on
- *  without it: the level covers the difference meanwhile. */
+ *  without it: the base offset covers the difference meanwhile. */
 export const ASK_WAIT_DAYS = 3;
 /** Days calibrating waits for a verdict, or after a curve change for its check, before it ends on
  *  its own. On 200 simulated houses (trim era, 2026-11-23) 7 ended it
  *  unchecked on about twice as many as 10, for Done 0–3 days sooner at the median; 14 cost up to
- *  a week on houses whose weather kept the level from steadying. */
+ *  a week on houses whose weather kept the base offset from steadying. */
 export const CALIBRATE_MAX_DAYS = 10;
 
 export type Step = 'learning' | 'settling' | 'calibrating' | 'done';
@@ -83,7 +83,7 @@ export interface SettleState {
     /** The last local date the target moved (during the day, or from the last day scored): the
      *  widget's "stuck" counts from here, not from the start. */
     targetAt?: string;
-    /** The home target (level.ts `homeTarget`) when the last day was looked at: a day it changed
+    /** The home target (base-offset.ts `homeTarget`) when the last day was looked at: a day it changed
      *  is skipped. */
     home?: number;
 }
@@ -121,7 +121,7 @@ export interface DayReading {
     target?: number;
     /** Away was on in some of the day. */
     away?: boolean;
-    /** The home target (level.ts `homeTarget`) as the day ends. */
+    /** The home target (base-offset.ts `homeTarget`) as the day ends. */
     home?: number;
 }
 
@@ -171,7 +171,7 @@ export function scoreDay(state: SettleState, reading: DayReading): {state: Settl
     const recent = days.slice(-SETTLED_DAYS);
     if (recent.length === SETTLED_DAYS && recent.every(onTarget))
         return {state: {...checked, days, settled: day.date, calibrating: {start: day.date, days: []}}, event: {kind: 'settled', day}};
-    // The level could not close it: a curve far off is calibrating's to fix.
+    // The base offset could not close it: a curve far off is calibrating's to fix.
     if (days.length >= MAX_DAYS) {
         return {state: {...checked, days, stopped: day.date, calibrating: {start: day.date, days: []}}, event: {kind: 'stopped', day}};
     }

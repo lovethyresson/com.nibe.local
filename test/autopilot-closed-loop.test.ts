@@ -4,11 +4,11 @@ import {Loop} from './autopilot-closed-loop';
 import {RADIATOR_HOUSE, SIM_START_SLOT, SLAB_HOUSE} from './autopilot-house-sim';
 import {SLOT_MS} from '../lib/autopilot/prices';
 import {PresetId} from '../lib/autopilot/presets';
-import {LEVEL_RANGE} from '../lib/autopilot/level';
+import {BASE_OFFSET_RANGE} from '../lib/autopilot/base-offset';
 import {heatingStatus} from '../lib/autopilot/heating-status';
 import {CurveStore, curveVerdict, noteDay} from '../lib/autopilot/curve-advice';
 
-// The real heating feed (level, planner, actuator) on a simulated house whose heat curve is 3 K of
+// The real heating feed (base offset, planner, actuator) on a simulated house whose heat curve is 3 K of
 // bias short of the thermostat, one hot water run a day, a fixed daily price shape
 // (test/autopilot-closed-loop.ts). Numbers in the comments are the run's own (2026-11-28).
 
@@ -29,8 +29,8 @@ for (const [name, house] of HOUSES) {
             const worst = Math.max(...means.filter((m) => m.day >= 4).map((m) => Math.abs(m.error)));
             const over = Math.max(...means.map((m) => m.error));
             t.diagnostic(`${profile}: within 0.2 K from day ${first?.toFixed(2)}, worst from day 4 ${worst.toFixed(2)} K, `
-                + `most above ${over.toFixed(2)} K, b ${loop.state.level!.b.toFixed(2)}`);
-            // Radiator Save most 0.22 (0.21 measured, 2026-11-28): b no longer learns the recovery transient as level error, so the catch-up is the planner's, which reacts rather than plans ahead; the proper fix (warming ahead of a known setback end) is Phase 2.
+                + `most above ${over.toFixed(2)} K, b ${loop.state.baseOffset!.b.toFixed(2)}`);
+            // Radiator Save most 0.22 (0.21 measured, 2026-11-28): b no longer learns the recovery transient as base offset error, so the catch-up is the planner's, which reacts rather than plans ahead; the proper fix (warming ahead of a known setback end) is Phase 2.
             assert.ok(worst <= (house === RADIATOR_HOUSE && profile === 'save_most' ? 0.22 : 0.2), `${profile}: the 24 h mean is ${worst.toFixed(2)} K off after day 4`);
             assert.ok(over <= 0.4, `${profile}: the 24 h mean ran ${over.toFixed(2)} K above the thermostat`);
         }
@@ -49,20 +49,20 @@ for (const [name, house] of HOUSES) {
             for (let k = 0; k + 4 <= after.length && reached === undefined; k += 4) if (Math.abs(hour(k) - 23) <= 0.3) reached = k / 4;
             const second = loop.dayMean(at + 2 * DAY) - 23, third = loop.dayMean(at + 3 * DAY) - 23;
             const b = loop.log.find((l) => l.slot === at + DAY + 8)!.b - loop.log.find((l) => l.slot === at + DAY - 8)!.b;
-            const home = loop.state.level!.changed!;
+            const home = loop.state.baseOffset!.changed!;
             t.diagnostic(`${profile}: within 0.3 K after ${reached} h, b moved ${b.toFixed(2)} K a day on, `
                 + `the second day's mean ${second.toFixed(2)} K, the third's ${third.toFixed(2)} K`);
             assert.ok(reached !== undefined && reached <= 24, `${profile}: reached after ${reached} h`);
             // A value not had before opens the Comfortable window at once (live.ts `TARGET_SETTLE_SLOTS`);
             // held a day it is the new home target, and b moves to it then.
             assert.equal(home, at, 'the window from the move');
-            assert.equal(loop.state.level!.homeTarget, 23);
+            assert.equal(loop.state.baseOffset!.homeTarget, 23);
             assert.ok(b > 1, `b moved ${b.toFixed(2)} K`);
             // Once: no other step of more than half that in the three days.
             const steps = after.slice(1).filter((l, k) => Math.abs(l.b - after[k].b) > 0.5 / 0.45);
             assert.equal(steps.length, 1, `b stepped ${steps.length} times`);
             // The day after, the 24 h mean holds it at every profile.
-            // Slab second day 0.32 (−0.31 measured, 2026-11-28): b no longer learns the recovery transient as level error, so the catch-up is the planner's, which reacts rather than plans ahead; the proper fix (warming ahead of a known setback end) is Phase 2.
+            // Slab second day 0.32 (−0.31 measured, 2026-11-28): b no longer learns the recovery transient as base offset error, so the catch-up is the planner's, which reacts rather than plans ahead; the proper fix (warming ahead of a known setback end) is Phase 2.
             assert.ok(Math.abs(second) <= (house === SLAB_HOUSE ? 0.32 : 0.3) && Math.abs(third) <= 0.3, `${profile}: the second day's mean is ${second.toFixed(2)} K off, the third's ${third.toFixed(2)} K`);
         }
     });
@@ -80,14 +80,14 @@ for (const [name, house] of HOUSES) {
         assert.ok(Math.abs(atReturn - 22) <= 0.5, `indoor at the return ${atReturn.toFixed(2)} °C`);
     });
 
-    test(`${name}: a sensor stuck 9 K low holds the level`, async () => {
+    test(`${name}: a sensor stuck 9 K low holds the base offset`, async () => {
         let stuck = false;
         const loop = new Loop({house, profile: 'comfortable', target: 22, sensor: (ti) => (stuck ? ti - 9 : ti)});
         await loop.run(5 * DAY);
-        const before = loop.state.level!.b;
+        const before = loop.state.baseOffset!.b;
         stuck = true;
         await loop.run(DAY);
-        assert.ok(Math.abs(loop.state.level!.b - before) < 0.1, `b ${before.toFixed(2)} → ${loop.state.level!.b.toFixed(2)}`);
+        assert.ok(Math.abs(loop.state.baseOffset!.b - before) < 0.1, `b ${before.toFixed(2)} → ${loop.state.baseOffset!.b.toFixed(2)}`);
     });
 
     test(`${name}: a slot without the model's inputs mid coast moves nothing`, async (t) => {
@@ -115,8 +115,8 @@ for (const [name, house] of HOUSES) {
             const means: number[] = [];
             for (let s = SIM_START_SLOT + 4 * DAY; s <= SIM_START_SLOT + 10 * DAY; s += 4) means.push(loop.dayMean(s) - 22);
             const worst = Math.max(...means.map(Math.abs));
-            t.diagnostic(`${profile}: worst 24 h mean from day 4 ${worst.toFixed(2)} K, b ${loop.state.level!.b.toFixed(2)}`);
-            // Radiator Save most 0.22 (0.21 measured, 2026-11-28): b no longer learns the recovery transient as level error, so the catch-up is the planner's, which reacts rather than plans ahead; the proper fix (warming ahead of a known setback end) is Phase 2.
+            t.diagnostic(`${profile}: worst 24 h mean from day 4 ${worst.toFixed(2)} K, b ${loop.state.baseOffset!.b.toFixed(2)}`);
+            // Radiator Save most 0.22 (0.21 measured, 2026-11-28): b no longer learns the recovery transient as base offset error, so the catch-up is the planner's, which reacts rather than plans ahead; the proper fix (warming ahead of a known setback end) is Phase 2.
             assert.ok(worst <= (house === RADIATOR_HOUSE && profile === 'save_most' ? 0.22 : 0.2), `${profile}: the 24 h mean is ${worst.toFixed(2)} K off after day 4`);
         }
     });
@@ -132,10 +132,10 @@ for (const [name, house] of HOUSES) {
             await b.run(2 * DAY);
             const fa = a.log.slice(-2 * DAY);
             const fed = Math.max(...b.log.map((l, k) => Math.abs(l.fed - fa[k].fed)));
-            const level = Math.max(...b.log.map((l, k) => Math.abs(l.b - fa[k].b)));
-            t.diagnostic(`${profile}: fed up to ${fed.toFixed(2)} K apart, b ${level.toFixed(3)} K`);
+            const bApart = Math.max(...b.log.map((l, k) => Math.abs(l.b - fa[k].b)));
+            t.diagnostic(`${profile}: fed up to ${fed.toFixed(2)} K apart, b ${bApart.toFixed(3)} K`);
             assert.ok(fed <= 0.1 + 1e-9, `${profile}: fed up to ${fed.toFixed(2)} K apart`);
-            assert.ok(level <= 0.01, `${profile}: b ${level.toFixed(3)} K apart`);
+            assert.ok(bApart <= 0.01, `${profile}: b ${bApart.toFixed(3)} K apart`);
         }
     });
 
@@ -150,13 +150,13 @@ for (const [name, house] of HOUSES) {
                 await loop.run(4);
                 const away = loop.state.away === true;
                 const today = Math.floor(loop.state.slot / DAY);
-                store = noteDay(store, {today, away, level: loop.feed.learnedLevel, te: 0, target: loop.state.target});
+                store = noteDay(store, {today, away, baseOffset: loop.feed.learnedBaseOffset, te: 0, target: loop.state.target});
                 if (away) continue;
                 const verdict = curveVerdict({today, samples: store.samples, offset: 0, readyDays: 30, curveGain: 1.5, target: loop.state.target});
                 if (verdict && verdict.to !== verdict.from) writes.push(loop.state.slot);
             }
         };
-        // From a level settled: its first days overshoot a little (radiator b 4.46 on day 3, 3.92 from day 9).
+        // From a base offset settled: its first days overshoot a little (radiator b 4.46 on day 3, 3.92 from day 9).
         await check(8 * DAY);
         const before = curveVerdict({today: Math.floor(loop.state.slot / DAY), samples: store.samples, offset: 0, readyDays: 30, curveGain: 1.5, target: 22});
         const from = loop.state.slot;
@@ -171,7 +171,7 @@ for (const [name, house] of HOUSES) {
         assert.equal(awayDays.length, 0, 'no sample on a day with Away');
         // A check is dated by the slot it ran at, after its hour: the one at `from` ran before Away.
         assert.ok(!writes.some((s) => s > from && s <= until), 'no offset change during Away');
-        assert.equal(after?.to, before?.to, 'after Away, the advice reads the home level again');
+        assert.equal(after?.to, before?.to, 'after Away, the advice reads the home base offset again');
     });
 
     test(`${name}: a restart mid catch-up and mid hot water run feeds what no restart would`, async () => {
@@ -227,16 +227,16 @@ for (const [name, house, lead] of [['radiator', RADIATOR_HOUSE, 1.5], ['slab', S
         assert.ok(Math.abs(loop.state.ti - 22) <= 0.5, `indoor at the return ${loop.state.ti.toFixed(2)} °C`);
     });
 
-    test(`${name}: the indoor sensor offline for 48 h: the level is fed on, the owner is warned`, async (t) => {
+    test(`${name}: the indoor sensor offline for 48 h: the base offset is fed on, the owner is warned`, async (t) => {
         let off = [Infinity, -Infinity];
         const loop = new Loop({house, profile: 'comfortable', target: 22, ownSensor: true, noReading: (s) => s >= off[0] && s < off[1]});
         await loop.run(6 * DAY);
-        const b = loop.state.level!.b;
+        const b = loop.state.baseOffset!.b;
         off = [loop.state.slot, loop.state.slot + 2 * DAY];
         await loop.run(2 * DAY + DAY);
-        // After the plan in force (2 h) and the readings' lag: the level alone, never handed back.
+        // After the plan in force (2 h) and the readings' lag: the base offset alone, never handed back.
         // b may still step on the day of readings before the outage (a gap under 12 h does not hold
-        // it), so each slot is checked against the level in force then, and b barely moves.
+        // it), so each slot is checked against the base offset in force then, and b barely moves.
         const during = loop.log.filter((l) => l.slot >= off[0] + 16 && l.slot < off[1]);
         const fed = during.map((l) => l.bias);
         const means = dayErrors(loop, off[0], 3, 22);
@@ -254,14 +254,14 @@ for (const [name, house, lead] of [['radiator', RADIATOR_HOUSE, 1.5], ['slab', S
         let down = [Infinity, -Infinity];
         const loop = new Loop({house, profile: 'comfortable', target: 22, ownSensor: true, down: (s) => s >= down[0] && s < down[1]});
         await loop.run(6 * DAY);
-        const b = loop.state.level!.b;
+        const b = loop.state.baseOffset!.b;
         down = [loop.state.slot, loop.state.slot + 2 * DAY];
         await loop.run(2 * DAY);
         assert.equal(loop.feed.state.stopped, 'no_pump');
         assert.ok(loop.feed.running, 'a wait, not an end');
         await loop.run(7 * DAY);
         const means = dayErrors(loop, down[1], 7, 22);
-        const moved = loop.state.level!.b - b;
+        const moved = loop.state.baseOffset!.b - b;
         t.diagnostic(`day errors after ${means.map((m) => m.toFixed(2)).join(', ')} K; b moved ${moved.toFixed(2)} K`);
         assert.ok(loop.warnings.includes('no_pump') && !loop.warnings.includes('feed_failed'));
         // The first day still carries the two days on the pump's own curve (a slab: −0.33 K).
@@ -273,14 +273,14 @@ for (const [name, house, lead] of [['radiator', RADIATOR_HOUSE, 1.5], ['slab', S
     test(`${name}: 7 days Away at 15 °C: back to the home level, the week after on target`, async (t) => {
         const loop = new Loop({house, profile: 'comfortable', target: 22, ownSensor: true});
         await loop.run(6 * DAY);
-        const b = loop.state.level!.b;
+        const b = loop.state.baseOffset!.b;
         const back = loop.state.slot + 7 * DAY;
         loop.setTarget(15, {back: {at: back * SLOT_MS, setpoint: 22}});
         await loop.run(7 * DAY);
         loop.setTarget(22);
         await loop.run(7 * DAY);
         const means = dayErrors(loop, back, 7, 22);
-        const moved = loop.state.level!.b - b;
+        const moved = loop.state.baseOffset!.b - b;
         t.diagnostic(`day errors ${means.map((m) => m.toFixed(2)).join(', ')} K; b moved ${moved.toFixed(2)} K`);
         assert.ok(means.every((m) => Math.abs(m) <= 0.3), `day errors ${means.map((m) => m.toFixed(2)).join(', ')}`);
         assert.ok(Math.abs(moved) <= 0.5, `b moved ${moved.toFixed(2)} K`);
@@ -331,7 +331,7 @@ test('a 90 s write outage (three cycles) does not stop Autopilot', async () => {
     assert.ok(loop.log.slice(-90).every((l) => l.fed !== undefined) && loop.log.at(-1)!.bias !== 0, 'feeding again');
 });
 
-// ---- Resilience re-review (2026-11-28): what must not hold the level, and the pump coming back ----
+// ---- Resilience re-review (2026-11-28): what must not hold the base offset, and the pump coming back ----
 
 /** The hour of the day `slot` is in. */
 const hourOf = (slot: number) => Math.floor(((slot - SIM_START_SLOT) % DAY) / 4);
@@ -362,7 +362,7 @@ for (const [name, house] of HOUSES) {
             // morning's recovery from the setback is the planner's and shows in the daytime mean.
             // Numbers 2026-11-28: 1 K radiator ≤ 0.08, slab ≤ 0.12; 2 K radiator ≤ 0.26, slab ≤ 0.26
             // (falling). Before the home target b learned the recovery in, 0.6–1.5 K too high.
-            // Slab 1 K 0.18 (0.17 measured, 2026-11-28): b no longer learns the recovery transient as level error, so the catch-up is the planner's, which reacts rather than plans ahead; the proper fix (warming ahead of a known setback end) is Phase 2.
+            // Slab 1 K 0.18 (0.17 measured, 2026-11-28): b no longer learns the recovery transient as base offset error, so the catch-up is the planner's, which reacts rather than plans ahead; the proper fix (warming ahead of a known setback end) is Phase 2.
             assert.ok(Math.max(...late) <= (drop === 1 ? (house === SLAB_HOUSE ? 0.18 : 0.15) : 0.3), `daytime errors ${late.map((e) => e.toFixed(2)).join(', ')}`);
             if (drop === 1) assert.ok(Math.abs(days[6].b - days[13].b) <= 0.5, `b ${days[6].b.toFixed(2)} on day 7, ${days[13].b.toFixed(2)} on day 14`);
         });
@@ -377,7 +377,7 @@ for (const [name, house] of HOUSES) {
             const days: {b: number; error: number}[] = [];
             for (let d = 0; d < 14; d++) {
                 await loop.run(DAY);
-                days.push({b: loop.state.level!.b, error: loop.dayMean(loop.state.slot) - 22});
+                days.push({b: loop.state.baseOffset!.b, error: loop.dayMean(loop.state.slot) - 22});
             }
             t.diagnostic(days.map((d, k) => `day ${k + 1} b ${d.b.toFixed(2)} ${d.error.toFixed(2)} K`).join('; '));
             assert.ok(days[13].b > 2, `b ${days[13].b.toFixed(2)}`);
@@ -385,7 +385,7 @@ for (const [name, house] of HOUSES) {
             // The 24 h mean, gap hours included (the pump on its own curve, which b cannot reach).
             // Numbers 2026-11-28: from day 9 at most 0.02 K, a slab with the pump gap 0.12 K.
             const late = days.slice(8).map((d) => Math.abs(d.error));
-            // Slab with the pump gap 0.18 (just over 0.17 measured, 2026-11-28): b no longer learns the recovery transient as level error, so the catch-up is the planner's, which reacts rather than plans ahead; the proper fix (warming ahead of a known setback end) is Phase 2.
+            // Slab with the pump gap 0.18 (just over 0.17 measured, 2026-11-28): b no longer learns the recovery transient as base offset error, so the catch-up is the planner's, which reacts rather than plans ahead; the proper fix (warming ahead of a known setback end) is Phase 2.
             assert.ok(Math.max(...late) <= (house === SLAB_HOUSE && kind === 'pump' ? 0.18 : 0.15), `day errors ${late.map((e) => e.toFixed(2)).join(', ')}`);
         });
     }
@@ -436,21 +436,21 @@ for (const [name, house] of HOUSES) {
         loop.setTarget(22);
         const days: number[] = [];
         const off: number[] = [];
-        const levels: number[] = [];
+        const baseOffsets: number[] = [];
         for (let d = 0; d < 14; d++) {
             await loop.run(DAY);
             await ref.run(DAY);
             days.push(loop.dayMean(loop.state.slot));
-            levels.push(loop.state.level!.b);
-            off.push(loop.state.level!.b - ref.state.level!.b);
+            baseOffsets.push(loop.state.baseOffset!.b);
+            off.push(loop.state.baseOffset!.b - ref.state.baseOffset!.b);
         }
         t.diagnostic(`day means ${days.map((m) => m.toFixed(2)).join(', ')}; b less b without Away ${off.map((v) => v.toFixed(2)).join(', ')}`);
-        // The days the mass is still at Away's temperature are the bias response's, not a level
-        // error: b neither winds up while the house warms (it read them as a level 6 K short and
+        // The days the mass is still at Away's temperature are the bias response's, not a base offset
+        // error: b neither winds up while the house warms (it read them as a base offset 6 K short and
         // wound to its clamp before) nor ends anywhere else than without Away.
         assert.ok(off.every((v) => Math.abs(v) <= 0.25), `b less b without Away ${off.map((v) => v.toFixed(2)).join(', ')}`);
         assert.ok(Math.abs(off[13]) <= 0.1, `b ends ${off[13].toFixed(2)} K from b without Away`);
-        assert.ok(Math.max(...levels) < LEVEL_RANGE - 2, `b peaks at ${Math.max(...levels).toFixed(2)}`);
+        assert.ok(Math.max(...baseOffsets) < BASE_OFFSET_RANGE - 2, `b peaks at ${Math.max(...baseOffsets).toFixed(2)}`);
         // The slab, slow enough to outlast a 3-day hold, holds the thermostat the week after.
         if (house === SLAB_HOUSE) {
             const warm = days.findIndex((m) => m >= 21.9);
@@ -501,7 +501,7 @@ test('back from an unreachable heat pump within a slot: its facts are read again
     assert.equal(loop.log.at(-1)!.bias, 0, 'nothing written: the pump on its own sensor');
 });
 
-test('the indoor sensor offline: the status says so from the first slot on the level alone', async () => {
+test('the indoor sensor offline: the status says so from the first slot on the base offset alone', async () => {
     let off = Infinity;
     const loop = new Loop({house: RADIATOR_HOUSE, profile: 'comfortable', target: 22, ownSensor: true, noReading: (s) => s >= off});
     await loop.run(6 * DAY);
@@ -510,21 +510,21 @@ test('the indoor sensor offline: the status says so from the first slot on the l
     for (let k = 0; k < 24; k++) {
         await loop.step();
         const st = loop.feed.state;
-        if (alone === undefined && st.levelOnly) alone = k;
+        if (alone === undefined && st.baseOffsetOnly) alone = k;
         if (told === undefined && st.noIndoor) told = k;
     }
-    assert.ok(alone !== undefined && alone <= 10, `the level alone from slot ${alone}`);
+    assert.ok(alone !== undefined && alone <= 10, `the base offset alone from slot ${alone}`);
     assert.equal(told, alone);
 });
 
-test('a forecast gone stale after the feed has planned: the level alone says no forecast, not starting', async () => {
+test('a forecast gone stale after the feed has planned: the base offset alone says no forecast, not starting', async () => {
     let stale = Infinity;
     const loop = new Loop({house: RADIATOR_HOUSE, profile: 'comfortable', target: 22, ownSensor: true, stale: (s) => s >= stale});
     await loop.run(3 * DAY);
     stale = loop.state.slot;
     await loop.run(12);
     const st = loop.feed.state;
-    assert.ok(st.levelOnly && st.started && !st.noIndoor, JSON.stringify({levelOnly: st.levelOnly, started: st.started, noIndoor: st.noIndoor}));
+    assert.ok(st.baseOffsetOnly && st.started && !st.noIndoor, JSON.stringify({baseOffsetOnly: st.baseOffsetOnly, started: st.started, noIndoor: st.noIndoor}));
 });
 
 // ---- The home target (2026-11-28 review): a schedule is not a new normal ----
@@ -544,15 +544,15 @@ for (const [name, house] of HOUSES) {
                     if (want !== loop.state.target) loop.setTarget(want);
                     await loop.step();
                     if (d >= 4) homes.add(loop.feed.homeTarget);
-                    if (loop.state.level!.changed !== undefined) windows.add(loop.state.level!.changed);
+                    if (loop.state.baseOffset!.changed !== undefined) windows.add(loop.state.baseOffset!.changed);
                     // Curve check, hourly, as device.ts `checkHeatCurve` runs it: b at the home target.
                     if (k % 4 === 3) store = noteDay(store, {today: Math.floor(loop.state.slot / DAY), away: false,
-                        level: loop.feed.learnedLevel, te: 0, target: loop.feed.homeTarget});
+                        baseOffset: loop.feed.learnedBaseOffset, te: 0, target: loop.feed.homeTarget});
                 }
                 verdicts.push(curveVerdict({today: Math.floor(loop.state.slot / DAY), samples: store.samples, offset: 0, readyDays: 30,
                     curveGain: 1.5, target: loop.feed.homeTarget})?.to);
             }
-            return {b: loop.state.level!.b, verdicts, homes, windows};
+            return {b: loop.state.baseOffset!.b, verdicts, homes, windows};
         };
         const flat = await run(false), schedule = await run(true);
         t.diagnostic(`b ${flat.b.toFixed(2)} without, ${schedule.b.toFixed(2)} with; verdicts ${flat.verdicts.join(' ')} / ${schedule.verdicts.join(' ')}`);
@@ -592,14 +592,14 @@ for (const [name, house] of HOUSES) {
         test(`${name}: the app down ${hours} h, the pump on its own sensor: b does not climb`, async (t) => {
             const loop = new Loop({house, profile: 'comfortable', target: 22, ownSensor: true});
             await loop.run(6 * DAY);
-            const before = loop.state.level!.b;
+            const before = loop.state.baseOffset!.b;
             await loop.feed.stop('mode_off', false);
             await loop.run(hours * 4);
             loop.start();
             const at = loop.state.slot;
             await loop.run(3 * DAY);
             const most = Math.max(...loop.log.filter((l) => l.slot >= at).map((l) => l.b));
-            t.diagnostic(`b ${before.toFixed(2)} before, at most ${most.toFixed(2)} after, ${loop.state.level!.b.toFixed(2)} at the end`);
+            t.diagnostic(`b ${before.toFixed(2)} before, at most ${most.toFixed(2)} after, ${loop.state.baseOffset!.b.toFixed(2)} at the end`);
             assert.ok(most - before <= 0.5, `b climbed ${(most - before).toFixed(2)} K`);
             assert.ok(Math.abs(loop.dayMean(at + 3 * DAY) - 22) <= 0.15, `day 3 mean ${loop.dayMean(at + 3 * DAY).toFixed(2)}`);
         });

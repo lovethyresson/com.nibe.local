@@ -10,7 +10,7 @@ import {pumpHeat, simulate} from '../lib/autopilot/planner';
 import {newForecastBias} from '../lib/autopilot/outdoor';
 import {ForecastSlot, steadyState} from '../lib/autopilot/planner';
 import {SLOT_MS} from '../lib/autopilot/prices';
-import {LEARN_KP, LevelState, MIN_USABLE} from '../lib/autopilot/level';
+import {LEARN_KP, BaseOffsetState, MIN_USABLE} from '../lib/autopilot/base-offset';
 import {RADIATOR_HOUSE} from './autopilot-house-sim';
 
 const house = RADIATOR_HOUSE;
@@ -89,12 +89,12 @@ test('no pre-heat while the immersion heater runs; coasting is still allowed', (
 /** A fake pump: 5217 writes show on input 1 unless `deaf`. Timers run by hand. */
 function harness(over: {mode?: LiveMode; facts?: Partial<PumpFacts>; sensor?: number; forecast?: number; deaf?: boolean;
     plan?: ShiftInput | undefined; setpoint?: number; indoor?: number; input1?: number;
-    now?: number; level?: LevelState; resume?: FeedResume; estimate?: number | (() => number | undefined)} = {}) {
+    now?: number; baseOffset?: BaseOffsetState; resume?: FeedResume; estimate?: number | (() => number | undefined)} = {}) {
     let now = over.now ?? 1_800_000 * SLOT_MS + 1000;
     let input1: number | undefined = over.input1;
     const state = {
         mode: over.mode ?? 'live' as LiveMode, writes: [] as number[], records: [] as LiveEntry[], warnings: [] as (FeedWarning | undefined)[],
-        changes: 0, neutral: false, logs: [] as string[], setpoint: over.setpoint, level: over.level, saves: 0,
+        changes: 0, neutral: false, logs: [] as string[], setpoint: over.setpoint, baseOffset: over.baseOffset, saves: 0,
         resume: over.resume as FeedResume | undefined,
         feeding: [] as boolean[], sensor: ('sensor' in over ? over.sensor : 3) as number | undefined, deaf: over.deaf ?? false,
         facts: {mode: 1, thresholds: {}, spaHeating: false, roomControl: 0, ...over.facts} as PumpFacts,
@@ -107,9 +107,9 @@ function harness(over: {mode?: LiveMode; facts?: Partial<PumpFacts>; sensor?: nu
         plan: () => ('plan' in over ? over.plan : input({curve: 3})),
         indoor: () => (over.indoor === undefined ? undefined : {ti: over.indoor, busy: false}),
         setpoint: () => state.setpoint,
-        loadLevel: () => state.level && JSON.parse(JSON.stringify(state.level)),
-        ...'estimate' in over ? {estimateLevel: () => typeof over.estimate === 'function' ? over.estimate() : over.estimate} : {},
-        saveLevel: (l) => { state.level = JSON.parse(JSON.stringify(l)); state.saves++; },
+        loadBaseOffset: () => state.baseOffset && JSON.parse(JSON.stringify(state.baseOffset)),
+        ...'estimate' in over ? {estimateBaseOffset: () => typeof over.estimate === 'function' ? over.estimate() : over.estimate} : {},
+        saveBaseOffset: (l) => { state.baseOffset = JSON.parse(JSON.stringify(l)); state.saves++; },
         loadResume: () => state.resume,
         saveResume: (r) => { state.resume = JSON.parse(JSON.stringify(r)); },
         pump: async () => state.facts,
@@ -246,7 +246,7 @@ test('without a model it plans as soon as one lands, not at the next slot', asyn
     assert.equal(state.writes.length, 1);
 });
 
-test('while the model learns, the level holds the setpoint with a proportional shift on top', async () => {
+test('while the model learns, the base offset holds the setpoint with a proportional shift on top', async () => {
     const over: {plan?: any; setpoint: number; indoor: number} = {plan: undefined, setpoint: 21, indoor: 20.5};
     const {feed, state, advance} = harness(over as any);
     feed.start();
@@ -256,14 +256,14 @@ test('while the model learns, the level holds the setpoint with a proportional s
     assert.equal(feed.state.biases, undefined, 'no price plan');
     for (let k = 0; k < 12; k++) { advance(SLOT_MS); await feed.cycle(); }
     // Every slot history has recorded is read; the one being fed has no reading yet.
-    const ring = state.level!.ring;
+    const ring = state.baseOffset!.ring;
     assert.ok(ring.length >= 8 && ring.every((s) => s.target === 21) && ring.slice(0, -1).every((s) => s.ti === 20.5)
         && ring.at(-1)!.ti === undefined);
     assert.equal(feed.state.bias, LEARN_KP * 0.5, '0.5 K under: fed colder by the learning shift');
     assert.equal(state.writes.at(-1), 3 - LEARN_KP * 0.5);
-    assert.ok(state.level!.ring.at(-1)!.shift > 0, 'the shift is recorded, so the level\'s gap counts it');
+    assert.ok(state.baseOffset!.ring.at(-1)!.shift > 0, 'the shift is recorded, so the base offset\'s gap counts it');
     assert.equal(state.records.at(-1)?.reason, 'learning');
-    // The model lands: the next slot plans, under the same level.
+    // The model lands: the next slot plans, under the same base offset.
     over.plan = input({curve: 3});
     advance(SLOT_MS);
     await feed.cycle();
@@ -314,51 +314,51 @@ test('while learning, the pump\'s guards still hold, and without a setpoint or a
     }
 });
 
-test('a curve offset change moves the level once, and it is saved', async () => {
+test('a curve offset change moves the base offset once, and it is saved', async () => {
     const {feed, state} = harness({setpoint: 21});
-    state.level = {b: 2, ring: []};
-    assert.equal(feed.learnedLevel, 2);
-    feed.shiftLevel(-1.5);
-    assert.equal(feed.learnedLevel, 0.5);
-    assert.equal(state.level!.b, 0.5);
-    feed.shiftLevel(-50);
-    assert.equal(feed.learnedLevel, -25, 'within the level\'s range');
-    feed.setLevel(3);
-    assert.equal(state.level!.b, 3, 'Heating setup\'s start curve sets it outright');
+    state.baseOffset = {b: 2, ring: []};
+    assert.equal(feed.learnedBaseOffset, 2);
+    feed.shiftBaseOffset(-1.5);
+    assert.equal(feed.learnedBaseOffset, 0.5);
+    assert.equal(state.baseOffset!.b, 0.5);
+    feed.shiftBaseOffset(-50);
+    assert.equal(feed.learnedBaseOffset, -25, 'within the base offset\'s range');
+    feed.setBaseOffset(3);
+    assert.equal(state.baseOffset!.b, 3, 'Heating setup\'s start curve sets it outright');
 });
 
-test('a level nothing has learned is the heat curve\'s estimate at the start, not what was stored', async () => {
+test('a base offset nothing has learned is the heat curve\'s estimate at the start, not what was stored', async () => {
     // The maintainer's 28 Nov: 0.9 K kept at +3 (which needs 14.8 K), handed over to −13 K at +7.
-    const {feed, state} = harness({setpoint: 22.5, level: {b: -13.1, ring: []}, estimate: 0.86});
+    const {feed, state} = harness({setpoint: 22.5, baseOffset: {b: -13.1, ring: []}, estimate: 0.86});
     feed.start();
     await feed.cycle();
-    assert.equal(feed.learnedLevel, 0.9);
-    assert.equal(state.level!.b, 0.9, 'and it is saved');
+    assert.equal(feed.learnedBaseOffset, 0.9);
+    assert.equal(state.baseOffset!.b, 0.9, 'and it is saved');
 });
 
 test('an estimate that replaces b restarts the bias response: the old one measured another b', async () => {
     // The maintainer's 29 Nov: a −14 K hand-over undone by the estimate, its response kept, read −4.4 K of cooling.
     const shifted = {slot: 10, bias: -13.1, curve: -13.1, air: -5, mass: -5};
     const ring = [{slot: 10, target: 22.5, b: -13.1, shift: 0, usable: false, ti: 22, busy: false, x: -5}];
-    const {feed, state} = harness({setpoint: 22.5, level: {b: -13.1, ring, response: shifted}, estimate: 0.86});
+    const {feed, state} = harness({setpoint: 22.5, baseOffset: {b: -13.1, ring, response: shifted}, estimate: 0.86});
     feed.start();
     await feed.cycle();
-    assert.equal(state.level!.b, 0.9);
-    assert.ok(state.level!.response!.air >= 0 && state.level!.response!.mass >= 0, 'from no bias, not the old −5 K');
-    assert.ok(state.level!.ring.every((s) => s.x === undefined || s.x >= 0), 'the old read-outs go');
+    assert.equal(state.baseOffset!.b, 0.9);
+    assert.ok(state.baseOffset!.response!.air >= 0 && state.baseOffset!.response!.mass >= 0, 'from no bias, not the old −5 K');
+    assert.ok(state.baseOffset!.ring.every((s) => s.x === undefined || s.x >= 0), 'the old read-outs go');
 });
 
-test('a level nothing has learned waits for the heat curve\'s estimate: held, nothing learned on it', async () => {
+test('a base offset nothing has learned waits for the heat curve\'s estimate: held, nothing learned on it', async () => {
     let estimate: number | undefined;
-    const {feed, state, advance} = harness({setpoint: 22.5, level: {b: -13.1, ring: []}, estimate: () => estimate});
+    const {feed, state, advance} = harness({setpoint: 22.5, baseOffset: {b: -13.1, ring: []}, estimate: () => estimate});
     feed.start();
     await feed.cycle();
-    assert.equal(feed.learnedLevel, -13.1, 'held while the house fit is not in');
-    assert.ok(!state.level!.ring.some((s) => s.usable), 'and no slot learns on it');
+    assert.equal(feed.learnedBaseOffset, -13.1, 'held while the house fit is not in');
+    assert.ok(!state.baseOffset!.ring.some((s) => s.usable), 'and no slot learns on it');
     estimate = 0.86;
     advance(SLOT_MS);
     await feed.cycle();
-    assert.equal(feed.learnedLevel, 0.9, 'the estimate once it is in');
+    assert.equal(feed.learnedBaseOffset, 0.9, 'the estimate once it is in');
 });
 
 test('a wait clears at the next slot', async () => {
@@ -514,19 +514,19 @@ test('a house above the thermostat is eased off toward it', async () => {
     assert.ok(feed.state.bias < 0 && state.writes[0] > 3, 'fed warmer, so the pump heats less');
 });
 
-test('live, the level learns a house that stays under the thermostat; Simulated holds it', async () => {
+test('live, the base offset learns a house that stays under the thermostat; Simulated holds it', async () => {
     // The house stays at 21.5 °C whatever is fed.
     const live = harness({plan: flat(), setpoint: 22, indoor: 21.5});
     live.feed.start();
     for (let i = 0; i < MIN_USABLE + 8; i++) { live.advance(SLOT_MS); await live.feed.cycle(); }
-    assert.ok(live.state.level!.ring.length >= MIN_USABLE, 'a slot a feed');
-    assert.ok(live.state.level!.b > 0, 'colder than the thermostat: it learns more heat');
+    assert.ok(live.state.baseOffset!.ring.length >= MIN_USABLE, 'a slot a feed');
+    assert.ok(live.state.baseOffset!.b > 0, 'colder than the thermostat: it learns more heat');
     assert.ok(live.state.saves > 0, 'and it is kept across restarts');
     const sim = harness({plan: flat(), setpoint: 22, indoor: 21.5, mode: 'test'});
     sim.feed.start();
     for (let i = 0; i < MIN_USABLE + 8; i++) { await sim.feed.cycle(); sim.advance(SLOT_MS); }
-    assert.equal(sim.state.level!.b, 0);
-    assert.ok(sim.state.level!.ring.every((s) => !s.usable), 'Simulated slots never teach it');
+    assert.equal(sim.state.baseOffset!.b, 0);
+    assert.ok(sim.state.baseOffset!.ring.every((s) => !s.usable), 'Simulated slots never teach it');
     assert.equal(sim.state.writes.length, 0, 'and nothing is written');
 });
 
@@ -578,15 +578,15 @@ test('after a quick restart the plan carries on from the shift the pump still ho
 });
 
 test('a restart resumes: the first plan after it is the plan the running feed makes (2026-11-27)', async () => {
-    // A pre-heat ahead of the peak, a thermostat the house is under: plan, level (with its ring
+    // A pre-heat ahead of the peak, a thermostat the house is under: plan, base offset (with its ring
     // and the slot being fed in it) and the pump's held feed all carry state a restart used to drop.
     const over = {setpoint: 22};
-    const a = harness({...over, level: {b: 1.3, ring: []}});
+    const a = harness({...over, baseOffset: {b: 1.3, ring: []}});
     a.feed.start();
     for (let k = 0; k < MIN_USABLE + 6; k++) { await a.feed.cycle(); a.advance(SLOT_MS); }
-    assert.ok(a.state.level!.ring.length);
+    assert.ok(a.state.baseOffset!.ring.length);
     // Stored state as a restart finds it, before the running feed's next cycle.
-    const stored = {level: JSON.parse(JSON.stringify(a.state.level)), resume: JSON.parse(JSON.stringify(a.state.resume))};
+    const stored = {baseOffset: JSON.parse(JSON.stringify(a.state.baseOffset)), resume: JSON.parse(JSON.stringify(a.state.resume))};
     const b = harness({...over, ...stored, now: a.now(), input1: a.input1()});
     await a.feed.cycle();
     b.feed.start();
@@ -594,8 +594,8 @@ test('a restart resumes: the first plan after it is the plan the running feed ma
     assert.ok(a.feed.state.biases && b.feed.state.biases);
     const gap = Math.max(...a.feed.state.biases!.map((v, k) => Math.abs(v - b.feed.state.biases![k])));
     assert.ok(gap < 0.05, `restarted plan within 0.05 K of the running one (off by ${gap.toFixed(3)} K)`);
-    assert.equal(b.feed.state.level, a.feed.state.level, 'the level carries on');
-    assert.deepEqual(b.state.level, a.state.level, 'and so does its ring');
+    assert.equal(b.feed.state.baseOffset, a.feed.state.baseOffset, 'the base offset carries on');
+    assert.deepEqual(b.state.baseOffset, a.state.baseOffset, 'and so does its ring');
     assert.ok(Math.abs(b.feed.state.bias - a.feed.state.bias) < 0.05, 'and so does the fed shift');
 });
 
@@ -638,11 +638,11 @@ test('the hour line says what the plan expects indoors and the hot water hours i
     const line = state.logs.find((l) => l.startsWith('Autopilot heating hour:'));
     assert.ok(line?.includes('plan expects indoor 3 h '), line);
     assert.ok(line?.includes('hot water in the next 12 h from +2.00 h for 1.00 h'), line);
-    assert.ok(line?.includes('level b 0.00 at home 21.5, gap - K (0 usable slots), w 6.0'), line);
+    assert.ok(line?.includes('base offset 0.00 at home 21.5, gap - K (0 usable slots), w 6.0'), line);
 });
 
 test('at local midnight the day\'s line comes first: mean error, indoor spread, heating cost', async () => {
-    // History records each slot's indoor (the level reads only that, never the model's input).
+    // History records each slot's indoor (the base offset reads only that, never the model's input).
     const h = harness({setpoint: 22, plan: input({curve: 3, ti: 21.5}), indoor: 21.5});
     let hour = 23;
     (h.feed as any).hooks.outdoor = () => ({sensor: 3, forecast: undefined, localHour: hour, bias: newForecastBias()});

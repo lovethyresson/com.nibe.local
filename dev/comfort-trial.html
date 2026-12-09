@@ -166,7 +166,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
   function eventsIn(w) { return EVENTS.filter(function (e) { return fin(w.first) && e.slot >= w.first && e.slot < w.first + w.len * SLOTS; })
     .map(function (e) { return {n: e.n, i: e.slot - w.first, text: e.text}; }); }
   var fin = function (v) { return typeof v === 'number' && isFinite(v); };
-  // The offset in two parts. Steady: each day's mean over the slots Autopilot fed, the level that
+  // The offset in two parts. Steady: each day's mean over the slots Autopilot fed, the base offset that
   // holds the thermostat, and what before Autopilot keeps (shift-cost.ts). Moving: the rest, the heat
   // moved between hours. Slots nobody fed are 0 in both.
   WEEKS.forEach(function (w) {

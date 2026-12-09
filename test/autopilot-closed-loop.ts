@@ -1,6 +1,6 @@
-/** A closed loop for the heating feed: the real `HeatingFeed` (level, planner, actuator) steering a
+/** A closed loop for the heating feed: the real `HeatingFeed` (base offset, planner, actuator) steering a
  *  simulated house whose heat curve is short of the thermostat, slot by slot. The house is the
- *  planner's own 2R2C model and lever-shaped pump, so what is tested is the loop (the level's
+ *  planner's own 2R2C model and lever-shaped pump, so what is tested is the loop (the base offset's
  *  learning, the planner's gap, target changes, restarts), not the model's fit.
  *
  *  The hooks behave as the collector's do (collector.ts `indoorAt`, `liveInputs`): a slot's reading
@@ -14,7 +14,7 @@ import {HouseParams, stepHouse} from '../lib/autopilot/model';
 import {DESIGN_OUTDOOR, ForecastSlot} from '../lib/autopilot/planner';
 import {newForecastBias} from '../lib/autopilot/outdoor';
 import {SLOT_MS} from '../lib/autopilot/prices';
-import {LevelState} from '../lib/autopilot/level';
+import {BaseOffsetState} from '../lib/autopilot/base-offset';
 import {PresetId} from '../lib/autopilot/presets';
 import {SIM_START_SLOT} from './autopilot-house-sim';
 
@@ -45,8 +45,8 @@ export interface LoopOptions {
     house: HouseParams;
     profile: PresetId;
     target: number;
-    /** The level the feed starts from (none stored: the model's estimate, 0 here). */
-    level?: LevelState;
+    /** The base offset the feed starts from (none stored: the model's estimate, 0 here). */
+    baseOffset?: BaseOffsetState;
     /** The house's start: at what the real curve holds (default) or this indoor. */
     start?: {ti: number; tm: number; curve: number};
     /** Indoor as the sensor reports it (default: as it is). */
@@ -79,7 +79,7 @@ export interface LoopState {
     curve: number;
     /** Measured indoor and hot water per slot (history). */
     history: Map<number, {ti: number; busy: boolean}>;
-    level?: LevelState;
+    baseOffset?: BaseOffsetState;
     resume?: FeedResume;
     warming?: number;
     input1?: number;
@@ -105,7 +105,7 @@ export function steady(house: HouseParams, held: number, bias: number): {ti: num
 export class Loop {
     readonly state: LoopState;
     feed!: HeatingFeed;
-    /** Per slot: the measured indoor, the target, the bias fed, the level. */
+    /** Per slot: the measured indoor, the target, the bias fed, the base offset. */
     readonly log: {slot: number; ti: number; target: number; bias: number; fed: number; b: number}[] = [];
     /** Every device warning the feed set or cleared (undefined), in order. */
     readonly warnings: (FeedWarning | undefined)[] = [];
@@ -119,9 +119,9 @@ export class Loop {
     constructor(readonly o: LoopOptions, from?: LoopState) {
         this.held = curveHolds(o.house, o.target);
         const start = o.start ?? steady(o.house, this.held, 0);
-        this.state = from ? {...from, history: new Map(from.history), level: from.level && clone(from.level),
+        this.state = from ? {...from, history: new Map(from.history), baseOffset: from.baseOffset && clone(from.baseOffset),
             resume: from.resume && clone(from.resume), pending: from.pending && {...from.pending}}
-            : {slot: SIM_START_SLOT, ...start, history: new Map(), level: o.level && clone(o.level), target: o.target};
+            : {slot: SIM_START_SLOT, ...start, history: new Map(), baseOffset: o.baseOffset && clone(o.baseOffset), target: o.target};
         // A day of history before the start, at the start's indoor.
         for (let k = 1; k <= 96 && !from; k++) this.state.history.set(this.state.slot - k, {ti: start.ti, busy: false});
         this.start();
@@ -157,8 +157,8 @@ export class Loop {
             away: () => s.away === true,
             loadWarming: () => s.warming,
             saveWarming: (at) => { s.warming = at; },
-            loadLevel: () => s.level && clone(s.level),
-            saveLevel: (l) => { s.level = clone(l); },
+            loadBaseOffset: () => s.baseOffset && clone(s.baseOffset),
+            saveBaseOffset: (l) => { s.baseOffset = clone(l); },
             loadResume: () => s.resume && clone(s.resume),
             saveResume: (r) => { s.resume = clone(r); },
             pump: async () => ({mode: 1, thresholds: {}, spaHeating: false, roomControl: 0, ...this.o.facts?.(s.slot, this.inSlot)}),
@@ -214,7 +214,7 @@ export class Loop {
         [s.ti, s.tm] = stepHouse(this.o.house, s.ti, s.tm, {te, q, sun: 0});
         const sensor = this.o.sensor ?? ((ti: number) => ti);
         s.pending = {slot: s.slot, ti: sensor(s.ti, s.slot), busy};
-        this.log.push({slot: s.slot, ti: s.ti, target: s.target, bias, fed, b: s.level?.b ?? 0});
+        this.log.push({slot: s.slot, ti: s.ti, target: s.target, bias, fed, b: s.baseOffset?.b ?? 0});
         s.slot++;
     }
 

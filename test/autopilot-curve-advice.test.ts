@@ -15,7 +15,7 @@ test('a steady learned trim becomes a curve offset, in the pump\'s own steps', (
     assert.equal(curveAdvice({...base, samples: days(10, () => -2)})?.to, -2);
 });
 
-test('no advice while the model learns, in its first week, or while the level still moves', () => {
+test('no advice while the model learns, in its first week, or while the base offset still moves', () => {
     assert.equal(curveAdvice({...base, readyDays: undefined, samples: days(10, () => 2)}), undefined);
     assert.equal(curveAdvice({...base, readyDays: READY_DAYS_BEFORE - 1, samples: days(10, () => 2)}), undefined);
     assert.equal(curveAdvice({...base, samples: days(10, (d) => d * 0.3)}), undefined, 'still learning: 0.6 K over three days');
@@ -67,12 +67,12 @@ test('a trim that grows with the cold is a curve too flat: steeper, as advice', 
     assert.equal(slopeOf(days(12, (d) => 0.3 * d, () => 2)), undefined, 'too little weather to tell');
 });
 
-test('a level still catching up is no slope: the maintainer\'s 29 Nov – 5 Dec', () => {
-    // End-of-day level, mean outdoor and mean |gap| from the app's log. The level rose after a long
+test('a base offset still catching up is no slope: the maintainer\'s 29 Nov – 5 Dec', () => {
+    // End-of-day base offset, mean outdoor and mean |gap| from the app's log. The base offset rose after a long
     // pre-heat was misread and came back down; the warm days fell in between. Read as weather, it
-    // said "flatter" (told 5 Dec); the gap shows the level was catching up on three of those days.
+    // said "flatter" (told 5 Dec); the gap shows the base offset was catching up on three of those days.
     const week = [[0.83, 0.4, 0.3], [1.66, 2.1, 0.284], [1.96, 3.8, 0.104], [1.73, 5.8, 0.082], [1.09, 3.4, 0.211],
-        [0.81, 1.4, 0.114], [0.85, 2.0, 0.031]].map(([level, te, gap], i) => ({day: 100 + i, level, te, target: 22.5, gapSum: gap, gapN: 1}));
+        [0.81, 1.4, 0.114], [0.85, 2.0, 0.031]].map(([baseOffset, te, gap], i) => ({day: 100 + i, level: baseOffset, te, target: 22.5, gapSum: gap, gapN: 1}));
     const read = week.map((s) => ({...s, gapSum: 0.05}));
     assert.equal(slopeOf(read), 'flatter', 'read as settled, as it was told');
     assert.equal(slopeOf(week.map(({gapSum, gapN, ...s}) => s)), undefined, 'samples from before the gap was kept are not read');
@@ -84,14 +84,14 @@ test('a level still catching up is no slope: the maintainer\'s 29 Nov – 5 Dec'
 
 test('the day\'s gap adds up hour by hour, and survives a read', () => {
     let store = readCurveStore({});
-    for (const gap of [0.3, -0.1, undefined]) store = noteDay(store, {today: 100, away: false, level: 1, te: 2, target: 22.5, gap});
+    for (const gap of [0.3, -0.1, undefined]) store = noteDay(store, {today: 100, away: false, baseOffset: 1, te: 2, target: 22.5, gap});
     const [s] = store.samples;
     assert.deepStrictEqual([s.gapN, Number(s.gapSum!.toFixed(2)), meanGap(s)!.toFixed(2)], [2, 0.4, '0.20']);
     assert.deepStrictEqual(readCurveStore({samples: [s]}).samples[0], s);
     assert.equal(meanGap(readCurveStore({samples: [{day: 1, level: 1, te: 2}]}).samples[0]), undefined, 'older samples: settled');
 });
 
-test('the level moves back by what the new offset gives', () => {
+test('the base offset moves back by what the new offset gives', () => {
     // +2 steps of 1.5 K supply on a curve of 1.2 K per K: 2.5 K less trim.
     assert.equal(trimShiftFor(2, 1.2, 1.5), -2.5);
     assert.equal(trimShiftFor(-1, 1.2, 1.5), 1.25);
@@ -99,13 +99,13 @@ test('the level moves back by what the new offset gives', () => {
 });
 
 test('the same advice is told once a month; different advice at once', () => {
-    const advice = {from: 0, to: 2, supplyK: 2.4, level: 2};
+    const advice = {from: 0, to: 2, supplyK: 2.4, baseOffset: 2};
     assert.equal(isNews(advice, undefined, 10), true);
     assert.equal(isNews(advice, {day: 5, to: 2}, 10), false);
     assert.equal(isNews(advice, {day: 5, to: 2}, 5 + REPEAT_DAYS), true);
     assert.equal(isNews({...advice, to: 3}, {day: 5, to: 2}, 10), true);
     // A slope alone (the offset fits, to = from) is told once, not every hour (5 Dec).
-    const slope = {from: 7, to: 7, supplyK: 0, level: 0.8, slope: 'flatter' as const};
+    const slope = {from: 7, to: 7, supplyK: 0, baseOffset: 0.8, slope: 'flatter' as const};
     assert.equal(isNews(slope, undefined, 10), true);
     assert.equal(isNews(slope, {day: 10, slope: 'flatter'}, 10), false);
     assert.equal(isNews(slope, {day: 10, slope: 'flatter'}, 11), false);

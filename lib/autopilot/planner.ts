@@ -14,8 +14,8 @@
  *  The profile's band stays a hard bound.
  *
  *  Assumptions to replace with measurements:
- *  - Doing nothing holds `PumpCurve.heldAt` (shift-only: the target in force now less the level's
- *    gap, level.ts `plannerGap`) for the whole horizon, or each slot's comfort without it: the curve
+ *  - Doing nothing holds `PumpCurve.heldAt` (shift-only: the target in force now less the base offset's
+ *    gap, base-offset.ts `plannerGap`) for the whole horizon, or each slot's comfort without it: the curve
  *    delivers `H·(heldAt − te) − gains` kW. A future target step (Away's return) is the shift's to
  *    reach. A bias moves that through the curve's 49 min lag: with a learned curve (curve.ts) by
  *    `heatPerSupplyK` kW per K of supply it changes there, which follows the curve's slope where the
@@ -90,8 +90,8 @@ export interface PumpCurve {
      *  learned curve's real shape (steeper or flat where it is) rather than its local slope. No
      *  comfort bias (trim.ts). Live heating plans this way (live.ts). */
     shiftOnly?: boolean;
-    /** The indoor the curve plus the level hold at no shift, for the whole horizon: the target in
-     *  force less the level's gap (level.ts `plannerGap`). So the plan predicts the house as it is,
+    /** The indoor the curve plus the base offset hold at no shift, for the whole horizon: the target in
+     *  force less the base offset's gap (base-offset.ts `plannerGap`). So the plan predicts the house as it is,
      *  sizes a catch-up to the real gap, and plans any future target step as shift. Only where the
      *  curve is taken to hold comfort (shift-only, the lever); without it, each slot's comfort. */
     heldAt?: number;
@@ -403,7 +403,7 @@ export function planShift(house: HouseParams, comfort: Comfort, state: PlanState
     // forces each replan to climb back, so a closed loop never got a coast deeper than −6 K.
     // The ramp and warm start are on the shift: the bias in force and the previous plan, less
     // the comfort bias under them. The shift in force is taken on the plan's 1 K grid: a tenth off
-    // it (the level's rounding, the outdoor moving while a restart read the held value back) would
+    // it (the base offset's rounding, the outdoor moving while a restart read the held value back) would
     // otherwise move the whole ramp by a step (the actuator ramps the rest, `fedValue`).
     const shiftNow = Math.round(state.bias - held[0]);
     const biases = startingPoint(shiftNow, n, limits, previous?.map((b, k) => b - (held[k] ?? held[n - 1])));

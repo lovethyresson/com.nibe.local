@@ -1,10 +1,10 @@
-// Replays the Autopilot heating level (lib/autopilot/level.ts) over a heating history, open loop:
-// every slot is fed the bias the pump really got (outdoor − fed BT1), the level learns from the
-// indoor really measured, and b is the replay's own. Prints b and the level's gap each hour next
+// Replays the Autopilot heating base offset (lib/autopilot/base-offset.ts) over a heating history, open loop:
+// every slot is fed the bias the pump really got (outdoor − fed BT1), the base offset learns from the
+// indoor really measured, and b is the replay's own. Prints b and the base offset's gap each hour next
 // to the measured 24 h gap, for the house model as fitted and for variants with less of its heat
 // capacity on the air node (a house whose air answers the curve faster).
 //
-//   npx tsx dev/replay-level.mts <smart-….bin> <….model.json> [--from ISO] [--lever kW/K]
+//   npx tsx dev/replay-base-offset.mts <smart-….bin> <….model.json> [--from ISO] [--lever kW/K]
 //     [--offset-step K] [--log apprun.log …]
 //
 // --log: app logs whose "Autopilot heating hour" lines give the app's own b and gap, for checking
@@ -12,7 +12,7 @@
 // --offset-step K of bias per step.
 import fs from 'node:fs';
 import {History, applyJournal} from '../lib/autopilot/history';
-import {LevelState, gapOf, handOver, levelGains, noteSlot, readSlots, restartResponse, stepLevel} from '../lib/autopilot/level';
+import {BaseOffsetState, gapOf, handOver, baseOffsetGains, noteSlot, readSlots, restartResponse, stepBaseOffset} from '../lib/autopilot/base-offset';
 import type {HouseParams} from '../lib/autopilot/model';
 
 const args = process.argv.slice(2);
@@ -37,7 +37,7 @@ const rec = (s: number) => h.get(s) as any;
 // The app's own b and gap per hour, from its logs.
 const logged = new Map<number, {b: number; gap: number}>();
 for (const p of logs) for (const line of fs.readFileSync(p, 'utf8').split('\n')) {
-    const m = /^(\S+)Z .*Autopilot heating hour:.*level b ([-\d.]+) at home [\d.]+, gap ([-\d.]+) K/.exec(line);
+    const m = /^(\S+)Z .*Autopilot heating hour:.*(?:level b|base offset) ([-\d.]+) at home [\d.]+, gap ([-\d.]+) K/.exec(line);
     if (m) logged.set(Math.floor(Date.parse(m[1] + 'Z') / 900_000), {b: Number(m[2]), gap: Number(m[3])});
 }
 
@@ -48,8 +48,8 @@ function variant(share: number): HouseParams {
 }
 
 function replay(house: HouseParams) {
-    const gains = levelGains(house, lever);
-    let state: LevelState = {b: 0, ring: []};
+    const gains = baseOffsetGains(house, lever);
+    let state: BaseOffsetState = {b: 0, ring: []};
     let offset: number | undefined;
     const out: {slot: number; b: number; gap?: number; measured?: number}[] = [];
     for (const s of slots) {
@@ -59,12 +59,12 @@ function replay(house: HouseParams) {
             state = handOver(state, -(r.hoffset - offset) * offsetStep, gains); // a higher offset gives the heat b gave
         if (r.hoffset !== undefined) offset = r.hoffset;
         // The app's own reset (--reset ISO=b): b set there and the bias response restarted from no
-        // bias (restartResponse), as the level fix installed on 29 Nov did (d7cd104).
+        // bias (restartResponse), as the base offset fix installed on 29 Nov did (d7cd104).
         if (reset && s === reset.slot) state = restartResponse({...state, b: reset.b}, s);
         const bias = r.te - r.bt1;
         state = noteSlot(state, {slot: s, target: SETPOINT, b: state.b, shift: bias - state.b, usable: true}, gains);
         state = readSlots(state, s, (k) => { const v = rec(k); return v ? {ti: v.ti, busy: v.dhw === true} : undefined; });
-        state = stepLevel(state, s, SETPOINT, true, gains);
+        state = stepBaseOffset(state, s, SETPOINT, true, gains);
         if (s % 4 === 0) {
             const g = gapOf(state, SETPOINT, gains);
             const win = slots.filter((k) => k < s && k >= s - 96).map(rec)

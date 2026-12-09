@@ -22,38 +22,38 @@ try {
 
 const GAIN = 1.2;
 const base = {offset: 3, curveGain: GAIN, stepK: DEFAULT_STEP_K, days: 14, ready: false};
-/** The level that asks for `steps` offset steps. */
-const levelFor = (steps: number) => steps * DEFAULT_STEP_K / GAIN;
+/** The base offset that asks for `steps` offset steps. */
+const baseOffsetFor = (steps: number) => steps * DEFAULT_STEP_K / GAIN;
 
-test('a curve too low: the offset rises by the steps the level asks for', () => {
-    const rec = startRecommendation({...base, level: levelFor(3)})!;
+test('a curve too low: the offset rises by the steps the base offset asks for', () => {
+    const rec = startRecommendation({...base, baseOffset: baseOffsetFor(3)})!;
     assert.deepEqual([rec.from, rec.to], [3, 6]);
 });
 
 test('a curve that fits: the offset stays', () => {
-    const rec = startRecommendation({...base, level: levelFor(0.3)})!;
+    const rec = startRecommendation({...base, baseOffset: baseOffsetFor(0.3)})!;
     assert.equal(rec.to, rec.from);
 });
 
 test('a curve too high: the offset falls the whole way at the start, within the pump\'s range', () => {
-    assert.equal(startRecommendation({...base, level: levelFor(-2)})!.to, 1);
+    assert.equal(startRecommendation({...base, baseOffset: baseOffsetFor(-2)})!.to, 1);
     // No 3-step cap at the start: the owner is shown what the home needs (Curve check keeps it).
-    assert.equal(startRecommendation({...base, level: levelFor(-9)})!.to, 3 - 9);
-    assert.equal(startRecommendation({...base, level: levelFor(-20)})!.to, OFFSET_RANGE[0]);
-    assert.equal(startRecommendation({...base, offset: 9, level: levelFor(3)})!.to, OFFSET_RANGE[1]);
+    assert.equal(startRecommendation({...base, baseOffset: baseOffsetFor(-9)})!.to, 3 - 9);
+    assert.equal(startRecommendation({...base, baseOffset: baseOffsetFor(-20)})!.to, OFFSET_RANGE[0]);
+    assert.equal(startRecommendation({...base, offset: 9, baseOffset: baseOffsetFor(3)})!.to, OFFSET_RANGE[1]);
 });
 
 test('too little history: no recommendation, unless the model is ready', () => {
-    assert.equal(startRecommendation({...base, days: RECOMMEND_MIN_DAYS - 1, level: levelFor(3)}), undefined);
-    assert.equal(startRecommendation({...base, days: RECOMMEND_MIN_DAYS, level: levelFor(3)})!.to, 6);
-    assert.equal(startRecommendation({...base, days: 2, ready: true, level: levelFor(3)})!.to, 6);
-    assert.equal(startRecommendation({...base, level: undefined}), undefined);
-    assert.equal(startRecommendation({...base, curveGain: undefined, level: 2}), undefined);
+    assert.equal(startRecommendation({...base, days: RECOMMEND_MIN_DAYS - 1, baseOffset: baseOffsetFor(3)}), undefined);
+    assert.equal(startRecommendation({...base, days: RECOMMEND_MIN_DAYS, baseOffset: baseOffsetFor(3)})!.to, 6);
+    assert.equal(startRecommendation({...base, days: 2, ready: true, baseOffset: baseOffsetFor(3)})!.to, 6);
+    assert.equal(startRecommendation({...base, baseOffset: undefined}), undefined);
+    assert.equal(startRecommendation({...base, curveGain: undefined, baseOffset: 2}), undefined);
 });
 
 test('the start\'s change may be fine-tuned within the month; another change may not', () => {
     const today = 20_000;
-    const samples = [0, 1, 2].map((k) => ({day: today - k, level: levelFor(1), te: 0}));
+    const samples = [0, 1, 2].map((k) => ({day: today - k, level: baseOffsetFor(1), te: 0}));
     const input = {today, samples, readyDays: 10, offset: 6, curveGain: GAIN, stepK: DEFAULT_STEP_K, changed: today - 8, wrote: today - 8};
     assert.equal(curveVerdict(input), undefined, 'within REPEAT_DAYS of a write');
     const fromStart = readCurveStore({choice: 'auto', wrote: today - 8, adjusted: {day: today - 8, at: 0, from: 3, to: 6},
@@ -68,7 +68,7 @@ test('the start\'s change may be fine-tuned within the month; another change may
 
 /** A Heating device with the pump faked at the register: the offset reads `offset`, a write reads
  *  itself back (`curveOffsetRead`), as setValue does. */
-function heating(choice: 'auto' | 'self', stored: Record<string, any> = {}, estimate: any = {level: levelFor(3), te: 2, curveGain: GAIN,
+function heating(choice: 'auto' | 'self', stored: Record<string, any> = {}, estimate: any = {baseOffset: baseOffsetFor(3), te: 2, curveGain: GAIN,
     stepK: DEFAULT_STEP_K, days: 14, ready: false}, at = 3) {
     const d = new DeviceClass();
     const store = new Map<string, any>([['autopilotHeatCurve', {choice, samples: []}], ...Object.entries(stored)]);
@@ -95,7 +95,7 @@ function heating(choice: 'auto' | 'self', stored: Record<string, any> = {}, esti
     return {d, store, writes, notes};
 }
 
-test('start with "auto": the offset is written once and the level is the estimate less what the curve now gives', async () => {
+test('start with "auto": the offset is written once and the base offset is the estimate less what the curve now gives', async () => {
     const {d, store, writes, notes} = heating('auto');
     await d.applyStartCurve();
     assert.deepEqual(writes, [[sProfile.autopilotFeed!.curveOffset, 6]]);
@@ -103,9 +103,9 @@ test('start with "auto": the offset is written once and the level is the estimat
     assert.deepEqual(curve.start, {day: curve.wrote, from: 3, to: 6, applied: true});
     assert.deepEqual([curve.adjusted?.from, curve.adjusted?.to, curve.offset], [3, 6, 6], 'kept for Undo');
     // The estimate less the hand-over, once: the read-back sees the offset already stored.
-    const expected = levelFor(3) + trimShiftFor(3, GAIN, DEFAULT_STEP_K);
+    const expected = baseOffsetFor(3) + trimShiftFor(3, GAIN, DEFAULT_STEP_K);
     assert.ok(Math.abs(store.get('autopilotLevel').b - expected) < 1e-9, `${store.get('autopilotLevel').b} vs ${expected}`);
-    assert.ok(Math.abs(store.get('autopilotLevel').b) < 0.2, 'about 0 left for the level');
+    assert.ok(Math.abs(store.get('autopilotLevel').b) < 0.2, 'about 0 left for the base offset');
     assert.equal(notes.length, 1);
     assert.match(notes[0], /curve\.adjusted/);
     // A second start within the month writes nothing.
@@ -113,24 +113,24 @@ test('start with "auto": the offset is written once and the level is the estimat
     assert.equal(writes.length, 1);
 });
 
-test('start with "auto" sets the level whatever the feed had stored', async () => {
+test('start with "auto" sets the base offset whatever the feed had stored', async () => {
     const {d, store} = heating('auto', {autopilotLevel: {b: 4, ring: []}});
     await d.applyStartCurve();
-    assert.ok(Math.abs(store.get('autopilotLevel').b - (levelFor(3) + trimShiftFor(3, GAIN, DEFAULT_STEP_K))) < 1e-9);
+    assert.ok(Math.abs(store.get('autopilotLevel').b - (baseOffsetFor(3) + trimShiftFor(3, GAIN, DEFAULT_STEP_K))) < 1e-9);
 });
 
-test('start with "self": nothing is written, the owner is told and Setup keeps it; the level is the estimate', async () => {
+test('start with "self": nothing is written, the owner is told and Setup keeps it; the base offset is the estimate', async () => {
     const {d, store, writes, notes} = heating('self');
     await d.applyStartCurve();
     assert.equal(writes.length, 0);
-    assert.equal(store.get('autopilotLevel').b, levelFor(3));
+    assert.equal(store.get('autopilotLevel').b, baseOffsetFor(3));
     assert.deepEqual(readCurveStore(store.get('autopilotHeatCurve')).start?.applied, false);
     assert.equal(notes.length, 1);
     assert.match(notes[0], /curve\.advise/);
 });
 
 test('start with a curve that fits, or too little history: nothing written or told', async () => {
-    for (const estimate of [{level: 0.1, te: 2, curveGain: GAIN, days: 14, ready: false}, null]) {
+    for (const estimate of [{baseOffset: 0.1, te: 2, curveGain: GAIN, days: 14, ready: false}, null]) {
         const {d, writes, notes} = heating('auto', {}, estimate);
         await d.applyStartCurve();
         assert.equal(writes.length + notes.length, 0);
@@ -145,7 +145,7 @@ test('Heating setup gets the recommendation with the target and its window', () 
     assert.equal(none.d.heatCurveStatus().recommend, null);
 });
 
-test('a curve write the pump refuses at start stores nothing: offset, level and Setup as they were', async () => {
+test('a curve write the pump refuses at start stores nothing: offset, base offset and Setup as they were', async () => {
     const {d, store, notes} = heating('auto', {autopilotLevel: {b: 4, ring: []}});
     const before = JSON.parse(JSON.stringify([...store]));
     d.writeRegister = async () => { throw new Error('Not connected to your heat pump'); };
@@ -159,8 +159,8 @@ test('a curve write the pump refuses at start stores nothing: offset, level and 
     assert.deepEqual(writes, [6]);
 });
 
-test('a later start (re-Verify) leaves the curve and a learned level alone', async () => {
-    // Started before: the flag, or a level that learned on live slots (a device from before the flag).
+test('a later start (re-Verify) leaves the curve and a learned base offset alone', async () => {
+    // Started before: the flag, or a base offset that learned on live slots (a device from before the flag).
     const learned = {b: 4, ring: [{slot: 1, target: 22.5, b: 4, shift: 0, usable: true, ti: 22.4, busy: false}]};
     for (const stored of [{autopilotHeatingRan: true, autopilotLevel: {b: 4, ring: []}}, {autopilotLevel: learned}]) {
         const {d, store, writes, notes} = heating('auto', stored);
@@ -174,23 +174,23 @@ test('a later start (re-Verify) leaves the curve and a learned level alone', asy
     assert.equal(sim.notes.length, 1);
 });
 
-test('"self" with the recommended offset already set: no raise again, the level only what is left', async () => {
+test('"self" with the recommended offset already set: no raise again, the base offset only what is left', async () => {
     // The fit's curve ran at offset 3 and wants 6; the owner has set 6 since, before the start.
     const {d, store, writes, notes} = heating('self', {autopilotHeatCurve: {choice: 'self', samples: [], offset: 6}},
-        {level: levelFor(3), te: 2, curveGain: GAIN, stepK: DEFAULT_STEP_K, fitOffset: 3, days: 14, ready: false}, 6);
+        {baseOffset: baseOffsetFor(3), te: 2, curveGain: GAIN, stepK: DEFAULT_STEP_K, fitOffset: 3, days: 14, ready: false}, 6);
     assert.deepEqual([d.heatCurveStatus().recommend.from, d.heatCurveStatus().recommend.to], [6, 6], 'Setup: the curve fits');
     await d.applyStartCurve();
     assert.deepEqual([writes.length, notes.length], [0, 0]);
     assert.equal(readCurveStore(store.get('autopilotHeatCurve')).start, undefined, 'nothing stored to raise');
-    // The level is the estimate handed over to the offset in force: about 0, not the estimate again.
+    // The base offset is the estimate handed over to the offset in force: about 0, not the estimate again.
     assert.ok(Math.abs(store.get('autopilotLevel').b) < 1e-9, `b ${store.get('autopilotLevel').b}`);
 });
 
 test('the start\'s steps and its hand-over use the same gain; no gain, no write', () => {
-    const plan = startCurve({...base, level: levelFor(3), ranBefore: false, choice: 'auto', away: false, today: 100})!;
+    const plan = startCurve({...base, baseOffset: baseOffsetFor(3), ranBefore: false, choice: 'auto', away: false, today: 100})!;
     assert.deepEqual([plan.write, plan.advice.to], [true, 6]);
-    assert.ok(Math.abs(plan.level + plan.handOver - (levelFor(3) + trimShiftFor(3, GAIN, DEFAULT_STEP_K))) < 1e-9);
-    assert.equal(startCurve({...base, level: levelFor(3), curveGain: undefined, ranBefore: false, choice: 'auto', away: false, today: 100}), undefined);
+    assert.ok(Math.abs(plan.baseOffset + plan.handOver - (baseOffsetFor(3) + trimShiftFor(3, GAIN, DEFAULT_STEP_K))) < 1e-9);
+    assert.equal(startCurve({...base, baseOffset: baseOffsetFor(3), curveGain: undefined, ranBefore: false, choice: 'auto', away: false, today: 100}), undefined);
 });
 
 test('during Away: no recommendation in Setup, nothing at a start', async () => {
@@ -202,7 +202,7 @@ test('during Away: no recommendation in Setup, nothing at a start', async () => 
 });
 
 test('the start sets the curve on the owner\'s word even the day Autopilot last wrote it: the month\'s wait is Curve check\'s', () => {
-    const at = {...base, level: levelFor(3), ranBefore: false, choice: 'auto' as const, away: false, today: 100};
+    const at = {...base, baseOffset: baseOffsetFor(3), ranBefore: false, choice: 'auto' as const, away: false, today: 100};
     assert.equal(startCurve(at)!.write, true);
     assert.equal(startCurve({...at, choice: 'self'})!.write, false, '"Tell me" only tells');
 });
@@ -210,7 +210,7 @@ test('the start sets the curve on the owner\'s word even the day Autopilot last 
 test('Heating setup, a curve too low: what the recommendation stands on, recommended the whole way', () => {
     const stepK = 1.53;
     const {d} = heating('auto', {autopilotHeatCurve: {choice: 'auto', samples: [], offset: 3}},
-        {level: 6.2 / GAIN, te: 2, curveGain: GAIN, stepK, offsets: [5, 6, 7], days: 14, ready: false, readings: 1308, windowDays: 14, heatLoss: 271.6});
+        {baseOffset: 6.2 / GAIN, te: 2, curveGain: GAIN, stepK, offsets: [5, 6, 7], days: 14, ready: false, readings: 1308, windowDays: 14, heatLoss: 271.6});
     const status = d.heatCurveStatus();
     assert.ok(Math.abs(status.recommend.supplyK - 6.2) < 1e-9);
     assert.deepEqual({...status.recommend, supplyK: undefined}, {from: 3, to: 7, target: 22.5, days: 14, needed: 7,
@@ -220,7 +220,7 @@ test('Heating setup, a curve too low: what the recommendation stands on, recomme
 
 test('Heating setup, a curve that fits: needed and recommended are the offset in force; a step not measured is NIBE\'s', () => {
     const {d} = heating('auto', {autopilotHeatCurve: {choice: 'auto', samples: [], offset: 6}},
-        {level: 0.3 / GAIN, te: 2, curveGain: GAIN, days: 9, ready: true, readings: 700, windowDays: 9}, 6);
+        {baseOffset: 0.3 / GAIN, te: 2, curveGain: GAIN, days: 9, ready: true, readings: 700, windowDays: 9}, 6);
     const rec = d.heatCurveStatus().recommend;
     assert.deepEqual([rec.from, rec.to, rec.needed, rec.days, rec.readings], [6, 6, 6, 9, 700]);
     assert.deepEqual([rec.stepK, rec.measured], [DEFAULT_STEP_K, false]);

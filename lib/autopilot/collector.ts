@@ -274,7 +274,7 @@ export class AutopilotCollector {
             insights: this.fit ? houseInsights(this.fit) : undefined};
     }
 
-    /** For the start recommendation (curve-advice.ts `startRecommendation`): the level that would
+    /** For the start recommendation (curve-advice.ts `startRecommendation`): the base offset that would
      *  hold `setpoint` on the curve as the fit has it (at `fitOffset`, the offset its newest points ran at), from the house model and the learned heat curve at the
      *  mean outdoor temperature of the last `RECOMMEND_WINDOW_DAYS` (trim.ts `comfortBias`), the
      *  curve's gain and step there, and what the fit stands on. Undefined without a model, a learned
@@ -282,7 +282,7 @@ export class AutopilotCollector {
      *  quarter-hours of the window with indoor, outdoor and heating all read (not partial);
      *  `windowDays`, the days the window spans (at most `RECOMMEND_WINDOW_DAYS`); `heatLoss`, W per
      *  K once plausible (insights.ts); `offsets`, the offsets `stepK` was measured across. Reads only. */
-    curveEstimate(setpoint: number): {level: number; te: number; curveGain: number; stepK?: number; fitOffset?: number; days: number;
+    curveEstimate(setpoint: number): {baseOffset: number; te: number; curveGain: number; stepK?: number; fitOffset?: number; days: number;
         ready: boolean; readings: number; windowDays: number; heatLoss?: number; offsets?: number[]} | undefined {
         const fit = this.fit;
         const pump = fit?.pump;
@@ -293,13 +293,13 @@ export class AutopilotCollector {
         const te = window.map((s) => this.history.get(s)!.te).filter(Number.isFinite);
         if (te.length < 96) return undefined;
         const mean = te.reduce((a, b) => a + b, 0) / te.length;
-        const level = comfortBias(fit.params, {supply: pump.supply, heatPerSupplyK: pump.heatPerSupplyK}, setpoint, mean);
+        const baseOffset = comfortBias(fit.params, {supply: pump.supply, heatPerSupplyK: pump.heatPerSupplyK}, setpoint, mean);
         const readings = window.filter((s) => {
             const v = this.history.get(s)!;
             return Number.isFinite(v.ti) && Number.isFinite(v.te) && Number.isFinite(v.qmeter) && !(v.flags & FLAG.partial);
         }).length;
         const heatLoss = houseInsights(fit)?.heatLoss;
-        return {level, te: mean, curveGain: gainBetween(fit.curve, mean - 5, mean + 5), stepK: fit.curve.offsetGain,
+        return {baseOffset, te: mean, curveGain: gainBetween(fit.curve, mean - 5, mean + 5), stepK: fit.curve.offsetGain,
             ...fit.curve.offset !== undefined ? {fitOffset: fit.curve.offset} : {}, days: fit.validDays, ready: this.readyAt !== undefined,
             readings, windowDays: Math.min(RECOMMEND_WINDOW_DAYS, Math.ceil((last - window[0] + 1) / 96)),
             ...heatLoss !== undefined ? {heatLoss} : {},
@@ -431,7 +431,7 @@ export class AutopilotCollector {
             stepK: curve?.offsetGain};
     }
 
-    /** Slot `slot`'s indoor and whether hot water ran in it, for the level (live.ts `advanceLevel`):
+    /** Slot `slot`'s indoor and whether hot water ran in it, for the base offset (live.ts `advanceBaseOffset`):
      *  history's record of exactly that slot, one source for planned and unplanned runs. `ti`
      *  undefined: no plausible reading in it. Undefined until the slot is recorded (the first poll
      *  in the next slot closes it), so a reading is never taken for a slot it does not belong to. */
