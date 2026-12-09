@@ -118,5 +118,9 @@
   {
     "at": "2026-12-09T17:10:00Z",
     "text": "Relaunch with f8023d0: room sensor devices and main 1.5.1–1.5.6 merged in; app off about 2 min"
+  },
+  {
+    "at": "2026-12-09T21:45:00Z",
+    "text": "App off: relaunch stopped it and Athom refused the restart (429); pump holds the last shift until the app is back"
   }
 ]
