@@ -22,7 +22,7 @@ the hourly check reads live only in that process's stdout, saved to a scratchpad
   check after the app is back.
 - [ ] 07:00: status in the test log; the outage marked on the Savings page through the events file.
 
-### The fix (build tomorrow, on your go)
+### The fix (approved 2026-12-09, build 2026-12-10)
 1. **Install, don't run.** `homey app install` from the worktree. The app then lives on the Homey on
    its own: it survives this Mac sleeping, the session ending and app restarts. One Athom call per
    install, none while it runs.
