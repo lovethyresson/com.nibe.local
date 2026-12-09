@@ -114,5 +114,9 @@
   {
     "at": "2026-12-09T15:00:00Z",
     "text": "Relaunch with 8dd4ae2: names only (base offset, trial strategies) and a log formatter fix; decisions unchanged"
+  },
+  {
+    "at": "2026-12-09T17:10:00Z",
+    "text": "Relaunch with f8023d0: room sensor devices and main 1.5.1–1.5.6 merged in; app off about 2 min"
   }
 ]
