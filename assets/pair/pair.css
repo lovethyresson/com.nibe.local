@@ -1126,7 +1126,6 @@ body {
 /* The Heating setup summary's group titles (setup.js `summary`). */
 .setup-shell .setup-group-title { font-size: .78em; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
     opacity: .6; margin: 1.1em 0 .5em; }
-=======
 /* ---- room sensor picker: Homey's list_devices screen, plus each unit's reading ---- */
 #nibe-pair-sensors .pair-hero-sub { text-align: center; color: var(--homey-color-text-light, #939496); }
 .sensor-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px;
