@@ -760,3 +760,12 @@ Homey serves its own stylesheets at `/css/homey.css` and `/css/homey.drivers.css
 
 **Rule:** before drawing a pairing or repair screen, read the existing views' JS for a component
 that already does it, and render mocks with Homey's real CSS plus `pair.css`, not a copy.
+
+## Find every Homey CLI caller, not just the ones named "homey" (2026-12-09)
+**Correction:** asked repeatedly what was using the Homey CLI, I checked sessions, open connections, `ps`
+and launchd entries filtered on "homey|athom", and missed `local.nibe-logger`, the same launchd job that
+caused the 20 Nov lockout. Its label has no "homey" in it, and its CLI calls are short, so `ps` and `lsof`
+never caught one in flight. Meanwhile I blamed mcr and the user's browser tabs.
+**Rule:** on any Athom 429, first run `launchctl list | grep -v com.apple` and read every user job's script,
+plus `crontab -l`; grep script contents for `homey`, not job names. Check memory for a past cause before
+theorising: this one was written down.
