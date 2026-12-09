@@ -3,11 +3,11 @@
  *  and used offline only (dev/trial-hot-water.ts): nothing here runs on the heat pump. The live
  *  planner stays hotwater-shadow.ts / hotwater-planner.ts.
  *
- *  B, "night heating plus top-ups" (roadmap hw-night-base): heat in the cheapest night block to
- *  what the morning needs, then one top-up in the cheapest slot before the tank would run under
- *  the minimum, sized to reach the next night. C, the owner's last Flow ("Hot water", v2, before
- *  15 Nov 2026): under 50 L and a cheap hour by its rules, More hot water to the pump's own stop.
- *  Both rescue under the minimum at once. */
+ *  Night + top-ups (roadmap hw-night-base): heat in the cheapest night block to what the morning
+ *  needs, then one top-up in the cheapest slot before the tank would run under the minimum, sized
+ *  to reach the next night. Your Flow, the owner's last Flow ("Hot water", v2, before 15 Nov 2026):
+ *  under 50 L and a cheap hour by its rules, More hot water to the pump's own stop. Both rescue
+ *  under the minimum at once. */
 import {ChargeModel, DayType, KWH_PER_LITRE, StandingLoss, copAt, chargeRate, lossAt} from './hotwater-learner';
 import {MIN_CHARGE_KWH, TankSpec, heatAt, tempOf} from './hotwater-planner';
 import {SLOT_MS} from './prices';
@@ -140,7 +140,7 @@ function hourRanks(slots: SimSlot[], from: number, to: number): Map<string, numb
 
 const hourKey = (s: SimSlot) => `${s.date} ${s.hour}`;
 
-/** C: the owner's Flow. Under 50 L (and not already heating): working days, the cheapest hour of
+/** Your Flow: the owner's Flow. Under 50 L (and not already heating): working days, the cheapest hour of
  *  21–06 at night and one of the day's 3 cheapest hours from 06 to 21; days off, the cheapest hour
  *  of 22–06 and any hour 06–22 but the day's 3 dearest. More hot water heats to the pump's stop.
  *  The Flow had no rescue on working days; under the minimum it waits for its next cheap hour. */
@@ -159,7 +159,7 @@ export function flowPolicy(stopC: number, thresholdLitres = 50): Policy {
     };
 }
 
-/** B: night heating plus top-ups.
+/** Night + top-ups: night heating plus top-ups.
  *  - Night: heat to cover the minimum, the rest of the night and the morning (to 12:00) at the
  *    forecast, never more, starting in the cheapest block long enough to get there that still
  *    starts before the forecast takes the tank under the minimum.

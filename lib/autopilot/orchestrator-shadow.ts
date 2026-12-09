@@ -38,7 +38,7 @@ export interface HeatingCall {
     trust: number;
 }
 
-/** Hot water's step input this slot, the charges it published (on a trial B day, B's) and its own
+/** Hot water's step input this slot, the charges it published (on a trial Night + top-ups day, that policy's) and its own
  *  plan as the live step made it (absent in a test: then it is made again from `input`). */
 export interface HotwaterCall {
     slot: number;
@@ -150,7 +150,7 @@ export function orchestrate(heating: HeatingCall, hotwater: HotwaterCall, time: 
     const strip = ({plan: _plan, ...s}: Scored & {plan: unknown}): Scored =>
         ({...s, hotwaterKr: r2(s.hotwaterKr), heatingKr: r2(s.heatingKr), totalKr: r2(s.totalKr)});
     // Heat left at the horizon's end, credited alike to both: today's is known when its charges are
-    // hot water's own plan (A), not on a trial B day; then neither gets the credit.
+    // hot water's own plan (the Planner's), not on a trial Night + top-ups day; then neither gets the credit.
     const own = hotwater.own ?? hotwaterShadowStep(hotwater.input);
     const same = !('skip' in own) && JSON.stringify(own.charges.map((c) => c.at)) === JSON.stringify(hotwater.charges.map((c) => c.at));
     if (same) {

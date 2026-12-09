@@ -699,14 +699,14 @@ the pump itself reads and say the threshold is the owner's setting; keep "what t
 ## Hot water "before Autopilot" is the owner's Flow (2026-12-07)
 
 On this house the hot water baseline is the maintainer's own Flow, not the pump's built-in schedule. In the
-trial replay that is strategy C. Compare Autopilot's hot water against C, and never call the baseline "the
+trial replay that is the "your Flow" strategy. Compare Autopilot's hot water against your Flow, and never call the baseline "the
 pump's own schedule". The 28 Nov analysis (tasks/hotwater-savings-analysis.md) used that wrong label too.
 
 ## The Flow's "shortfall" is not a real cost (2026-12-07)
 
-The replay counts kWh the Flow (C) would not have delivered when the simulated tank hits empty. In practice
+The replay counts kWh your Flow would not have delivered when the simulated tank hits empty. In practice
 the tank did run out at times, and the owner pressed for hot water when they needed it. That is a comfort
-cost, not kWh to price in. Compare Autopilot with C's real cost, and count run-outs as events beside it.
+cost, not kWh to price in. Compare Autopilot with your Flow's real cost, and count run-outs as events beside it.
 
 ## Read the takeover before reasoning about pump hot water settings (2026-12-07)
 

@@ -207,7 +207,7 @@ The trace is a rolling file, so it needs saving daily to build a longer record.
 
 Source: myUplink History CSV exports of BT6 and BT7, 7–16 Nov (myUplink keeps about a month without
 Premium), change-logged, in the session scratchpad. Prices from the Autopilot history (from 10 Nov).
-"Before Autopilot" is the owner's Flow (C), not the pump's own schedule.
+"Before Autopilot" is the owner's Flow ("your Flow" in the trial), not the pump's own schedule.
 
 - **Flow, 7–14 Nov:** 11 runs in 8 days. The tank top fell under 40 °C four times: two nights (10 h and
   5 h) that waited for the cheap night run (not needed), and two that ended with a run outside the cheap

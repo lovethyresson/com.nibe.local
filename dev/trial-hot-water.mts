@@ -1,12 +1,12 @@
 // Maintainer tool (not shipped). The hot water trial: three strategies on the same real water use.
 // Reads only: the hot water log the app writes on the Homey (…shadow.jsonl, with its …model.json).
 //
-//   A measured  what ran (Autopilot's planner), from the log: the pump's power while charging
-//               times the slot's price.
-//   A simulated the live planner (`autopilotCharge`) driving the simulated tank: how far the tank
-//               simulation is from A measured is the error bar on B and C.
-//   B           night heating plus top-ups (hotwater-strategies.ts `nightTopUpPolicy`).
-//   C           the owner's last Flow (`flowPolicy`): under 50 L, a cheap hour by its rules.
+//   Planner measured   what ran (Autopilot's own planner), from the log: the pump's power while
+//                      charging times the slot's price.
+//   Planner simulated  the live planner (`autopilotCharge`) driving the simulated tank: how far the
+//                      tank simulation is from Planner measured is the error bar on the other two.
+//   Night + top-ups    night heating plus top-ups (hotwater-strategies.ts `nightTopUpPolicy`).
+//   your Flow          the owner's last Flow (`flowPolicy`): under 50 L, a cheap hour by its rules.
 //
 // Draws come from the log: each slot's fall in stored heat, plus the heat a running charge put in
 // (from the heat counter, `tankHeatIn`), less the standing loss. The forecast the policies plan on
@@ -122,7 +122,7 @@ const forecast = (k: number) => {
     return byHour[s.hour] * 0.25;
 };
 
-// A simulated: the live planner on the simulated tank, with the live start cap (3 a day until 30 Nov).
+// Planner simulated: the live planner on the simulated tank, with the live start cap (3 a day until 30 Nov).
 const prices = new Map(slots.map((s) => [s.at / SLOT_MS, {price: s.price, spot: 0}]));
 const capped = (cap: number, p: Policy): Policy => {
     const starts = new Map<string, number>();
@@ -146,9 +146,9 @@ const firstRow = rows.find((r) => Date.parse(r.at) === slots[0].at) ?? rows[0];
 const start = firstRow.litres! * KWH_PER_LITRE;
 const dates = [...measured.keys()].filter((d) => slots.filter((s) => s.date === d).length >= 92);
 // Calibration: neither the litres estimate nor the heat counter measures the water used, so the
-// draws are scaled once, until the planner on the simulated tank uses the electricity A really
-// used over the whole period. B and C are then judged against A simulated, day by day on the same
-// draws (paired), so an error in the draws' size hits all three alike.
+// draws are scaled once, until the planner on the simulated tank uses the electricity the Planner
+// really used over the whole period. Night + top-ups and your Flow are then judged against Planner
+// simulated, day by day on the same draws (paired), so an error in the draws' size hits all three alike.
 const base = slots.map((s) => s.draw);
 // Each day starts from the real tank at its first slot (the log's litres), so a day is judged on its
 // own decisions, not on where an earlier simulated day left the tank. The policy still sees the
@@ -176,34 +176,35 @@ for (let i = 0; i < 8; i++) {
     if (!(el > 0)) break;
     scale *= measuredEl / el;
 }
-console.log(`Draws scaled ×${scale.toFixed(2)} so A simulated uses A's measured ${measuredEl.toFixed(1)} kWh.`);
+console.log(`Draws scaled ×${scale.toFixed(2)} so Planner simulated uses Planner measured's ${measuredEl.toFixed(1)} kWh.`);
 const results = {
-    aSim: run(capped(3, planner), scale),
-    b: run(capped(8, nightTopUpPolicy()), scale),
-    c: run(flowPolicy(flowStop), scale),
+    plannerSim: run(capped(3, planner), scale),
+    nightTopUps: run(capped(8, nightTopUpPolicy()), scale),
+    flow: run(flowPolicy(flowStop), scale),
 };
 
 const f = (v: number, d = 1) => v.toFixed(d).padStart(6);
 const cell = (r?: DayResult) => r ? `${f(r.cost)} kr ${f(r.el)} kWh ${String(r.starts).padStart(2)} st ${f(r.minLitres, 0)} L${r.unmet > 0.05 ? ` ${r.unmet.toFixed(1)} short` : ''}` : '';
 console.log(`Trial from ${from}: ${slots.length} slots, ${gaps} gaps. Tank ${tank.litres} L, minimum ${sim.reserveLitres} L, Flow stop ${flowStop} °C.`);
-console.log(`date        A measured           | A simulated                     | B night + top-ups               | C your Flow`);
-const sum = {a: 0, aSim: 0, b: 0, c: 0, aEl: 0, aSimEl: 0, bEl: 0, cEl: 0, aShort: 0, bShort: 0, cShort: 0, aStarts: 0, bStarts: 0, cStarts: 0};
+console.log(`date        Planner measured     | Planner simulated               | Night + top-ups                 | your Flow`);
+const sum = {planner: 0, plannerSim: 0, nightTopUps: 0, flow: 0, plannerEl: 0, plannerSimEl: 0, nightTopUpsEl: 0, flowEl: 0,
+    plannerSimShort: 0, nightTopUpsShort: 0, flowShort: 0, plannerSimStarts: 0, nightTopUpsStarts: 0, flowStarts: 0};
 for (const d of dates) {
-    const m = measured.get(d)!, a = results.aSim.get(d), b = results.b.get(d), c = results.c.get(d);
-    console.log(`${d}  ${f(m.cost)} kr ${f(m.el)} kWh | ${cell(a)} | ${cell(b)} | ${cell(c)}`);
-    sum.a += m.cost; sum.aEl += m.el; sum.aSim += a?.cost ?? 0; sum.aSimEl += a?.el ?? 0;
-    sum.b += b?.cost ?? 0; sum.bEl += b?.el ?? 0; sum.c += c?.cost ?? 0; sum.cEl += c?.el ?? 0;
-    sum.aShort += a?.unmet ?? 0; sum.bShort += b?.unmet ?? 0; sum.cShort += c?.unmet ?? 0;
-    sum.aStarts += a?.starts ?? 0; sum.bStarts += b?.starts ?? 0; sum.cStarts += c?.starts ?? 0;
+    const m = measured.get(d)!, plannerSim = results.plannerSim.get(d), nightTopUps = results.nightTopUps.get(d), flow = results.flow.get(d);
+    console.log(`${d}  ${f(m.cost)} kr ${f(m.el)} kWh | ${cell(plannerSim)} | ${cell(nightTopUps)} | ${cell(flow)}`);
+    sum.planner += m.cost; sum.plannerEl += m.el; sum.plannerSim += plannerSim?.cost ?? 0; sum.plannerSimEl += plannerSim?.el ?? 0;
+    sum.nightTopUps += nightTopUps?.cost ?? 0; sum.nightTopUpsEl += nightTopUps?.el ?? 0; sum.flow += flow?.cost ?? 0; sum.flowEl += flow?.el ?? 0;
+    sum.plannerSimShort += plannerSim?.unmet ?? 0; sum.nightTopUpsShort += nightTopUps?.unmet ?? 0; sum.flowShort += flow?.unmet ?? 0;
+    sum.plannerSimStarts += plannerSim?.starts ?? 0; sum.nightTopUpsStarts += nightTopUps?.starts ?? 0; sum.flowStarts += flow?.starts ?? 0;
 }
-console.log(`total       ${f(sum.a)} kr ${f(sum.aEl)} kWh | ${f(sum.aSim)} kr ${f(sum.aSimEl)} kWh | ${f(sum.b)} kr ${f(sum.bEl)} kWh | ${f(sum.c)} kr ${f(sum.cEl)} kWh`);
+console.log(`total       ${f(sum.planner)} kr ${f(sum.plannerEl)} kWh | ${f(sum.plannerSim)} kr ${f(sum.plannerSimEl)} kWh | ${f(sum.nightTopUps)} kr ${f(sum.nightTopUpsEl)} kWh | ${f(sum.flow)} kr ${f(sum.flowEl)} kWh`);
 // Water not delivered, made up at the period's mean price and the tank's COP: what a strategy that
 // leaves the tank empty would really have cost to give the same water.
 const meanPrice = slots.reduce((a, s) => a + s.price, 0) / slots.length;
 const fair = (cost: number, short: number) => cost + short / model.charge.cop * meanPrice;
-console.log(`starts      A sim ${sum.aStarts}, B ${sum.bStarts}, C ${sum.cStarts}`);
-console.log(`not delivered (kWh heat)  A sim ${sum.aShort.toFixed(1)}, B ${sum.bShort.toFixed(1)}, C ${sum.cShort.toFixed(1)}`);
-console.log(`with the shortfall made up  A sim ${fair(sum.aSim, sum.aShort).toFixed(1)} kr, B ${fair(sum.b, sum.bShort).toFixed(1)} kr, C ${fair(sum.c, sum.cShort).toFixed(1)} kr`);
+console.log(`starts      Planner simulated ${sum.plannerSimStarts}, Night + top-ups ${sum.nightTopUpsStarts}, your Flow ${sum.flowStarts}`);
+console.log(`not delivered (kWh heat)  Planner simulated ${sum.plannerSimShort.toFixed(1)}, Night + top-ups ${sum.nightTopUpsShort.toFixed(1)}, your Flow ${sum.flowShort.toFixed(1)}`);
+console.log(`with the shortfall made up  Planner simulated ${fair(sum.plannerSim, sum.plannerSimShort).toFixed(1)} kr, Night + top-ups ${fair(sum.nightTopUps, sum.nightTopUpsShort).toFixed(1)} kr, your Flow ${fair(sum.flow, sum.flowShort).toFixed(1)} kr`);
 if (process.argv.includes('--draws')) {
     const byDay = new Map<string, {draw: number; produced: number; minL: number; maxL: number}>();
     for (let i = 0; i < rows.length; i++) {
@@ -225,9 +226,9 @@ for (const s of slots) { const n = typeCount.get(s.date) ?? {working: 0, free: 0
 const dayTypeOf = (date: string): DayType => { const n = typeCount.get(date); return n && n.free > n.working ? 'free' : 'working'; };
 if (out) fs.writeFileSync(out, JSON.stringify({from, scale: r2(scale, 3), meanPrice: r2(slots.reduce((a, s) => a + s.price, 0) / slots.length, 3), cop: model.charge.cop,
     days: dates.map((d) => ({date: d, inControl: trialArm(TRIAL_FROM, d, dayTypeOf), metered: r2(meteredByDay.get(d), 0), measured: {kr: r2(measured.get(d)!.cost), kWh: r2(measured.get(d)!.el)},
-        a: pack(results.aSim.get(d)), b: pack(results.b.get(d)), c: pack(results.c.get(d))}))}, null, 1));
+        planner: pack(results.plannerSim.get(d)), nightTopUps: pack(results.nightTopUps.get(d)), flow: pack(results.flow.get(d))}))}, null, 1));
 
-// --variants: A with the minimum switched off, or rescues paused in a window, against the Flow, on
+// --variants: the Planner with the minimum switched off, or rescues paused in a window, against the Flow, on
 // the same scaled draws. A run-out is a day whose tank reached empty.
 if (process.argv.includes('--variants')) {
     const pausing = (p: Policy, from: number, to: number): Policy => (v) => {
@@ -242,13 +243,13 @@ if (process.argv.includes('--variants')) {
         console.log(`${name.padEnd(34)} ${f(sum('cost'))} kr ${f(sum('el'))} kWh ${String(sum('starts')).padStart(3)} starts ${String(sum('rescues')).padStart(3)} rescues  run-outs ${ds.filter((x) => x.minLitres <= 0.5).length} days`);
     };
     const withReserve = (litres: number): Policy => (v) => planner({...v, sim: {...v.sim, reserveLitres: litres}});
-    row('A as built (minimum 40 L)', run(capped(3, planner), scale));
-    row('A, minimum off', run(capped(3, withReserve(0)), scale));
-    row('A, minimum 20 L', run(capped(3, withReserve(20)), scale));
-    row('A, rescues paused 22-06', run(capped(3, pausing(planner, 22, 6)), scale));
-    row('A, rescues paused 17-22', run(capped(3, pausing(planner, 17, 22)), scale));
-    row('A, rescues paused 06-22', run(capped(3, pausing(planner, 6, 22)), scale));
-    row('Flow (C)', run(flowPolicy(flowStop), scale));
+    row('Planner as built (minimum 40 L)', run(capped(3, planner), scale));
+    row('Planner, minimum off', run(capped(3, withReserve(0)), scale));
+    row('Planner, minimum 20 L', run(capped(3, withReserve(20)), scale));
+    row('Planner, rescues paused 22-06', run(capped(3, pausing(planner, 22, 6)), scale));
+    row('Planner, rescues paused 17-22', run(capped(3, pausing(planner, 17, 22)), scale));
+    row('Planner, rescues paused 06-22', run(capped(3, pausing(planner, 6, 22)), scale));
+    row('your Flow', run(flowPolicy(flowStop), scale));
 }
 
 // --grid: the planner over floors × shortfall prices × planned-day blends, on the same scaled draws.

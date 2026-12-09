@@ -316,7 +316,7 @@ export function chargeRate(charge: ChargeModel, storedKwh: number): number {
 /** Minutes a charge takes from `fromKwh` stored to `toKwh` at the learned rate (`chargeRate`), with
  *  no water drawn meanwhile: how long the compressor is on hot water. A run counted as the slots
  *  the tank stays under its target, with the forecast draws taken off, never ends near full where
- *  the net gain is below the use: B's runs to 56 °C were booked at 10–17 h, and heating planned a
+ *  the net gain is below the use: Night + top-ups' runs to 56 °C were booked at 10–17 h, and heating planned a
  *  day without heat around them. This rate matches the pump: 177 L → 56 °C in 1 h 10 (measured
  *  1 h 30, 6 Dec), 57 L → 56 °C in 1 h 55 (measured 1 h 45, 4 Dec). */
 export function chargeMinutes(charge: ChargeModel, fromKwh: number, toKwh: number): number {

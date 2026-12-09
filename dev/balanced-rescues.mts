@@ -66,7 +66,7 @@ for (let li = 0; li < lines.length; li++) {
     const t = clock(l.slot * SLOT_MS);
     const when = `${t.date} ${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
     const r = run(l.slot);
-    const real = r.n ? ` | the run: ${r.kwh.toFixed(1)} kWh, ${r.cost.toFixed(2)} kr` : ' | no run followed (a B day or a short stretch)';
+    const real = r.n ? ` | the run: ${r.kwh.toFixed(1)} kWh, ${r.cost.toFixed(2)} kr` : ' | no run followed (a Night + top-ups day or a short stretch)';
     paid += r.cost;
     if (!w) { heats++; console.log(when, `${Math.round(l.litres)} L  Balanced heats now${info}${real}`); continue; }
     waits++;

@@ -16,7 +16,7 @@ import {TankCapabilities, fetchTankInsights, pointsFromInsights} from './hotwate
 import {DEFAULT_RESERVE_LITRES, MIN_CHARGE_KWH, Plan, SLOT_H, TankSpec, drawsFor, heatAt, plan, plannedHours, reserveKwh} from './hotwater-planner';
 import {preheatAdders} from './orchestrator';
 import {COMFORT_RULES, DEFAULT_HOTWATER_COMFORT, HotwaterComfort} from './hotwater-comfort';
-import {BCharge, TRIAL_SETTING, bPlan, trialArm} from './hotwater-trial'; // TEMP(hw trial)
+import {NightTopUpsCharge, TRIAL_SETTING, nightTopUpsPlan, trialArm} from './hotwater-trial'; // TEMP(hw trial)
 import {moneyText} from './savings';
 import {appendLine, daysLogName, deleteHistory, loadJson, modelFileName, saveJson, shadowLogName, trimLines} from './store-file';
 import {DAYS_KEPT, DayAcc, EveningForecast, LateEvening, daySample} from './hotwater-days';
@@ -895,7 +895,7 @@ export interface HotwaterHooks {
     /** The plan round (orchestrator.ts): the slots from `slot` heating pre-heats in, and this
      *  slot's planned charges, published after each replan. */
     preheat?(slot: number): Set<number> | undefined;
-    /** With the step's input and hot water's own plan (on a trial B day not the charges), for the orchestrator shadow (orchestrator-shadow.ts): read only. */
+    /** With the step's input and hot water's own plan (on a trial Night + top-ups day not the charges), for the orchestrator shadow (orchestrator-shadow.ts): read only. */
     replanned?(charges: ChargeFacts[], input: ShadowStepInput, own?: {charges: ChargeFacts[]; stored: number[]}): void;
     /** What setup asked a home with a short history, the learner's prior; undefined if not asked. */
     household(): Household | undefined;
@@ -1460,21 +1460,23 @@ export class HotwaterAutopilot {
         }
         if (this.rescueWarnedOn !== undefined && this.rescueWarnedOn !== input.clock(at).date) this.showBlocked(undefined, input.clock(at).date);
         this.watchDay(input);
-        const b = this.trialB(input, at); // TEMP(hw trial)
-        this.morning(input, b);
+        const nightTopUps = this.trialNightTopUps(input, at); // TEMP(hw trial)
+        this.morning(input, nightTopUps);
         this.adoptPlan(input);
         // The legionella run first: a slot it starts in has no other start.
         this.watchLegionella(input, at).catch((error) => this.log('Autopilot hot water: legionella run failed:', error?.message ?? error))
-            .then(() => this.watchStarts(input, at, b))
+            .then(() => this.watchStarts(input, at, nightTopUps))
             .catch((error) => this.log('Autopilot hot water: start failed:', error?.message ?? error));
-        // TEMP(hw trial): B charges to its own target; no mid-charge raise on a B day.
-        if (!b) this.watchExtend(input, at).catch((error) => this.log('Autopilot hot water: extending the charge failed:', error?.message ?? error));
+        // TEMP(hw trial): Night + top-ups heats to its own target; no mid-charge raise on its day.
+        if (!nightTopUps) this.watchExtend(input, at).catch((error) => this.log('Autopilot hot water: extending the charge failed:', error?.message ?? error));
         const ctx = this.slotContext(input, at);
         this.recordDay(input, at, ctx);
         const planned = hotwaterShadowStep(input);
-        // TEMP(hw trial): on a B day, heating plans around B's charges and the status shows B's next.
-        const out: ShadowStep = b && !('skip' in planned)
-            ? {...planned, charges: this.bFacts(b), next: planned.entry.charging ? planned.next : this.bFacts(b)[0]} : planned;
+        // TEMP(hw trial): on a Night + top-ups day, heating plans around its charges and the status
+        // shows its next.
+        const out: ShadowStep = nightTopUps && !('skip' in planned)
+            ? {...planned, charges: this.nightTopUpsFacts(nightTopUps),
+                next: planned.entry.charging ? planned.next : this.nightTopUpsFacts(nightTopUps)[0]} : planned;
         this.showStatus(input, out);
         // No prices blocks the plan until a plan is made again; other skips change nothing.
         const noPrices = 'skip' in out && out.skip === 'no prices';
@@ -1545,10 +1547,10 @@ export class HotwaterAutopilot {
     /** A charge Autopilot starts now (in a test run, would start), and one the pump started on
      *  its own since the last slot. A would-be start is told once per planned run, not every slot
      *  until the planner's moment passes. */
-    /** TEMP(hw trial): B's charges when today is a B day of the trial (live only), else undefined.
-     *  A's plan still runs and is logged; on a B day B decides the starts, what heating plans
-     *  around, and the next charge shown. */
-    private trialB(input: ShadowStepInput, at: number): BCharge[] | undefined {
+    /** TEMP(hw trial): Night + top-ups' charges when today is a Night + top-ups day of the trial
+     *  (live only), else undefined. The Planner's plan still runs and is logged; on a Night + top-ups
+     *  day that policy decides the starts, what heating plans around, and the next charge shown. */
+    private trialNightTopUps(input: ShadowStepInput, at: number): NightTopUpsCharge[] | undefined {
         if (this.shadow || !this.model?.charge) return undefined;
         const set = this.homey.settings?.get?.(TRIAL_SETTING);
         const from = typeof set === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(set) ? set : undefined;
@@ -1557,36 +1559,36 @@ export class HotwaterAutopilot {
         const arm = trialArm(from, date, (d) => dayTypeAt(types, Date.parse(`${d}T12:00:00Z`), input.clock));
         if (from && date >= from && this.trialLogged !== date) {
             this.trialLogged = date;
-            this.log(`Autopilot hot water trial: today is ${arm === 'B' ? 'B, night heating plus top-ups' : 'A, the planner'}.`);
+            this.log(`Autopilot hot water trial: today is a ${arm === 'nightTopUps' ? 'Night + top-ups' : 'Planner'} day.`);
         }
-        if (arm !== 'B' || !Number.isFinite(input.now.litres)) return undefined;
+        if (arm !== 'nightTopUps' || !Number.isFinite(input.now.litres)) return undefined;
         const running = (input.now.powerW ?? 0) > 0;
         const stop = input.now.more ? input.now.largeStopC : input.now.stopC;
-        return bPlan({slot: input.slot, prices: input.prices, clock: input.clock, model: this.model, tank: input.tank,
+        return nightTopUpsPlan({slot: input.slot, prices: input.prices, clock: input.clock, model: this.model, tank: input.tank,
             storedKwh: input.now.litres! * KWH_PER_LITRE, reserveLitres: input.reserveLitres ?? DEFAULT_RESERVE_LITRES,
             maxC: input.maxC ?? MAX_C, dayTypeOf: input.dayTypeOf ?? (() => 'working'),
             runningToKwh: running && Number.isFinite(stop) ? heatAt(input.tank, stop!) : undefined, noStartBefore: input.noStartBefore});
     }
 
-    /** TEMP(hw trial): B's charges in the plan's shape, for heating, the status line and the cost plan. */
-    private bFacts(b: BCharge[]): ChargeFacts[] {
+    /** TEMP(hw trial): Night + top-ups' charges in the plan's shape, for heating, the status line and the cost plan. */
+    private nightTopUpsFacts(nightTopUps: NightTopUpsCharge[]): ChargeFacts[] {
         const kw = this.model?.charge?.kw ?? 2;
-        return b.map((c) => ({at: c.at, targetC: c.targetC, minutes: c.minutes, price: c.price, surplusShare: 0,
+        return nightTopUps.map((c) => ({at: c.at, targetC: c.targetC, minutes: c.minutes, price: c.price, surplusShare: 0,
             cost: c.price * kw * c.minutes / 60, reason: c.reason}));
     }
 
-    /** TEMP(hw trial): the morning plan with B's charges of the next 24 h in place of A's. */
-    private bDaily(d: DailyPlan, b: BCharge[], input: ShadowStepInput): DailyPlan {
+    /** TEMP(hw trial): the morning plan with Night + top-ups' charges of the next 24 h in place of the Planner's. */
+    private nightTopUpsDaily(d: DailyPlan, nightTopUps: NightTopUpsCharge[], input: ShadowStepInput): DailyPlan {
         const end = input.slot * SLOT_MS + 24 * HOUR;
-        const charges = this.bFacts(b.filter((c) => c.at < end));
+        const charges = this.nightTopUpsFacts(nightTopUps.filter((c) => c.at < end));
         return {...d, charges, cost: charges.reduce((a, c) => a + c.cost, 0), chargeDates: charges.map((c) => input.clock(c.at).date)};
     }
 
-    /** TEMP(hw trial): B's first charge as the start event when it is due in this slot. */
-    private bStart(input: ShadowStepInput, at: number, b: BCharge[]): ChargeEvent | {skip: string} {
-        const c = b[0];
+    /** TEMP(hw trial): Night + top-ups' first charge as the start event when it is due in this slot. */
+    private nightTopUpsStart(input: ShadowStepInput, at: number, nightTopUps: NightTopUpsCharge[]): ChargeEvent | {skip: string} {
+        const c = nightTopUps[0];
         if ((input.now.powerW ?? 0) > 0 || !c || c.at > at) return {skip: 'no start'};
-        // The day's mean price as A's start says it (`chargesOf`): the known prices of the next 24 h.
+        // The day's mean price as the Planner's start says it (`chargesOf`): the known prices of the next 24 h.
         const day: number[] = [];
         for (let k = input.slot; k < input.slot + DAY_MS / SLOT_MS; k++) { const p = input.prices.get(k)?.price; if (p !== undefined) day.push(p); }
         const meanPrice = day.length ? round(day.reduce((a, p) => a + p, 0) / day.length) : undefined;
@@ -1594,14 +1596,14 @@ export class HotwaterAutopilot {
             litres: round(input.now.litres!, 0), top: input.now.top, reserveLitres: input.reserveLitres ?? DEFAULT_RESERVE_LITRES};
     }
 
-    private async watchStarts(input: ShadowStepInput, at: number, b?: BCharge[]) {
+    private async watchStarts(input: ShadowStepInput, at: number, nightTopUps?: NightTopUpsCharge[]) {
         const charging = (input.now.powerW ?? 0) > 0;
         if (charging && this.wasCharging === false && at - this.autopilotStartedAt > 2 * SLOT_MS)
             this.chargeStarted(pumpCharge(at, input.now, input.reserveLitres ?? DEFAULT_RESERVE_LITRES, this.morningPlan, this.events));
         if (input.now.powerW !== undefined) this.wasCharging = charging;
         if (at < this.wouldRunUntil || this.starting) return;
-        // TEMP(hw trial): on a B day, B's first charge, when it is due now, is the start.
-        const e = b ? this.bStart(input, at, b) : autopilotCharge(input, this.morningPlan, this.events);
+        // TEMP(hw trial): on a Night + top-ups day, its first charge, when it is due now, is the start.
+        const e = nightTopUps ? this.nightTopUpsStart(input, at, nightTopUps) : autopilotCharge(input, this.morningPlan, this.events);
         if ('skip' in e) {
             this.leverSkip = undefined;
             return;
@@ -1930,12 +1932,12 @@ export class HotwaterAutopilot {
 
     /** Once a day at DAILY_HOUR: the charges since the last morning, then what the day's plan is
      *  and what it rests on, to the log and the timeline. */
-    private morning(input: ShadowStepInput, b?: BCharge[]) {
+    private morning(input: ShadowStepInput, nightTopUps?: NightTopUpsCharge[]) {
         const {date, hour} = input.clock(input.slot * SLOT_MS);
         if (hour !== DAILY_HOUR || this.dailySent === date) return;
         const planned = dailyPlan(input);
-        // TEMP(hw trial): on a B day the message tells B's charges for the next 24 h.
-        const d = b && !('skip' in planned) ? this.bDaily(planned, b, input) : planned;
+        // TEMP(hw trial): on a Night + top-ups day the message tells its charges for the next 24 h.
+        const d = nightTopUps && !('skip' in planned) ? this.nightTopUpsDaily(planned, nightTopUps, input) : planned;
         if ('skip' in d) return this.log(`Autopilot hot water: no morning plan (${d.skip}).`);
         this.dailySent = date;
         this.scoreDay(input);

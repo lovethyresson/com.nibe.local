@@ -8,7 +8,7 @@ Open work first. What has shipped is in the commits and in the **Releases** tabl
 
 Mock: tasks/hw-profiles-mock.png. Same ids as heating (`comfortable`, `save_some`, `save_most`), stored on the
 Hot water device as `autopilotHotwaterComfort`. **Default `comfortable` = today's behaviour exactly**, so the
-running A/B trial and the heating weeks are untouched until the owner picks another. No switching before 21 Dec.
+running hot water trial (Planner vs Night + top-ups) and the heating weeks are untouched until the owner picks another. No switching before 21 Dec.
 
 | | Plans for (draw blend) | Charge top (`maxC`) | Below the minimum |
 |---|---|---|---|
@@ -333,7 +333,7 @@ allows somewhat longer or deeper ease-offs.
 - [x] Wired read-only beside the plan round; log `/userdata/orchestrator-shadow-<host>.jsonl`.
 - [x] Joint replay mode `v3`: within ±0.5 % of today on 27–29 Nov.
 - [x] Relaunched 2026-11-30 12:34 UTC (apprun79, d05ef20); first round 13:46 local, 103 ms.
-- [x] Hot water trial setting set to 2026-12-03 on the maintainer's Homey (2026-12-03, ahead of the planned 2026-12-07; the orchestrator shadow keeps running). First B day Fri 4 Dec.
+- [x] Hot water trial setting set to 2026-12-03 on the maintainer's Homey (2026-12-03, ahead of the planned 2026-12-07; the orchestrator shadow keeps running). First Night + top-ups day Fri 4 Dec.
 - [ ] Find why each round's score predicts ~2 kr the closed loop doesn't realize, before any switch-over.
 
 ## Before the release: drop temporary test code
@@ -361,10 +361,11 @@ listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0
   shifted by the −14 K hand-over, so the level read a −4.4 K gap and fell. Remove once it has run.
 
 - [ ] **TEMP(hw trial)**, added 2026-11-30 (`lib/autopilot/hotwater-trial.ts`, wired in
-  `lib/autopilot/hotwater-shadow.ts` at `trialB`, `bFacts`, `bDaily`, `bStart`): from the app
-  setting `autopilotHotwaterTrial` (a date, set by hand on the test Homey only), alternate days per day type let B (night heating plus
-  top-ups) decide hot water starts through A's lever. Scored offline by `dev/trial-hot-water.mts`.
-  Remove (or promote B) when the trial is decided.
+  `lib/autopilot/hotwater-shadow.ts` at `trialNightTopUps`, `nightTopUpsFacts`, `nightTopUpsDaily`,
+  `nightTopUpsStart`): from the app setting `autopilotHotwaterTrial` (a date, set by hand on the test
+  Homey only), alternate days per day type let Night + top-ups (night heating plus top-ups) decide hot
+  water starts through the Planner's lever. Scored offline by `dev/trial-hot-water.mts`.
+  Remove (or promote Night + top-ups) when the trial is decided.
 
 - [ ] **TEMP(settle restart)**, added 2026-11-28 (`lib/device.ts`, `onInit`): restarts Getting
   started from that day and dates savings from then, once (store flag `autopilotSettleRestart`),
@@ -390,9 +391,10 @@ listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0
 
 ## Autopilot hot water: built, live on the maintainer's Homey (2026-11-08 on, [docs/autopilot-hot-water.md](../docs/autopilot-hot-water.md))
 
-- [x] **B's first day (4 Dec, TEMP hw trial)**: B started at 06:00 to 56 °C for 2.5 h into the morning peak
-  (the tank read 57 L; A's plan would also have started, about 7.2 kWh for 12.44 kr). Its message said
-  "Today's average: 0.00 kr": `bStart` never set the day's mean; fixed. B's daytime top-up covers the
+- [x] **Night + top-ups' first day (4 Dec, TEMP hw trial)**: Night + top-ups started at 06:00 to 56 °C for 2.5 h
+  into the morning peak (the tank read 57 L; the Planner's plan would also have started, about 7.2 kWh for
+  12.44 kr). Its message said "Today's average: 0.00 kr": `bStart` (now `nightTopUpsStart`) never set the
+  day's mean; fixed. Night + top-ups' daytime top-up covers the
   forecast through the next night; replayed against "until the night opens" and "until the cheapest night
   hour" over 27 Nov–3 Dec: 103.5 / 101.7 / 103.9 kr, 19 / 22 / 19 starts, the same 0.8 kWh short. Kept as
   built: under 2 kr a week is not worth changing the arm mid-trial.

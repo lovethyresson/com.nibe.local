@@ -92,19 +92,19 @@ one is settled on real days before it ships.**
    - Agreed. That is why the decision rests on the live test, scored per litre from the water meter,
      not on replay kronor.
 6. *"Changing the planner mid-trial."*
-   - Comfort is today's code, so the A/B trial and the heating weeks are untouched.
+   - Comfort is today's code, so the hot water trial and the heating weeks are untouched.
    - Balanced and Savings only run when chosen, after 21 Dec.
 
 ## Test (from 23 Dec)
 
-The A/B trial (A planner, B night + top-ups) keeps running to 20 Dec (decided 2026-12-07): it keeps
-the heating weeks comparable with the Comfort week, and B's days inform Balanced. Hot water stays on
+The hot water trial (Planner vs Night + top-ups) keeps running to 20 Dec (decided 2026-12-07): it
+keeps the heating weeks comparable with the Comfort week, and the Night + top-ups days inform Balanced. Hot water stays on
 Prioritize comfort until then.
 
 - **Arms:**
-  - Prioritize comfort, Balanced, Prioritize savings, and the owner's Flow (C), with Autopilot hot
+  - Prioritize comfort, Balanced, Prioritize savings, and your Flow (the owner's own Flow), with Autopilot hot
     water off on Flow days.
-  - Each arm gets at least 4 working days and 2 days off, alternating the same way as the A/B trial.
+  - Each arm gets at least 4 working days and 2 days off, alternating the same way as the hot water trial.
 - **Scored per day:**
   - kr per 100 L actually drawn (water meter).
   - Run-out events: water drawn while the tank was under 10 L.
