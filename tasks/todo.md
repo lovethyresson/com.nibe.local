@@ -4,6 +4,40 @@ Open work first. What has shipped is in the commits and in the **Releases** tabl
 [`docs/releases.md`](../docs/releases.md), the durable rules are in
 [`CLAUDE.md`](../CLAUDE.md), and the design write-ups are under [`docs/`](../docs).
 
+## Test run that doesn't depend on this Mac (plan, 2026-12-09)
+
+Tonight the app was off from 22:45: a relaunch stopped `homey app run -r` (which uninstalls the app),
+and Athom refused the restart because the old `local.nibe-logger` launchd job had been calling the CLI
+every 2 min (now stopped for good, plist moved to `~/nibe-logs/`). The setup has three weak points:
+the app's life is tied to one CLI process on this Mac, every start needs Athom's cloud, and the logs
+the hourly check reads live only in that process's stdout, saved to a scratchpad that gets wiped
+(apprun100.log and the check scripts vanished at 23:06).
+
+### Tonight
+- [ ] One relaunch try at 00:30 and one at 02:00, nothing in between; a third at 03:15 only if both
+  fail, so hot water can still heat at 03:45. Stop trying after the first one that works.
+- [ ] After a start: confirm the heating hour and the hot water takeover, add the outage end to
+  `dev/comfort-trial-events.json`.
+- [ ] Midnight routine: the history can't be read while the app is uninstalled; run it at the first
+  check after the app is back.
+- [ ] 07:00: status in the test log; the outage marked on the Savings page through the events file.
+
+### The fix (build tomorrow, on your go)
+1. **Install, don't run.** `homey app install` from the worktree. The app then lives on the Homey on
+   its own: it survives this Mac sleeping, the session ending and app restarts. One Athom call per
+   install, none while it runs.
+2. **The app writes its own run log** to `/userdata` (TEMP(run log)), like the tank trace: every
+   `log`/`error` line from the app, drivers and devices, one JSON line each with the time, kept 14
+   days and trimmed daily (`appendLine`/`trimLines` in `store-file.ts`). Served at
+   `http://10.136.1.16/app/com.nibe.local/userdata/<unguessable>-run.jsonl`, so the checks read it
+   over the LAN with curl: no CLI, no cloud, nothing on this Mac has to stay running.
+3. **Check scripts in the repo**, not the scratchpad: `daymeans.mts` and `lastslots.mts` into `dev/`,
+   downloads into `~/nibe-logs/` (outside /tmp). The hourly prompt points at those.
+4. **A guard on 429s:** the check lists user launchd jobs and cron entries and greps their scripts
+   for `homey`; the CLI is used only to install.
+
+Removed before release with the other TEMP( code.
+
 ## Room sensor devices (build, 2026-12-09)
 
 Spec: `docs/room-sensor-devices-plan.md`. Hardware tests in its "Order of work" are still open.
