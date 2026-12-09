@@ -106,5 +106,13 @@
   {
     "at": "2026-12-09T13:45:00Z",
     "text": "Relaunch with 2e686e6: hot water run logging only (decisions unchanged)"
+  },
+  {
+    "at": "2026-12-09T14:52:00Z",
+    "text": "App off about 8 min (relaunch refused by the Athom cloud, 429)"
+  },
+  {
+    "at": "2026-12-09T15:00:00Z",
+    "text": "Relaunch with 8dd4ae2: names only (base offset, trial strategies) and a log formatter fix; decisions unchanged"
   }
 ]
