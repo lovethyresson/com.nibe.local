@@ -156,6 +156,13 @@ average. Your heat pump doesn't name the sensors, and their order matches neithe
 menu 5.4, so use the reading to tell them apart. Each sensor can also have its own temperature on
 the Heating device.
 
+### Where are the external supply and return temperatures (BT25, BT71)?
+
+On the Heating device, as External supply (BT25) and External return (BT71), on S-series pumps that
+have those sensors fitted. BT25 exists on the S1155/S1255, S1156/S1256 and SMO S40, and BT71 on the
+S1155/S1255 and SMO S40. Most pumps have neither, so they are off until detection finds them: open
+**Heating → Repair** and let it detect the pump. Each is ticked when its sensor reads a temperature.
+
 ### My heat pump has two zones. Which one does the thermostat set?
 
 The one you choose. On heat pumps with two or more zones, Heating setup first asks which zone the

@@ -1,5 +1,6 @@
 import {registers} from './registers';
 import {sReason} from './reason';
+import {diagnosticSweep} from './diagnostic-registers';
 import {makeProfile} from '../../lib/profile';
 import {capabilities, capabilitiesOptions} from './driver.compose.json';
 import {actions, conditions, triggers} from './driver.flow.compose.json';
@@ -10,6 +11,9 @@ import {actions, conditions, triggers} from './driver.flow.compose.json';
 export const sProfile = makeProfile({
     registers,
     indoorSensorFeed: true,
+    roomSensors: {base: 2800, slots: 40, humidityOffset: 330, scale: 10},
+    // Humidity and ERS candidates, read only while debug logging is on. See diagnostic-registers.ts.
+    diagnosticSweep,
 
     role: {
         priorityRegisterName: "measure_enum_NIBE.i1028_priority",
@@ -60,7 +64,9 @@ export const sProfile = makeProfile({
                 // the water that heats it
                 "measure_temperature.i1017_calculated_supply",
                 "measure_temperature.i5_heating_supply",
+                "measure_temperature.i39_external_supply",
                 "measure_temperature.i7_heating_return",
+                "measure_temperature.i88_external_return",
                 "measure_temperature.i12_heating_supply",
                 "measure_water.i40_flow_sensor",
                 "measure_percentage_NIBE.i1102_heating_pump",

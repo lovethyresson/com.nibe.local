@@ -94,6 +94,66 @@ test('operating-mode Flows use raw ids and accept saved legacy labels', async ()
     assert.equal(writes[writes.length - 1], 65413);
 });
 
+// A dropdown argument cannot take a Flow variable, so the heat curve and its displacement also
+// have number cards. They write the same registers and are held to each picker's own shortlist.
+test('heat curve and displacement have number cards that take a variable', async () => {
+    const driver = new DriverClass();
+    const cards = new Map<string, any>();
+    const get = (id: string) => {
+        if (!cards.has(id)) cards.set(id, {
+            registerArgumentAutocompleteListener(_name: string, fn: any) { this.autocomplete = fn; return this; },
+            registerRunListener(fn: any) { this.run = fn; return this; }
+        });
+        return cards.get(id);
+    };
+    Object.assign(driver, {
+        profile: sProfile,
+        actionSpecs: Object.fromEntries(sProfile.compose.actions.map((a: any) => [a.id, a])),
+        conditionSpecs: Object.fromEntries(sProfile.compose.conditions.map((a: any) => [a.id, a])),
+        homey: {__: (key: string) => key, flow: {
+            getActionCard: (id: string) => get('action:' + id),
+            getConditionCard: (id: string) => get('condition:' + id),
+            getDeviceTriggerCard: (id: string) => get('trigger:' + id)
+        }},
+        tracked: (_kind: any, _card: any, _reg: any, fn: any) => fn,
+        registerAutofillFlow: () => {}, log: () => {}
+    });
+    driver.registerFlows();
+    const name = 'curve_displacement_NIBE.h30_heat_curve_displacement';
+    const writes: number[] = [];
+    const target = {
+        getName: () => 'Pump',
+        writeRegister: async (r: Register, value: any) => { writes.push(encodeRegisterValue(r, value)); }
+    };
+    const card = get('action:' + name + '.set');
+    assert.equal(typeof card.run, 'function');
+    await card.run({device: target, value: -3});
+    await card.run({device: target, value: 4});
+    assert.deepEqual(writes, [65533, 4]);
+    // A computed variable rounds to a whole step, as other number cards round to resolution.
+    await card.run({device: target, value: -2.6});
+    assert.equal(writes[writes.length - 1], 65533);
+    await assert.rejects(card.run({device: target, value: 11}), /flow\.whole_number/);
+    await assert.rejects(card.run({device: target, value: NaN}), /flow\.whole_number/);
+    // The heat curve slope has the same number card, held to its 0…15 shortlist.
+    const slope = get('action:curve_mode_NIBE.h26_heat_curve.set');
+    await slope.run({device: target, value: 9});
+    assert.equal(writes[writes.length - 1], 9);
+    await assert.rejects(slope.run({device: target, value: 16}), /flow\.whole_number/);
+    // Every declared number card is wired, and a picker's has contiguous whole steps, which
+    // is what lets its error state the range alone.
+    for (const spec of sProfile.compose.actions as any[]) {
+        if (!spec.id.endsWith('.set'))
+            continue;
+        assert.equal(typeof cards.get('action:' + spec.id)?.run, 'function', `${spec.id} has no run listener`);
+        const register = sProfile.registerByName[spec.id.slice(0, -'.set'.length)];
+        if (register?.picker) {
+            const values = register.pickerValues!;
+            assert.equal(values.length, Math.max(...values) - Math.min(...values) + 1, `${spec.id} skips values`);
+        }
+    }
+});
+
 // A picker with no value map in code (the heat curve) gets its dropdown from its own capability
 // in the manifest: the ids and translated titles its tile shows.
 test('picker Flow cards offer the capability\'s own values, translated, and write the picked one', async () => {
@@ -126,6 +186,14 @@ test('picker Flow cards offer the capability\'s own values, translated, and writ
         mode: choices[3]});
     assert.deepEqual(writes, [['hotwater_demand_NIBE.h56_hotwater_demand_mode', '4']]);
     assert.equal((await get('action:curve_mode_NIBE.h26_heat_curve.enum').autocomplete('')).length, 16);
+    // Fan mode (104): Normal and Speed 1-4, written as the raw step.
+    const fan = get('action:fan_mode_NIBE.h104_fan_mode.enum');
+    const fanChoices = await fan.autocomplete('');
+    assert.deepEqual(fanChoices.map((c: any) => c.id), ['0', '1', '2', '3', '4']);
+    writes.length = 0;
+    await fan.run({device: {getName: () => 'Pump', writeRegister: async (r: Register, v: any) => { writes.push([r.name, v]); }},
+        mode: fanChoices[4]});
+    assert.deepEqual(writes, [['fan_mode_NIBE.h104_fan_mode', '4']]);
 });
 
 test('invalid values never reach the device write transport; confirmations use canonical values', async () => {
@@ -617,6 +685,26 @@ test('selection cleaning carries the saved tank through unrelated feature change
     const repaired = driver.cleanSelection({...selection, groups: {...selection.groups, cooling: true}});
     assert.deepEqual(repaired.hotwater, hotwater);
     assert.equal(repaired.groups.cooling, true);
+});
+
+// Pro-Z's S1156: zone 1 only displays, zone 2 regulates. A Repair while zone 2 does not answer
+// (the pump still starting after a power cut) offers no zone question, and must not move the
+// thermostat to zone 1 on detection's say-so.
+test('Repair keeps the chosen thermostat zone when detection did not offer it', () => {
+    const driver = new DriverClass(); driver.profile = sProfile;
+    const stored = {target_temperature: 2507, measure_temperature: 116};
+    const onlyZone1 = {target_temperature: 2505, measure_temperature: 116};
+    const kept = driver.cleanSelection({groups: {heating: true}}, onlyZone1, stored);
+    assert.equal(kept.addresses?.target_temperature, 2507);
+    // A pick the owner actually made still wins, zone 1 included.
+    const picked = driver.cleanSelection({groups: {heating: true}, sources: {target_temperature: 2505}},
+        {target_temperature: 2505}, stored);
+    assert.equal(picked.addresses?.target_temperature, 2505);
+    // No earlier choice: detection's answer stands, as at pairing.
+    assert.equal(driver.cleanSelection({groups: {heating: true}}, onlyZone1).addresses?.target_temperature, 2505);
+    // A stored address the register does not offer is not carried.
+    assert.equal(driver.cleanSelection({groups: {heating: true}}, onlyZone1, {target_temperature: 9999})
+        .addresses?.target_temperature, 2505);
 });
 
 test('production source changes cannot add unrelated lifetime totals or consume stale replies', () => {

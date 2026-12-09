@@ -2,6 +2,7 @@ import {SpaSwitches} from './autopilot/smart-mode';
 import {Dir, GroupId, Register, buildPickerPrimary, buildRegisterByName} from './registers';
 import type {AlarmSeries} from './alarms';
 import type {Role} from './roles';
+import type {DiagnosticConfig} from './diagnostic-capture';
 
 // Everything that differs between pump models (S vs F). The engine (connection, detection,
 // discovery, device/driver bases) is generic and reads all model-specific data from here, so
@@ -193,7 +194,7 @@ export interface ModelProfile {
     singleWordWriteFunction?: 6 | 16;
     writeReadbackIntervalMs?: number;
     diagnosticTrace?: string[];
-    diagnosticSweep?: {registers: Register[]; energy: Register[]};
+    diagnosticSweep?: DiagnosticConfig;
     roomThermostat?: {sensor: string; enabled: string; target: string};
     // Autopilot history (lib/autopilot/history.ts): which register feeds each numeric sample
     // field, plus the priority value that means hot water and the immersion-heater flag.
@@ -242,6 +243,11 @@ export interface ModelProfile {
     };
     writeRequirements?: Record<string, {register: string; values: number[]; message: LocalizedText}>;
     indoorSensorFeed?: boolean;
+    // NIBE wireless and wired room units (THS 10, RMU S40, HTS 40) in the pump's slot table, read
+    // as their own Room sensor devices: temperature at `base + 2n`, humidity `humidityOffset`
+    // further on, both scaled by `scale`. A slot only counts as a unit when its humidity answers
+    // (see docs/room-sensor-devices-plan.md). Undefined: the model has no sensor driver.
+    roomSensors?: {base: number; slots: number; humidityOffset: number; scale: number};
     pollDeadlineMs?: number;
     // Opt-in for gateways whose non-broadcast parameters take seconds apiece.
     // At most one background parameter is requested after publishing a frequent poll.

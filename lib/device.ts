@@ -62,6 +62,7 @@ import {
     Dir, Register, Selection, encodeRegisterValue, toNumericValue, enumLabel, isPollable, isUnavailableRaw, migrateSelection,
     resolvedAddress, signedValue, withResolvedAddresses
 } from './registers';
+import {dropMovedSensors} from './room-sensors';
 import {
     ACTIVE_POWER_CAPABILITY, ALARM_ACTIVE_CAPABILITY, ALARM_TEXT_CAPABILITY, AWAY_CAPABILITY,
     AUTOPILOT_AWAY_TEMPERATURE_CAPABILITY, AUTOPILOT_FED_CAPABILITY, AUTOPILOT_OUTDOOR_CAPABILITY, AUTOPILOT_RANGE_CAPABILITY,
@@ -555,6 +556,31 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
                     await target.adoptMoved(move, this.getSelection()).catch(this.error);
             }
         }
+    }
+
+    // Heating's old per-slot room sensor capabilities go once the slot has a Room sensor device of
+    // its own. Runs at start only (the owner chose that over dropping them the moment the sensor
+    // is added), from this device's onInit and from each sensor's, whichever runs second, since
+    // drivers initialise their devices in no guaranteed order.
+    // From a sensor, only once this device has finished its own onInit: before that its onInit
+    // still runs the drop itself, and a write in the middle of its migrations could be overwritten.
+    async dropMovedRoomSensors(fromSensor = false) {
+        if (fromSensor && !this.capabilitiesSynced)
+            return;
+        const selection = this.getSelection();
+        const drivers = Object.values(this.homey.drivers.getDrivers()) as any[];
+        const slots = drivers.flatMap((driver) => driver.getDevices() as any[])
+            .filter((device) => device.getSettings?.().address === this.host()
+                && typeof device.getData?.().slot === 'number')
+            .map((device) => device.getData().slot as number);
+        const next = dropMovedSensors(this.profile, selection, slots);
+        if (next === selection)
+            return;
+        const dropped = Object.keys(selection!.overrides).filter((name) => !(name in next!.overrides));
+        this.log(`Room sensor devices now carry ${dropped.join(', ')}; dropping from Heating`);
+        await this.setStoreValue('selection', next);
+        if (this.capabilitiesSynced)
+            await this.syncCapabilities();
     }
 
     async adoptMoved(move: GroupMove, source: Selection | null | undefined) {
@@ -1242,6 +1268,18 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
                 + 'Run Repair again, and report it with the app logs if it keeps happening.');
     }
 
+    // Which zone the thermostat writes, once per start and un-gated: a thermostat on a zone that
+    // only displays looks exactly like a pump ignoring its writes, and the stored selection is
+    // otherwise invisible in a diagnostic report.
+    private logThermostatZone() {
+        const target = this.role === 'heating' ? this.profile.registerByName['target_temperature'] : undefined;
+        if (!target?.sources || target.sources.length < 2 || !this.hasCapability(target.name))
+            return;
+        const address = resolvedAddress(target, this.getSelection());
+        const source = target.sources.find((s) => s.address === address);
+        this.log(`Thermostat sets ${source?.label.en ?? 'an unlisted address'} (register ${address})`);
+    }
+
     async probeForDetection(onProgress: (pass: number, passes: number) => void, signal?: AbortSignal) {
         if (!this.connection || !this.getAvailable())
             throw new Error(this.homey.__("pair.not_connected"));
@@ -1256,7 +1294,10 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         await this.migrateMovedGroups().catch(this.error);
         this.migrateSolarSetting();
         await this.migrateReserve();
+        if (this.role === 'heating')
+            await this.dropMovedRoomSensors().catch(this.error);
         this.debug(`Device init: role ${this.role}, host ${this.host()}, groups [${this.enabledGroupsSummary()}]`);
+        this.logThermostatZone();
 
         const wantedClass = deviceClass(this.profile, this.role, this.getSelection());
         if (this.getClass() !== wantedClass) {
@@ -1384,7 +1425,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         if (this.role === 'main' && this.profile.diagnosticSweep && this.debugEnabled()) {
             const retained = this.getStoreValue('fDiagnosticSummary') as CaptureSummary | undefined;
             if (retained?.registers) {
-                this.log('Retained F diagnostic capture from before restart:');
+                this.log('Retained diagnostic capture from before restart:');
                 logCaptureSummary(retained, (line) => this.log(line));
             }
         }

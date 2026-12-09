@@ -4,6 +4,22 @@ Open work first. What has shipped is in the commits and in the **Releases** tabl
 [`docs/releases.md`](../docs/releases.md), the durable rules are in
 [`CLAUDE.md`](../CLAUDE.md), and the design write-ups are under [`docs/`](../docs).
 
+## Room sensor devices (build, 2026-12-09)
+
+Spec: `docs/room-sensor-devices-plan.md`. Hardware tests in its "Order of work" are still open.
+
+- [x] `ModelProfile.roomSensors` (S: base 2800, 40 slots, humidity +330, scale 10)
+- [x] `PumpSubscriber.role` may be `null`; poll interval ignores sensors
+- [x] `PumpConnection.readRoomSensors()` for pairing
+- [x] `lib/sensor-device.ts`, `lib/sensor-driver.ts`, `drivers/nibe_s_sensor/` (compose, icon, images)
+- [x] `movePump`/`relocatePump` reach sensors (devices of every driver at the address)
+- [x] Heating: drop a slot capability once its sensor device exists (at start); retire the 8 slot
+      registers for new selection (pairing never offers them, Repair only shows a ticked one)
+- [x] Pairing view `sensors.html` + `assets/pair/sensors.js`, six languages
+- [x] Tests: slot plan, Heating drop, retired registers, integration sensor against the fake pump
+- [x] typecheck, tests, `homey app validate --level publish`; code review
+- Not in this build: Heating's indoor-temperature sources stay at 8 slots (plan says 40)
+
 ## Hot water comfort profiles and Flow cards (plan, 2026-12-07)
 
 Mock: tasks/hw-profiles-mock.png. Same ids as heating (`comfortable`, `save_some`, `save_most`), stored on the
@@ -1112,3 +1128,13 @@ attention lines: offline, pump alarm, a device warning (problems first, then adv
 - [x] npm test (719 pass), typecheck, homey app validate --level publish
 - [x] install after the heating test ends; fetch the live endpoint and render it: installed
   2026-11-20, previews regenerated from the live debug route (4f4e3d9, 864907b)
+
+## Room sensor devices — decisions to remember (2026-12-08)
+
+Plan: [`docs/room-sensor-devices-plan.md`](../docs/room-sensor-devices-plan.md).
+
+- [ ] **Release B is a future problem, not planned.** Once sensor devices ship, Heating's per-slot
+  `measure_temperature.i28xx_wireless_n` capabilities stay in the table for owners who never
+  migrate. Removing them breaks those owners' Flows; revisit only with a reason to remove.
+- [ ] Gate before building: slot stability with two units (add, remove, pump restart).
+- [ ] Confirm on a pump without Modbus BT50 (5986 = 0) that no temperature-only slot appears.

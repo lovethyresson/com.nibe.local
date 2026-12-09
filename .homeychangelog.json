@@ -250,5 +250,53 @@
     "de": "Features: Funk-Raumfühler. Der Thermostat von Heizung kann einem Ihrer NIBE-Funk-Raumfühler statt dem Mittelwert folgen, und jeder Fühler erhält eine eigene Temperatur auf dem Gerät Heizung. Zonenwahl. Bei Wärmepumpen mit mehr als einer Zone wählen Sie, welche Zone der Thermostat einstellt. Führen Sie Reparieren auf dem Gerät Heizung aus, um beides einzurichten. Tweaks: Wenn unter der Adresse der Wärmepumpe etwas antwortet, aber keine Wärmepumpendaten sendet, bricht die Kopplung ab und die Geräte melden das, statt überall -1 anzuzeigen.",
     "no": "Features: Trådløse romfølere. Termostaten på Varme kan følge en av dine trådløse NIBE-romfølere i stedet for gjennomsnittet, og hver føler får sin egen temperatur på enheten Varme. Valg av sone. På varmepumper med mer enn én sone velger du hvilken sone termostaten stiller inn. Kjør Reparer på enheten Varme for å sette opp begge. Tweaks: Når noe svarer på varmepumpens adresse, men ikke sender varmepumpedata, stopper paringen og enhetene sier fra, i stedet for å vise -1 overalt.",
     "da": "Features: Trådløse rumfølere. Termostaten på Varme kan følge en af dine trådløse NIBE-rumfølere i stedet for gennemsnittet, og hver føler får sin egen temperatur på enheden Varme. Valg af zone. På varmepumper med mere end én zone vælger du, hvilken zone termostaten indstiller. Kør Reparer på enheden Varme for at sætte begge op. Tweaks: Når noget svarer på varmepumpens adresse, men ikke sender varmepumpedata, stopper parringen, og enhederne siger det, i stedet for at vise -1 overalt."
+  },
+  "1.5.1": {
+    "en": "Tweaks: Repair on the Heating device keeps the zone you chose for the thermostat, even when the heat pump is still starting up and that zone has not answered yet. Before, the thermostat could move to zone 1 without saying so.",
+    "sv": "Tweaks: Reparera på enheten Värme behåller zonen du valt för termostaten, även när värmepumpen fortfarande startar och zonen inte har svarat än. Tidigare kunde termostaten flytta till zon 1 utan att säga något.",
+    "nl": "Tweaks: Repareren op het apparaat Verwarming behoudt de zone die je voor de thermostaat hebt gekozen, ook als de warmtepomp nog aan het opstarten is en die zone nog niet heeft gereageerd. Voorheen kon de thermostaat ongemerkt naar zone 1 gaan.",
+    "de": "Tweaks: Reparieren auf dem Gerät Heizung behält die Zone, die Sie für den Thermostat gewählt haben, auch wenn die Wärmepumpe noch startet und diese Zone noch nicht geantwortet hat. Bisher konnte der Thermostat ohne Hinweis auf Zone 1 wechseln.",
+    "no": "Tweaks: Reparer på enheten Varme beholder sonen du valgte for termostaten, også når varmepumpen fortsatt starter og sonen ikke har svart ennå. Før kunne termostaten flytte til sone 1 uten å si fra.",
+    "da": "Tweaks: Reparer på enheden Varme beholder den zone, du valgte til termostaten, også når varmepumpen stadig starter op, og zonen ikke har svaret endnu. Før kunne termostaten skifte til zone 1 uden at sige det."
+  },
+  "1.5.2": {
+    "en": "Features: External supply temperature (BT25). S-series heat pumps with the BT25 sensor fitted show it on the Heating device. Run Repair on the Heating device to add it. Tweaks: Set heat curve and Set heat curve displacement take a number, so a Flow can set them from a variable.",
+    "sv": "Features: Extern framledning (BT25). Värmepumpar i S-serien med givaren BT25 monterad visar den på enheten Värme. Kör Reparera på enheten Värme för att lägga till den. Tweaks: Ställ in värmekurva och Ställ in värmeförskjutning tar ett tal, så att ett flöde kan ställa in dem från en variabel.",
+    "nl": "Features: Externe aanvoer (BT25). Warmtepompen uit de S-serie met de BT25-sensor tonen die op het apparaat Verwarming. Voer Repareren uit op het apparaat Verwarming om hem toe te voegen. Tweaks: Stooklijn instellen en Verschuiving stooklijn instellen nemen een getal, zodat een flow ze vanuit een variabele kan instellen.",
+    "de": "Features: Externer Vorlauf (BT25). Wärmepumpen der S-Serie mit eingebautem Fühler BT25 zeigen ihn auf dem Gerät Heizung. Führen Sie Reparieren auf dem Gerät Heizung aus, um ihn hinzuzufügen. Tweaks: Heizkurve einstellen und Parallelverschiebung einstellen nehmen eine Zahl, sodass ein Flow sie aus einer Variablen setzen kann.",
+    "no": "Features: Ekstern turledning (BT25). Varmepumper i S-serien med føleren BT25 montert viser den på enheten Varme. Kjør Reparer på enheten Varme for å legge den til. Tweaks: Still inn varmekurve og Still inn varmeforskyvning tar et tall, så en Flow kan sette dem fra en variabel.",
+    "da": "Features: Ekstern fremløb (BT25). Varmepumper i S-serien med føleren BT25 monteret viser den på enheden Varme. Kør Reparer på enheden Varme for at tilføje den. Tweaks: Indstil varmekurve og Indstil varmeforskydning tager et tal, så en Flow kan indstille dem fra en variabel."
+  },
+  "1.5.3": {
+    "en": "Features: External return temperature (BT71). S-series heat pumps with the BT71 sensor fitted show it on the Heating device. Run Repair on the Heating device to add it.",
+    "sv": "Features: Extern returledning (BT71). Värmepumpar i S-serien med givaren BT71 monterad visar den på enheten Värme. Kör Reparera på enheten Värme för att lägga till den.",
+    "nl": "Features: Externe retour (BT71). Warmtepompen uit de S-serie met de BT71-sensor tonen die op het apparaat Verwarming. Voer Repareren uit op het apparaat Verwarming om hem toe te voegen.",
+    "de": "Features: Externer Rücklauf (BT71). Wärmepumpen der S-Serie mit eingebautem Fühler BT71 zeigen ihn auf dem Gerät Heizung. Führen Sie Reparieren auf dem Gerät Heizung aus, um ihn hinzuzufügen.",
+    "no": "Features: Ekstern returledning (BT71). Varmepumper i S-serien med føleren BT71 montert viser den på enheten Varme. Kjør Reparer på enheten Varme for å legge den til.",
+    "da": "Features: Ekstern returløb (BT71). Varmepumper i S-serien med føleren BT71 monteret viser den på enheden Varme. Kør Reparer på enheden Varme for at tilføje den."
+  },
+  "1.5.4": {
+    "en": "Tweaks: With \"Debug logging\" on, S-series heat pumps also record room humidity, ventilation temperatures and fan speeds for two hours. This helps add humidity sensors and ERS ventilation control. Nothing changes on your devices.",
+    "sv": "Tweaks: Med \"Felsökningsloggning\" på registrerar värmepumpar i S-serien även rumsfukt, ventilationstemperaturer och fläkthastigheter i två timmar. Det hjälper oss att lägga till fuktgivare och styrning av ERS-ventilation. Inget ändras på dina enheter.",
+    "nl": "Tweaks: Met \"Debug-logboek\" aan leggen warmtepompen uit de S-serie ook twee uur lang luchtvochtigheid, ventilatietemperaturen en ventilatorsnelheden vast. Dat helpt om vochtsensoren en bediening van ERS-ventilatie toe te voegen. Er verandert niets aan je apparaten.",
+    "de": "Tweaks: Mit eingeschalteter \"Debug-Protokollierung\" zeichnen Wärmepumpen der S-Serie zwei Stunden lang auch Raumfeuchte, Lüftungstemperaturen und Lüfterdrehzahlen auf. Das hilft, Feuchtefühler und die Steuerung der ERS-Lüftung hinzuzufügen. An Ihren Geräten ändert sich nichts.",
+    "no": "Tweaks: Med \"Feilsøkingslogg\" på registrerer varmepumper i S-serien også romfuktighet, ventilasjonstemperaturer og viftehastigheter i to timer. Det hjelper oss å legge til fuktfølere og styring av ERS-ventilasjon. Ingenting endres på enhetene dine.",
+    "da": "Tweaks: Med \"Fejlsøgningslog\" slået til registrerer varmepumper i S-serien også rumfugtighed, ventilationstemperaturer og blæserhastigheder i to timer. Det hjælper med at tilføje fugtfølere og styring af ERS-ventilation. Intet ændres på dine enheder."
+  },
+  "1.5.5": {
+    "en": "Tweaks: With \"Debug logging\" on, S-series heat pumps now also look for the room unit's humidity and record the wireless room sensors for two hours. Nothing changes on your devices.",
+    "sv": "Tweaks: Med \"Felsökningsloggning\" på letar värmepumpar i S-serien nu även efter rumsenhetens fukt och registrerar de trådlösa rumsgivarna i två timmar. Inget ändras på dina enheter.",
+    "nl": "Tweaks: Met \"Debug-logboek\" aan zoeken warmtepompen uit de S-serie nu ook naar de luchtvochtigheid van de ruimte-eenheid en leggen ze twee uur lang de draadloze ruimtesensoren vast. Er verandert niets aan je apparaten.",
+    "de": "Tweaks: Mit eingeschalteter \"Debug-Protokollierung\" suchen Wärmepumpen der S-Serie jetzt auch nach der Raumfeuchte des Raumgeräts und zeichnen zwei Stunden lang die Funk-Raumfühler auf. An Ihren Geräten ändert sich nichts.",
+    "no": "Tweaks: Med \"Feilsøkingslogg\" på leter varmepumper i S-serien nå også etter romenhetens fuktighet og registrerer de trådløse romfølerne i to timer. Ingenting endres på enhetene dine.",
+    "da": "Tweaks: Med \"Fejlsøgningslog\" slået til leder varmepumper i S-serien nu også efter rumenhedens fugtighed og registrerer de trådløse rumfølere i to timer. Intet ændres på dine enheder."
+  },
+  "1.5.6": {
+    "en": "Features: S1155/S1255, S1156/S1256, S320/S325 and S735 heat pumps with ventilation get a \"Fan mode\" control and a \"Set fan mode\" Flow card for Normal or Speed 1–4. Speed 1–4 returns to Normal after the return time set on your heat pump.",
+    "sv": "Features: S1155/S1255, S1156/S1256, S320/S325 och S735 med ventilation får en \"Fläktläge\"-kontroll och ett Flow-kort \"Ställ in fläktläge\" för Normal eller Steg 1–4. Steg 1–4 går tillbaka till Normal efter återgångstiden som är inställd i din värmepump.",
+    "nl": "Features: S1155/S1255, S1156/S1256, S320/S325 en S735 met ventilatie krijgen een \"Ventilatorstand\"-bediening en een Flow-kaart \"Ventilatorstand instellen\" voor Normaal of Stand 1–4. Stand 1–4 gaat terug naar Normaal na de terugkeertijd die in je warmtepomp is ingesteld.",
+    "de": "Features: S1155/S1255, S1156/S1256, S320/S325 und S735 mit Lüftung erhalten eine Steuerung \"Lüfterstufe\" und eine Flow-Karte \"Lüfterstufe einstellen\" für Normal oder Stufe 1–4. Stufe 1–4 kehrt nach der in Ihrer Wärmepumpe eingestellten Rückkehrzeit zu Normal zurück.",
+    "no": "Features: S1155/S1255, S1156/S1256, S320/S325 og S735 med ventilasjon får en \"Viftetrinn\"-kontroll og et Flow-kort \"Still inn viftetrinn\" for Normal eller Trinn 1–4. Trinn 1–4 går tilbake til Normal etter returtiden som er stilt inn på varmepumpen din.",
+    "da": "Features: S1155/S1255, S1156/S1256, S320/S325 og S735 med ventilation får en \"Ventilatortrin\"-styring og et Flow-kort \"Indstil ventilatortrin\" til Normal eller Trin 1–4. Trin 1–4 vender tilbage til Normal efter returtiden, der er indstillet på din varmepumpe."
   }
 }

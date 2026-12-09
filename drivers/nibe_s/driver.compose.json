@@ -59,7 +59,9 @@
     "measure_temperature.i37_outside_avg",
     "measure_temperature.i1017_calculated_supply",
     "measure_temperature.i5_heating_supply",
+    "measure_temperature.i39_external_supply",
     "measure_temperature.i7_heating_return",
+    "measure_temperature.i88_external_return",
     "measure_temperature.i12_heating_supply",
     "measure_water.i40_flow_sensor",
     "measure_percentage_NIBE.i1102_heating_pump",
@@ -80,6 +82,7 @@
     "measure_temperature.i20_supply_air",
     "fan_speed.h109_returnair_normal",
     "measure_enum_NIBE.i1037_return_fan_step",
+    "fan_mode_NIBE.h104_fan_mode",
     "meter_kwh_NIBE.i1577_heating_produced",
     "measure_cop_NIBE.rolling",
     "onoff.h195_enable_hotwater",
@@ -252,6 +255,16 @@
         "nl": "Stand afvoerluchtventilator",
         "no": "Viftetrinn avtrekk",
         "da": "Ventilatortrin udsugning"
+      }
+    },
+    "fan_mode_NIBE.h104_fan_mode": {
+      "title": {
+        "en": "Fan mode",
+        "sv": "Fläktläge",
+        "nl": "Ventilatorstand",
+        "de": "Lüfterstufe",
+        "no": "Viftetrinn",
+        "da": "Ventilatortrin"
       }
     },
     "operating_mode_NIBE.h237_operating_mode": {
@@ -661,6 +674,26 @@
         "nl": "Aanvoertemperatuur (BT2)",
         "no": "Turledningstemperatur (BT2)",
         "da": "Fremløbstemperatur (BT2)"
+      }
+    },
+    "measure_temperature.i39_external_supply": {
+      "title": {
+        "en": "External supply (BT25)",
+        "sv": "Extern framledning (BT25)",
+        "de": "Externer Vorlauf (BT25)",
+        "nl": "Externe aanvoer (BT25)",
+        "no": "Ekstern turledning (BT25)",
+        "da": "Ekstern fremløb (BT25)"
+      }
+    },
+    "measure_temperature.i88_external_return": {
+      "title": {
+        "en": "External return (BT71)",
+        "sv": "Extern returledning (BT71)",
+        "de": "Externer Rücklauf (BT71)",
+        "nl": "Externe retour (BT71)",
+        "no": "Ekstern returledning (BT71)",
+        "da": "Ekstern returløb (BT71)"
       }
     },
     "measure_temperature.i7_heating_return": {

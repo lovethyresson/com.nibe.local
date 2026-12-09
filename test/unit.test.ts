@@ -1425,13 +1425,31 @@ test('a setpoint outside its plausible band counts as no data, so no 0 °C dial 
     ).samples['measure_temperature.i5_heating_supply'].read, true);
 });
 
+// BT25 and BT71 are fitted on few pumps, so each must appear only where detection reads a real
+// temperature, and never on a device whose stored selection predates it.
+for (const name of ['measure_temperature.i39_external_supply', 'measure_temperature.i88_external_return']) {
+    test(`${name} is offered only where detection reads a plausible value`, () => {
+        const register = sProfile.registerByName[name];
+        const sampled = (p: {last?: number; reads?: number}) =>
+            buildDetectionResult(sProfile, probes({[name]: p})).samples[name].read;
+        assert.equal(sampled({reads: 0}), false, 'sentinel or Modbus error: never read');
+        assert.equal(sampled({last: 0}), false, 'a flat 0 is an unfitted sensor');
+        assert.equal(sampled({last: 34.5}), true);
+        const groups = {heating: true} as Selection['groups'];
+        assert.equal(isRegisterEnabled(register, null, sProfile.pickerPrimary), false);
+        assert.equal(isRegisterEnabled(register, {groups, overrides: {}}, sProfile.pickerPrimary), false);
+        assert.equal(isRegisterEnabled(register, {groups, overrides: {[name]: true}}, sProfile.pickerPrimary), true);
+    });
+}
+
 test('every name in displayOrder is a real register the role actually carries', () => {
     // The order lives in the profile rather than in the register table, so it can drift: a
     // renamed or removed register leaves a dead string behind that silently orders nothing, and
     // the capability it was meant to place quietly falls to the end of its group instead.
     const order = sProfile.role.displayOrder ?? {};
     for (const [role, names] of Object.entries(order)) {
-        const carried = new Set(registersForRole(sProfile, role as Role, null).map((r) => r.name));
+        // Any register the role can carry, opt-in ones included (BT25 is placed beside BT2).
+        const carried = new Set(roleRegisters(sProfile, role as Role).map((r) => r.name));
         assert.equal(new Set(names).size, names!.length, `${role} lists a name twice`);
         for (const name of names!) {
             assert.ok(sProfile.registerByName[name], `${role}: "${name}" is not a register`);

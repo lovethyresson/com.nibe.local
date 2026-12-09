@@ -120,21 +120,32 @@ export const registers: Register[] = [
          ...wirelessSlots.map((address) => ({address, label: {en: "Wireless room sensor", sv: "Trådlös rumsgivare"}}))
      ],
      info: {en: "Indoor temperature used to regulate climate system 1", sv: "Inomhustemperatur som reglerar klimatsystem 1"}},
-    // One wireless room sensor each, read-only. Opt-in: offered only where detection read a room
-    // temperature at that slot, so a pump without wireless sensors never gets eight empty rows.
+    // One wireless room sensor each, read-only. Retired: room sensors are their own devices now
+    // (lib/room-sensors.ts), so these stay only on Heating devices that already carry them, until
+    // the slot gets its sensor device.
     ...wirelessSlots.map((address, i): Register => ({address, name: `measure_temperature.i${address}_wireless_${i + 1}`,
-     direction: Dir.In, group: "heating", scale: 10, optIn: true, plausible: {min: 5, max: 40},
+     direction: Dir.In, group: "heating", scale: 10, optIn: true, retired: true, plausible: {min: 5, max: 40},
      info: {en: "The temperature at one wireless room sensor. The slot order doesn't follow the zones or menu 5.4, so identify it by its reading", sv: "Temperaturen vid en trådlös rumsgivare. Ordningen följer varken zonerna eller meny 5.4, så känn igen den på värdet"}})),
     // Rad 2 Framledning
     {address: 1017, name: "measure_temperature.i1017_calculated_supply", direction: Dir.In, group: "heating", scale:  10, // Beräknad framledning klimatsystem 1
      info: {en: "Supply temperature your heat pump is aiming for (climate system 1)", sv: "Framledningstemperatur din värmepump siktar på (klimatsystem 1)"}},
     {address:    5, name: "measure_temperature.i5_heating_supply",  direction: Dir.In,  group: "heating",     scale:  10, // Framledning (BT2) klimatsystem 1
      info: {en: "Actual heating supply line temperature (BT2)", sv: "Verklig framledningstemperatur (BT2)"}},
+    // External supply line sensor, fitted after a buffer tank or an extra heat source (S1155/S1255,
+    // S1156/S1256, SMO S40). Most pumps have none and answer the not-available sentinel, so it is
+    // opt-in: offered where pairing/Repair detection reads it, never sprouted on existing devices.
+    // The band keeps a model that answers a flat 0 for an unfitted sensor from offering it.
+    {address:   39, name: "measure_temperature.i39_external_supply", direction: Dir.In,  group: "heating",     scale:  10, optIn: true, plausible: {min: 1, max: 95}, // Extern framledning (BT25)
+     info: {en: "External supply line temperature (BT25), where that sensor is fitted", sv: "Extern framledningstemperatur (BT25), där givaren är monterad"}},
     // Rad 3
     {address:   11, name: "measure_degree_minutes_NIBE.h11_degree_minutes",   direction: Dir.Out, group: "heating", scale: 10, size: 32, noAction: true, // Gradminuter (s32)
      info: {en: "Accumulated heating deficit that decides when the compressor starts", sv: "Ackumulerat värmeunderskott som avgör när kompressorn startar"}},
     {address:    7, name: "measure_temperature.i7_heating_return",  direction: Dir.In,  group: "heating",     scale:  10, // Returledning (BT3)
      info: {en: "Heating return line temperature (BT3)", sv: "Returledningstemperatur (BT3)"}},
+    // External return line sensor, the BT25 counterpart (S1155/S1255, SMO S40 only; S1156/S1256
+    // does not list 88). Opt-in for the same reason as BT25.
+    {address:   88, name: "measure_temperature.i88_external_return", direction: Dir.In,  group: "heating",     scale:  10, optIn: true, plausible: {min: 1, max: 95}, // Extern returledning (BT71)
+     info: {en: "External return line temperature (BT71), where that sensor is fitted", sv: "Extern returledningstemperatur (BT71), där givaren är monterad"}},
     // Rad 4
     // Relocated to 1636 on the S330/S332, which do not list 1102 at all (the S2125 and
     // S320/S325 list both). A percentage, so the band is the full 0..100 — 0 is a pump that
@@ -214,6 +225,12 @@ export const registers: Register[] = [
      info: {en: "Normal speed of the exhaust air fan", sv: "Frånluftsfläktens normalhastighet"}},
     {address: 1037, name: "measure_enum_NIBE.i1037_return_fan_step",          direction: Dir.In,  group: "ventilation", enum: returnairMap, // Fläktläge 1 0-Normal Övrigt 1-4
      info: {en: "Currently active fan mode", sv: "Aktivt fläktläge"}},
+    // The setting behind 1037: NIBE's "Ventilation mode" (S1155/S1255, S1156/S1256, S320/S325, S735;
+    // not in the S2125 or S330/S332 CSVs). Measured 2026-12-07 on an S1155 with ERS S10: menu Speed 4
+    // set 104 to 4 and both ERS fans went 30 -> 100 %. Speed 1-4 fall back to Normal by themselves
+    // after "Return time fan 1-4" (115-118, 1-24 h, default 4) — the pump's clock, not ours.
+    {address:  104, name: "fan_mode_NIBE.h104_fan_mode",                       direction: Dir.Out, group: "ventilation", enum: returnairMap, picker: true, pickerValues: [0, 1, 2, 3, 4], // Ventilationsläge
+     info: {en: "Fan mode setting: normal or speed 1-4", sv: "Inställt fläktläge: normal eller steg 1-4"}},
     // Rad 12 Eltillsats
     // Nibe's title is "Operating mode internal add. heat" — a mode, not a step count. It was
     // mapped as "active steps", which was an invented meaning: the Swedish comment on this very

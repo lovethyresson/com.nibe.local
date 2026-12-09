@@ -726,3 +726,37 @@ decided and the rule ("live if X, else removed"). Clear old ones before adding n
 because the heat pump also started hot water on its own before Autopilot. It didn't: the Flow ran
 alone. When a replay disagrees with what the owner lived, the replay is the suspect; ask or check,
 never invent a mechanism that makes both true.
+
+## Native Homey UI needs copy review, not a mock
+
+**2026-12-08.** Asked to add a writable fan mode for 1.5.6, I drew an HTML mock of the picker and
+the Flow cards. The user: "This is a homey app. The UI for the then cards are exactly what homey
+natively does." The mock invented a look Homey decides, and delayed a build that had a go-ahead.
+
+**Rule:** for capability pickers, tiles and Flow cards, show only the copy that ships (titles,
+titleFormatted, hints, values) as text. Render mocks only for views we draw ourselves: pairing and
+repair HTML, widgets, settings pages.
+
+## Don't mock Homey's screens around our pairing view
+
+**2026-12-09.** The room sensor mock drew Homey's own screens: a driver list, a Connect screen, a
+name-and-room step, a device's capability list and a zone view with an unavailable banner. None of
+them was based on the real flow; two came from a forum post and a Z-Wave manual. The user: "stop
+making things up. You know what the flow looks like today and the design."
+
+**Rule:** a pairing mock shows only our own views, built from what `pair/*.html` and `pair.css` do
+today (hero, feature-group cards, badges, `homey-button-primary-full`, existing labels). Where our
+view hands over (`Homey.createDevice()`, `Homey.done()`), say so in one line of text and stop.
+The rule above (native UI gets copy review, not a mock) already covered this; reread it before any
+mock.
+
+## Build new views from the existing view code
+
+**2026-12-09.** For the room sensor view I copied CSS by hand and invented card markup and a
+phone frame. The user: "I'm pretty sure you don't have to do this custom, just look at how the
+other pairing screens are implemented." `assets/pair/setup.js` already has the pieces (title via
+`Homey.setTitle`, `.setup-hero`, `.setup-shell`, `.setup-sensor` rows, `.setup-review-list`), and
+Homey serves its own stylesheets at `/css/homey.css` and `/css/homey.drivers.css` on the Homey.
+
+**Rule:** before drawing a pairing or repair screen, read the existing views' JS for a component
+that already does it, and render mocks with Homey's real CSS plus `pair.css`, not a copy.
