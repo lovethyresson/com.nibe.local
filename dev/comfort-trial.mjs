@@ -12,6 +12,8 @@
 //     which slots Autopilot fed: the page splits the offset into the day's steady part (its mean
 //     over the fed slots, what before Autopilot holds) and the part that moved heat between hours.
 // The first two days of each week are drawn but not scored, while the house adjusts.
+// The day the history ends in is scored up to its last slot and marked running (`upTo`), so a
+// refresh shows today so far.
 //
 //   node --import tsx dev/comfort-trial.mjs <history .bin url or file>
 //        --week comfortable=2026-11-30 --week save_some=2026-12-07 --week save_most=2026-12-14
@@ -77,6 +79,7 @@ const midnight = (date) => {
 };
 
 const range = history.range();
+const lastSlot = range[range.length - 1] ?? -Infinity;
 const rows = range.map((slot) => ({slot, ...history.get(slot)}));
 const electricity = electricityPerSlot(rows.map((r) => ({slot: r.slot, emeter: r.emeter, pw: r.pw})));
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -85,6 +88,8 @@ const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : Na
 
 /** One local day: the model's saving and the day's facts. */
 function scoreDay(first) {
+    // Slots the history has reached: all of a past day, today up to the last slot read.
+    const end = Math.max(0, Math.min(SLOTS, lastSlot - first + 1));
     const slots = [], shift = [];
     let missing = 0, cost = 0, read = 0, broken = false;
     const hourPrices = new Map();
@@ -103,6 +108,7 @@ function scoreDay(first) {
             hourPrices.set(hour, [...(hourPrices.get(hour) ?? []), v.price]);
         }
         // The shift's inputs, gaps filled as the collector fills them.
+        if (k >= end) continue;
         if (v && fin(v.te) && fin(v.bt1)) shift.push({slot, te: v.te, bt1: v.bt1, ti: v.ti, busy: v.dhw >= 0.5, fed});
         else if (shift.length && ++missing <= SHIFT_MISSING) shift.push({...shift[shift.length - 1], slot, ti: NaN, fed});
         else broken = true;
@@ -110,7 +116,7 @@ function scoreDay(first) {
     const prices = new Map([...hourPrices].map(([h, ps]) => [h, mean(ps)]));
     const hourly = [...prices.values()];
     let saved = 0;
-    const effect = fit?.params && !broken && shift.length === SLOTS ? shiftEffect(fit.params, pump, shift) : undefined;
+    const effect = fit?.params && !broken && end > 0 && shift.length === end ? shiftEffect(fit.params, pump, shift) : undefined;
     if (effect) {
         // Before Autopilot minus paid: the electricity the shift added, at its hour's price, given back, and
         // the heat the day left in the house beyond the steady one, at the day's average price.
@@ -118,7 +124,8 @@ function scoreDay(first) {
         saved += effect.carry * mean(hourly);
     }
     return {
-        slots, data: read >= SLOTS * 0.75 && hourly.length >= 20, modelled: !!effect,
+        slots, data: end >= 16 && read >= end * 0.75 && hourly.length >= end / 4 * 0.8, modelled: !!effect,
+        ...end > 0 && end < SLOTS ? {upTo: (first + end) * SLOT_MS} : {},
         saved, cost, spread: hourly.length ? Math.max(...hourly) - Math.min(...hourly) : 0,
     };
 }
@@ -136,7 +143,7 @@ const out = weeks.map(({key, date, label, days: len}) => {
             week.price.push(round(x.price, 3)); week.setpoint.push(round(x.setpoint, 1));
         }
         week.days.push({at: Date.parse(`${day}T00:00:00Z`), date: day, saved: round(s.saved, 3), cost: round(s.cost, 3),
-            spread: round(s.spread, 3), data: s.data, modelled: s.modelled});
+            spread: round(s.spread, 3), data: s.data, modelled: s.modelled, ...s.upTo ? {upTo: s.upTo} : {}});
     }
     return week;
 });
@@ -152,7 +159,8 @@ for (const w of out) {
     w.days.forEach((d, k) => {
         const off = w.offset.slice(k * SLOTS, (k + 1) * SLOTS).filter(fin), ins = w.indoor.slice(k * SLOTS, (k + 1) * SLOTS).filter(fin);
         const pre = off.reduce((a, v) => a + Math.max(0, -v) * 0.25, 0), ease = off.reduce((a, v) => a + Math.max(0, v) * 0.25, 0);
-        const note = !d.data ? 'too few slots' : k < 2 ? 'settling in' : !d.modelled ? 'no model run' : '';
+        const note = [!d.data ? 'too few slots' : k < 2 ? 'settling in' : !d.modelled ? 'no model run' : '',
+            d.upTo ? `running, to ${new Date(d.upTo).toISOString().slice(11, 16)}Z` : ''].filter(Boolean).join(', ');
         console.log(`${d.date} ${w.key.padEnd(12)} ${pad((d.saved ?? 0).toFixed(2), 7)} ${pad((d.cost ?? 0).toFixed(2), 7)} ${pad((d.spread ?? 0).toFixed(2), 7)} `
             + `${pad(pre.toFixed(0), 8)} ${pad(ease.toFixed(0), 9)} ${pad(ins.length ? `${Math.min(...ins).toFixed(1)}–${Math.max(...ins).toFixed(1)}` : '-', 12)}  ${note}`);
     });

@@ -38,6 +38,8 @@ section { display: grid; gap: 14px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .sw.line { height: 3px; border-radius: 2px; }
+.pill.run { color: var(--warn); font-size: 11px; padding: 0 7px; margin-left: 6px; vertical-align: 2px; }
+.total { margin: 0 0 12px; font-size: 1.05rem; }
 .weeks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .weekcard { display: grid; gap: 4px; }
 .weekcard b { font-family: var(--display); font-size: 16px; }
@@ -80,12 +82,13 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
   </header>
 
   <section>
+    <p class="total" id="total"></p>
     <div class="weeks" id="weeks"></div>
   </section>
 
   <section>
     <h2>Scores</h2>
-    <p class="muted">Days 3 to 7 of each week.</p>
+    <p class="muted">Days 3 to 7 of each week.<span id="scoreRunning"></span></p>
     <div class="score" id="score"></div>
   </section>
 
@@ -93,7 +96,9 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
     <h2>Day by day</h2>
     <div class="panel">
       <h3>Saved compared with before Autopilot</h3>
+      <p class="muted">Each bar's share of what the day would have cost before Autopilot is above it.</p>
       <div class="chart" id="daySaved"></div>
+      <div class="legend" id="savedLegend" hidden><span><i class="sw" style="border:1.5px dashed var(--muted)"></i>Still running, counted up to the last reading</span></div>
     </div>
     <div class="panel">
       <h3>BT1 offset pushed</h3>
@@ -151,6 +156,10 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
   // shows mock weeks shaped like a real house.
   var DATA = /*TRIAL*/null;
   var SLOTS = 96, DAYS = 7, SETTLE = 2;
+  // A day still running carries upTo, the end of its last reading; its week is running too.
+  var clock = new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit'});
+  function runningDay(w) { return w.days.filter(function (d) { return d.upTo; })[0]; }
+  function runningIndex(w) { var k = -1; w.days.forEach(function (d, j) { if (d.upTo) k = j; }); return k; }
   var META = {
     comfortable: {name: 'Prioritize comfort', short: 'Comfort', color: 'var(--comfort)'},
     save_some: {name: 'Balanced', short: 'Balanced', color: 'var(--balanced)'},
@@ -264,9 +273,9 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
     var saved = sum(function (x) { return x.saved; }), cost = sum(function (x) { return x.cost; }), spread = sum(function (x) { return x.spread; });
     w.stats = {
       days: sc.length, saved: saved,
-      pct: cost + saved > 0 ? saved / (cost + saved) * 100 : 0,
+      pct: share(saved, cost),
       perSpread: spread > 0 ? saved / spread : 0,
-      swing: pct(0.95) - pct(0.05), lo: ins.length ? ins[0] : NaN, hi: ins.length ? ins[ins.length - 1] : NaN,
+      swing: ins.length ? pct(0.95) - pct(0.05) : 0, lo: ins.length ? ins[0] : NaN, hi: ins.length ? ins[ins.length - 1] : NaN,
       outRange: inIdx.filter(function (q) { return Math.abs(w.indoor[q] - SET) > w.band; }).length * 15,
       offHalf: inIdx.filter(function (q) { return Math.abs(w.indoor[q] - SET) > 0.5; }).length * 15,
       avgOff: offs.length ? offs.reduce(function (acc, v) { return acc + Math.abs(v); }, 0) / offs.length : 0,
@@ -282,6 +291,8 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
   function txt(parent, x, y, s, anchor) { var t = el('text', {x: x, y: y, 'text-anchor': anchor || 'start'}, parent); t.textContent = s; return t; }
   function fmt(v, dp) { return v.toLocaleString('en-GB', {minimumFractionDigits: dp, maximumFractionDigits: dp}); }
   function kr(v) { if (Math.abs(v) < 0.005) v = 0; return fmt(v, Math.abs(v) < 10 ? 2 : 1) + ' kr'; }
+  // Saved as a share of what the days would have cost before Autopilot (paid + saved).
+  function share(saved, cost) { return cost + saved > 0 ? saved / (cost + saved) * 100 : 0; }
   function mins(m) { return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60 ? (m % 60) + ' min' : ''); }
   function svgFor(id, h) { var box = document.getElementById(id); box.innerHTML = ''; var w = Math.max(280, box.clientWidth); var s = el('svg', {viewBox: '0 0 ' + w + ' ' + h, width: w, height: h, role: 'img'}, box); return {svg: s, w: w, h: h, box: box}; }
   function niceTicks(lo, hi, n) { var step = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(step))), f = step / mag; step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag; var t = []; for (var v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) t.push(+v.toFixed(6)); return t; }
@@ -296,8 +307,20 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 
   // ---------- Week cards ----------
   document.getElementById('weeks').innerHTML = WEEKS.map(function (w) {
-    return '<div class="panel weekcard" style="border-top:3px solid ' + w.color + '"><b>' + w.name + ' ±' + w.band + ' °C</b><span class="dates">' + dmy(w.start) + ' – ' + dmy(w.start + ((w.len || 7) - 1) * 864e5) + '</span><span class="dates">BT1 offset up to ±' + w.maxOff + ' K</span></div>';
+    return '<div class="panel weekcard" style="border-top:3px solid ' + w.color + '"><b>' + w.name + ' ±' + w.band + ' °C' + (runningDay(w) ? '<span class="pill run">Running</span>' : '') + '</b><span class="dates">' + dmy(w.start) + ' – ' + dmy(w.start + ((w.len || 7) - 1) * 864e5) + '</span><span class="dates">BT1 offset up to ±' + w.maxOff + ' K</span></div>';
   }).join('');
+
+  // ---------- All scored days ----------
+  function renderTotal() {
+    var all = [].concat.apply([], WEEKS.map(function (w) { return w.days.filter(function (d) { return d.scored; }); }));
+    var saved = all.reduce(function (a, d) { return a + d.saved; }, 0), cost = all.reduce(function (a, d) { return a + (d.cost || 0); }, 0);
+    document.getElementById('total').innerHTML = all.length ? 'Saved <b>' + kr(saved) + '</b> on heating so far, <b>' + fmt(share(saved, cost), 1) + ' %</b> of what the ' + all.length + ' scored days would have cost before Autopilot.' : '';
+    var run = all.filter(function (d) { return d.upTo; })[0];
+    if (run) document.getElementById('total').innerHTML += ' Today counts up to ' + clock.format(new Date(run.upTo)) + ' and is still running.';
+    var rw = WEEKS.filter(runningDay)[0];
+    if (rw) document.getElementById('scoreRunning').textContent = ' ' + rw.name + ' is still running: day ' + (runningIndex(rw) + 1) + ' of ' + rw.days.length + (run ? ', today up to ' + clock.format(new Date(run.upTo)) : '') + '.';
+  }
+  renderTotal();
 
   // ---------- Scores ----------
   var METRICS = [
@@ -321,11 +344,14 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 
   // ---------- Day by day ----------
   var ALLDAYS = []; WEEKS.forEach(function (w) { w.days.forEach(function (d) { ALLDAYS.push({w: w, d: d}); }); });
+  document.getElementById('savedLegend').hidden = !WEEKS.some(runningDay);
   function dayBars(id, mode) {
-    var g = svgFor(id, mode === 'offset' ? 230 : 190), L = 44, Rm = 8, T = 14, B = 34, iw = g.w - L - Rm, ih = g.h - T - B, n = ALLDAYS.length, bw = iw / n;
+    var g = svgFor(id, mode === 'offset' ? 246 : 206), L = 44, Rm = 8, T = 30, B = 34, iw = g.w - L - Rm, ih = g.h - T - B, n = ALLDAYS.length, bw = iw / n;
     var lo, hi;
     if (mode === 'offset') { hi = Math.max.apply(null, ALLDAYS.map(function (x) { return x.d.ease; })); lo = -Math.max.apply(null, ALLDAYS.map(function (x) { return x.d.pre; })); }
-    else { hi = Math.max.apply(null, ALLDAYS.map(function (x) { return x.d.saved; })); lo = Math.min(0, Math.min.apply(null, ALLDAYS.map(function (x) { return x.d.saved; }))); }
+    else { hi = Math.max.apply(null, ALLDAYS.map(function (x) { return x.d.saved; })); lo = Math.min(0, Math.min.apply(null, ALLDAYS.map(function (x) { return x.d.saved; })));
+      // Room for the share labels above and below the bars.
+      var pad = (hi - lo) * 0.14; hi += pad; if (lo < 0) lo -= pad; }
     var ticks = niceTicks(lo, hi, 4); lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
     var y = function (v) { return T + (hi - v) / (hi - lo) * ih; };
     ALLDAYS.forEach(function (x, i) { if (!x.d.scored && x.d.data) el('rect', {x: L + i * bw, y: T, width: bw, height: ih, fill: 'var(--settle)'}, g.svg); });
@@ -339,8 +365,15 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
         el('title', {}, r1).textContent = dmy(x.d.at) + ': eased off ' + fmt(x.d.ease, 0) + ' K·h';
         el('title', {}, r2).textContent = dmy(x.d.at) + ': pre-heated ' + fmt(x.d.pre, 0) + ' K·h';
       } else {
-        var v = x.d.saved, r = el('rect', {x: cx, y: y(Math.max(0, v)), width: w2, height: Math.abs(y(v) - y(0)), fill: x.w.color, 'fill-opacity': x.d.scored ? 1 : 0.4, rx: 1.5}, g.svg);
-        el('title', {}, r).textContent = dmy(x.d.at) + ' (' + x.w.short + '): ' + kr(v) + ', price spread ' + fmt(x.d.spread, 2) + ' kr/kWh';
+        var v = x.d.saved, run = !!x.d.upTo, r = el('rect', {x: cx, y: y(Math.max(0, v)), width: w2, height: Math.abs(y(v) - y(0)), fill: x.w.color, 'fill-opacity': run ? 0.25 : x.d.scored ? 1 : 0.4, rx: 1.5}, g.svg);
+        if (run) { r.setAttribute('stroke', x.w.color); r.setAttribute('stroke-width', 1.5); r.setAttribute('stroke-dasharray', '3 2'); }
+        var p = share(v, x.d.cost || 0);
+        el('title', {}, r).textContent = dmy(x.d.at) + ' (' + x.w.short + '): ' + kr(v) + ' (' + fmt(p, 1) + ' %)' + (run ? ' so far, up to ' + clock.format(new Date(x.d.upTo)) : '') + ', price spread ' + fmt(x.d.spread, 2) + ' kr/kWh';
+        // The share on the bar: whole label where it fits, the number alone where it is tight.
+        if (x.d.data && bw >= 20) {
+          var lab = txt(g.svg, L + i * bw + bw / 2, v >= 0 ? y(v) - 4 : y(v) + 11, fmt(p, 1) + (bw >= 36 ? ' %' : ''), 'middle');
+          if (bw < 36) lab.setAttribute('style', 'font-size:9px');
+        }
       }
       var d = new Date(x.d.at); if (bw > 22 || i % 2 === 0) txt(g.svg, L + i * bw + bw / 2, g.h - B + 15, DAYNAME[d.getUTCDay()].slice(0, bw > 30 ? 3 : 1), 'middle');
     });
@@ -348,7 +381,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
     WEEKS.forEach(function (w, k) { var x0 = L + at0 * bw; at0 += w.len; el('rect', {x: x0 + 2, y: g.h - 12, width: w.len * bw - 4, height: 4, rx: 2, fill: w.color}, g.svg); if (k) el('line', {x1: x0, x2: x0, y1: T, y2: g.h - B, stroke: 'var(--faint)'}, g.svg);
       // Event numbers over the day they fell on.
       var perDay = {}; eventsIn(w).forEach(function (e) { var d = Math.floor(e.i / SLOTS); (perDay[d] = perDay[d] || []).push(e.n); });
-      Object.keys(perDay).forEach(function (d) { var t = txt(g.svg, x0 + (+d + 0.5) * bw, T + 9, perDay[d].join(','), 'middle'); t.setAttribute('class', 'evt'); });
+      Object.keys(perDay).forEach(function (d) { var t = txt(g.svg, x0 + (+d + 0.5) * bw, 12, perDay[d].join(','), 'middle'); t.setAttribute('class', 'evt'); });
     });
   }
 
@@ -372,7 +405,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
   var panels = document.getElementById('weekPanels');
   function renderPanels() { panels.innerHTML = WEEKS.map(function (w, k) {
     var s = w.stats;
-    return '<div class="panel"><div class="weekhead"><h3 style="color:' + w.color + '">' + w.name + ' ±' + w.band + ' °C · ' + dmy(w.start) + ' – ' + dmy(w.start + ((w.len || 7) - 1) * 864e5) + '</h3><div class="facts"><span>Saved <b>' + kr(s.saved) + '</b> in ' + s.days + ' days</span><span>Indoor <b>' + (fin(s.lo) ? fmt(s.lo, 1) + '–' + fmt(s.hi, 1) + ' °C' : '–') + '</b></span><span>Offset <b>−' + fmt(s.maxPre, 0) + ' / +' + fmt(s.maxEase, 0) + ' K</b></span></div></div><div class="chart" id="wk' + k + '"></div><div class="readout" id="rd' + k + '">&nbsp;</div></div>';
+    return '<div class="panel"><div class="weekhead"><h3 style="color:' + w.color + '">' + w.name + ' ±' + w.band + ' °C · ' + dmy(w.start) + ' – ' + dmy(w.start + ((w.len || 7) - 1) * 864e5) + '</h3><div class="facts"><span>Saved <b>' + kr(s.saved) + '</b>, <b>' + fmt(s.pct, 1) + ' %</b> in ' + s.days + (s.days === 1 ? ' day' : ' days') + '</span><span>Indoor <b>' + (fin(s.lo) ? fmt(s.lo, 1) + '–' + fmt(s.hi, 1) + ' °C' : '–') + '</b></span><span>Offset <b>−' + fmt(s.maxPre, 0) + ' / +' + fmt(s.maxEase, 0) + ' K</b></span>' + (runningDay(w) ? '<span class="pill run" style="margin:0">Running, day ' + (runningIndex(w) + 1) + ' of ' + w.days.length + '</span>' : '') + '</div></div><div class="chart" id="wk' + k + '"></div><div class="readout" id="rd' + k + '">&nbsp;</div></div>';
   }).join(''); }
   var tLo = SET - 6.3, tHi = SET + 6.3;
   var ALLIN = [].concat.apply([], WEEKS.map(function (w) { return w.indoor.filter(fin); }));
