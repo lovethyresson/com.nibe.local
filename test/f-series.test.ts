@@ -287,7 +287,7 @@ test('EP14 diagnostic aliases stay internal; selected production sources retain 
 test('bounded diagnostic probes follow normal publication and never enter allocation or cached device values', async () => {
     const c: any = Object.create(PumpConnection.prototype);
     const events: string[] = [];
-    const probe = fProfile.diagnosticSweep!.energy.find((r) => r.address === 44306)!;
+    const probe = fProfile.diagnosticSweep!.watch.find((r) => r.address === 44306)!;
     let jobs = 0;
     const capture = {next: () => (++jobs <= 2 ? {register: probe} : undefined),
         complete: () => events.push('diagnostic logged')};
@@ -315,6 +315,35 @@ test('bounded diagnostic probes follow normal publication and never enter alloca
     c.poll();
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(events, ['allocated', 'published']);
+});
+
+test('a slow diagnostic probe cannot trip the poll deadline once normal values are published', async () => {
+    const c: any = Object.create(PumpConnection.prototype);
+    const logs: string[] = [];
+    const probe = fProfile.diagnosticSweep!.watch.find((r) => r.address === 44306)!;
+    let release!: (v: number | undefined) => void;
+    let jobs = 0;
+    const capture = {next: () => (++jobs <= 1 ? {register: probe} : undefined), complete: () => {}};
+    Object.assign(c, {profile: fProfile, connected: true, polling: false, generation: 1, debugOn: true,
+        diagnosticCapture: capture, readDiagnostics: new Map(),
+        pollDeadlineMs: 20, priorityRegister: at(43086), powerRegisters: [at(43375), at(43084)],
+        unsupportedUntil: new Map(), knownAbsent: new Set(), backgroundAttempted: new Map(), lastRaw: new Map(),
+        unionRegisters: () => [at(43086), at(43375), at(43084)],
+        // The probe answers only after the deadline would have fired, like a candidate that times out.
+        readRegisterRaw: async (r: any) => r === probe
+            ? await new Promise<number | undefined>((resolve) => { release = resolve; }) : 1,
+        subscribers: [{wantedRegisters: () => [], onPollComplete: () => {}}],
+        applyEnergyLogPriorityOverride: () => {}, reportReadFailures: () => {}, reportEnergyLogSteps: () => {},
+        traceSnapshot: () => {}, allocateEnergy: () => {}, log: (line: string) => logs.push(line),
+        socket: {destroy: () => assert.fail('socket destroyed')}});
+    c.poll();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(c.pollDeadline, null);
+    assert.equal(c.connected, true);
+    assert.ok(!logs.some((l) => l.includes('deadline')));
+    release(undefined);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(c.polling, false);
 });
 
 test('F production discovery uses documented combined sources and keeps manual selection', async () => {

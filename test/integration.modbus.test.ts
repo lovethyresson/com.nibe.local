@@ -6,7 +6,7 @@ import path from 'path';
 import tls from 'tls';
 import {ModbusTCPServer} from 'jsmodbus';
 
-import {Dir, Register, signedValue} from '../lib/registers';
+import {Dir, Register, signedValue, withResolvedAddresses} from '../lib/registers';
 import {LocalizedText, makeProfile, ModelProfile} from '../lib/profile';
 import {PumpConnection, PumpSubscriber, Transport, inLanguage} from '../lib/connection';
 import {AllOnesResponseError, probeHost} from '../lib/detection';
@@ -1261,6 +1261,84 @@ test('the live BT1 feed writes 5217, sees it on input 1, and stops when the pump
         });
     } finally {
         clearInterval(mirror);
+        await pump.close();
+    }
+});
+
+// A power cut restarts Homey and the pump together, and the app comes up first. Nothing may be
+// written to the pump before it answers, and once it does the thermostat reads the zone the owner
+// chose, not zone 1.
+test('a pump that answers late: the thermostat stays on its chosen zone and nothing is written',
+     {timeout: 15000}, async () => {
+    const port = await closedPort();
+    await captureLogs(async () => {
+        const target = reg({address: 2505, name: 'target_temperature', direction: Dir.Out, size: 32,
+            scale: 10, sources: [2505, 2507].map((address) => ({address, label: {en: '', sv: ''}}))});
+        const selection = {groups: {}, overrides: {}, addresses: {target_temperature: 2507}};
+        const sub = new ProblemSub('heating', withResolvedAddresses([target], selection));
+        const connection = PumpConnection.get('127.0.0.1', tinyProfile([target]), {port, unitId: 1});
+        Object.assign(connection as any, {retryDelaysMs: [20, 40, 80], searchAfterMs: 60_000});
+        connection.attach(sub);
+        let pump: Pump | undefined;
+        try {
+            await sleep(300);
+            assert.equal(sub.up, false);
+            assert.equal(sub.raws.length, 0, 'nothing is published before the pump answers');
+            pump = await startPump(2600, port);
+            pump.holding.writeUInt16BE(220, 2505 * 2); // zone 1, display only: 22.0
+            pump.holding.writeUInt16BE(205, 2507 * 2); // zone 2, the one that regulates: 20.5
+            const before = Buffer.from(pump.holding);
+            await sub.whenUp();
+            for (let i = 0; i < 50 && !sub.raws.length; i++) await sleep(50);
+            assert.deepEqual(sub.raws[0], {name: 'target_temperature', raw: 205});
+            assert.ok(sub.raws.every((r) => r.raw === 205), 'never zone 1');
+            assert.ok(pump.holding.equals(before), 'no write reached the pump');
+        } finally {
+            connection.shutdown();
+            await pump?.close();
+        }
+    });
+});
+
+// Room sensors: the pairing scan and a role-less subscriber reading one slot over the pump's
+// shared connection. The bounded address space stands in for slots past the pump's table.
+test('room sensors: pairing scan keeps slots whose humidity answers; a sensor subscriber reads its slot',
+    {timeout: 20000}, async () => {
+    const pump = await startPump(125);
+    try {
+        // Slot 0: a unit. Slot 1: temperature only (the pump's Modbus BT50 listed as a slot).
+        // Slot 2: both sentinels. Slot 3: humidity past the address space.
+        seed(pump.input, 100, 221); seed(pump.input, 120, 910);
+        seed(pump.input, 102, 214); seed(pump.input, 122, 0x8000);
+        seed(pump.input, 104, 0x8000); seed(pump.input, 124, 0x8000);
+        seed(pump.input, 106, 205);
+        const profile = makeProfile({
+            ...tinyProfile([]),
+            roomSensors: {base: 100, slots: 4, humidityOffset: 20, scale: 10}
+        });
+        const {slotRegisters} = await import('../lib/room-sensors');
+        const slot = slotRegisters(profile.roomSensors!, 0);
+        const raws: {name: string; raw: number}[] = [];
+        const polls: Set<string>[] = [];
+        const sensor: PumpSubscriber = {
+            role: null,
+            wantedRegisters: () => [slot.temperature, slot.humidity],
+            onRegisterRaw: (register, raw) => { raws.push({name: register.name, raw}); },
+            onConnectionUp: () => {},
+            onConnectionDown: () => {},
+            onPollComplete: (names) => { polls.push(names); },
+            pollSeconds: () => 60
+        };
+        await withConnection(profile, {port: pump.port, unitId: 1}, new FakeSub('main', []), async (c) => {
+            assert.deepEqual(await c.readRoomSensors(), [{slot: 0, temperature: 22.1, humidity: 91}]);
+            c.attach(sensor);
+            for (let i = 0; i < 50 && !polls.some((p) => p.has(slot.humidity.name)); i++)
+                await sleep(200);
+            assert.ok(raws.some((r) => r.name === slot.temperature.name && r.raw === 221));
+            assert.ok(raws.some((r) => r.name === slot.humidity.name && r.raw === 910));
+            c.detach(sensor);
+        });
+    } finally {
         await pump.close();
     }
 });

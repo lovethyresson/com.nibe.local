@@ -357,6 +357,17 @@ export abstract class NibePumpDriver extends Driver {
         await device.writeRegister(register, value);
     }
 
+    // A Flow variable for a numeric picker, rounded to the picker's whole steps the way the other
+    // number cards round to their register's resolution. Its values are contiguous (a test holds
+    // that), so the range is the whole message.
+    private pickerNumber(register: Register, value: unknown): number {
+        const rounded = Math.round(Number(value));
+        const values = register.pickerValues ?? [];
+        if (!values.includes(rounded))
+            throw new Error(this.homey.__('flow.whole_number', {min: Math.min(...values), max: Math.max(...values)}));
+        return rounded;
+    }
+
     private flowId(id: string): string {
         return (this.profile.flowPrefix ?? "") + id;
     }
@@ -427,14 +438,15 @@ export abstract class NibePumpDriver extends Driver {
                     }));
         }
 
+        // Gated on the card, like ".compare": a declared card always gets its listener. A numeric
+        // picker (heat curve, displacement) has one because a dropdown cannot take a Flow variable.
         for (const register of this.profile.registers) {
-            if (!isAdjustable(register) || !(register.scale! > 0))
+            if (!isAdjustable(register) || !this.actionSpecs[register.name + ".set"])
                 continue;
-            if (this.actionSpecs[register.name + ".set"]) {
-                this.homey.flow.getActionCard(this.flowId(register.name + ".set"))
-                    .registerRunListener(this.tracked('action', register.name + ".set", register,
-                        async (args: any) => this.writeNumeric(args.device, register, args.value)));
-            }
+            this.homey.flow.getActionCard(this.flowId(register.name + ".set"))
+                .registerRunListener(this.tracked('action', register.name + ".set", register,
+                    async (args: any) => this.writeNumeric(args.device, register,
+                        register.picker ? this.pickerNumber(register, args.value) : args.value)));
         }
 
         for (const register of this.profile.registers) {
@@ -737,6 +749,7 @@ export abstract class NibePumpDriver extends Driver {
                     title: title(register.name),
                     adjustable: isAdjustable(register),
                     optIn: !!register.optIn,
+                    retired: !!register.retired,
                     description: (register.info as any)[language] || register.info.en
                 }));
             // Derived, so it is in no register group — listed here so Repair can switch it off
@@ -749,6 +762,7 @@ export abstract class NibePumpDriver extends Driver {
                         title: this.extraDisplayTitle(role, name, lang),
                         adjustable: false,
                         optIn: false,
+                        retired: false,
                         description: name === HOTWATER_VOLUME_CAPABILITY
                             ? (lang === 'sv' ? 'Liter 40-gradigt varmvatten kvar. Kräver vald beredare nedan.'
                                 : 'Litres of 40 °C water left. Needs the tank you pick below.')
@@ -890,7 +904,14 @@ export abstract class NibePumpDriver extends Driver {
     // `raw.sources` from the view and are layered on top, but only for registers that actually
     // declare sources and only for an address that register actually offers — the view is
     // untrusted input, and a bad address here would silently point polling at a wrong register.
-    private cleanSelection(raw: any, addresses?: Record<string, number>): Selection {
+    //
+    // `stored` is the device's map before this Repair. A `sources` register the view sent no pick
+    // for keeps its stored address rather than taking detection's first live candidate: the view
+    // only asks when it found two or more, so a zone that did not answer during this detection (a
+    // pump still starting after a power cut) left no question, and the thermostat was silently
+    // moved to zone 1, which on a pump whose zone 1 only displays regulates nothing.
+    private cleanSelection(raw: any, addresses?: Record<string, number>,
+                           stored?: Record<string, number>): Selection {
         const groups: Selection["groups"] = {};
         for (const id of groupIds)
             groups[id] = !!raw?.groups?.[id];
@@ -919,9 +940,13 @@ export abstract class NibePumpDriver extends Driver {
         for (const register of this.profile.registers) {
             if (!register.sources?.length)
                 continue;
+            const offered = (address: unknown) =>
+                register.sources!.some((source) => source.address === address);
             const chosen = Number(raw?.sources?.[register.name]);
-            if (register.sources.some((source) => source.address === chosen))
+            if (offered(chosen))
                 resolved[register.name] = chosen;
+            else if (offered(stored?.[register.name]))
+                resolved[register.name] = stored![register.name];
         }
         const selection: Selection = {groups, overrides};
         if (Object.keys(resolved).length)
@@ -969,7 +994,7 @@ export abstract class NibePumpDriver extends Driver {
             selection.addresses = addresses;
         for (const register of roleRegisters(this.profile, role)) {
             if (register.optIn) {
-                if (samples[register.name]?.read)
+                if (samples[register.name]?.read && !register.retired)
                     selection.overrides[register.name] = true;
                 continue;
             }
@@ -1116,6 +1141,7 @@ export abstract class NibePumpDriver extends Driver {
             const caps = this.profile.registers
                 .filter((register) => register.group === id
                     && (!register.role || register.role === role)
+                    && !register.retired
                     && isSelectableRegister(register, this.profile.pickerPrimary))
                 .sort((a, b) => rank(a.name) - rank(b.name))
                 .map((register) => ({
@@ -1221,9 +1247,12 @@ export abstract class NibePumpDriver extends Driver {
         };
     }
 
-    // The devices of one pump: everything of this driver paired at that address.
+    // The devices of one pump: everything paired at that address, by any of this app's drivers,
+    // so a pump's Room sensors move with it.
     private pumpDevices(host: string): any[] {
-        return (this.getDevices() as any[]).filter((device) => device.getSettings?.().address === host);
+        const drivers = Object.values(this.homey.drivers.getDrivers()) as Driver[];
+        return drivers.flatMap((driver) => driver.getDevices() as any[])
+            .filter((device) => device.getSettings?.().address === host);
     }
 
     // Every address any of this app's drivers has a device at — a pump the user paired under the
@@ -1660,8 +1689,9 @@ export abstract class NibePumpDriver extends Driver {
     /** The selection Repair would save, cleaned as it will be stored: Save changes and What changes
      *  both use it, so the preview is exactly what saving does. */
     private pendingSelection(raw: any, device: any, detection: DetectionResult | null, role: Role): {selection: Selection} {
-        const resolved = detection?.addresses ?? (device.getStoreValue('selection') as Selection | null)?.addresses;
-        const selection = this.cleanSelection(raw, resolved);
+        const stored = (device.getStoreValue('selection') as Selection | null)?.addresses;
+        const resolved = detection?.addresses ?? stored;
+        const selection = this.cleanSelection(raw, resolved, stored);
         const previousTank = (device.getStoreValue('selection') as Selection | null)?.hotwater;
         if (selection.hotwater && previousTank?.inletC !== undefined && raw?.hotwater?.inletC === undefined)
             selection.hotwater.inletC = previousTank.inletC;
