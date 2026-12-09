@@ -94,5 +94,13 @@
   {
     "at": "2026-12-07T14:38:05Z",
     "text": "Relaunch: hot water comfort build (default Prioritize comfort, decisions identical to before)"
+  },
+  {
+    "at": "2026-12-09T07:31:00Z",
+    "text": "App off about 35 min (dev run ended with the session)"
+  },
+  {
+    "at": "2026-12-09T08:05:00Z",
+    "text": "Relaunch with 108ea53: hot water also keeps and restores the Large start (58); heating unchanged"
   }
 ]
