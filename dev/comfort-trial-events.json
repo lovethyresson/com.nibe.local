@@ -130,5 +130,9 @@
   {
     "at": "2026-12-10T07:45:00Z",
     "text": "Autopilot back: dev build installed with homey app install (90cc186); off 22:45–08:45 local, indoor fell to 21.3"
+  },
+  {
+    "at": "2026-12-10T10:00:00Z",
+    "text": "App restart: install 9a2e6f1 (hot water run length from the tank's heat, plan at start; run log; reason tile removed)"
   }
 ]
