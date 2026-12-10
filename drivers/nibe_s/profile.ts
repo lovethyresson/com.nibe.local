@@ -296,19 +296,19 @@ export const sProfile = makeProfile({
             {id: "integrated", litres: 178,
              name: {en: "Built-in tank (S1255, S1256, S735)",
                     sv: "Inbyggd beredare (S1255, S1256, S735)"}},
-            {id: "vpb200", litres: 175, name: {en: "NIBE VPB 200 / VPB S200", sv: "NIBE VPB 200 / VPB S200"}},
-            {id: "vpb300", litres: 276, name: {en: "NIBE VPB 300 / VPB S300", sv: "NIBE VPB 300 / VPB S300"}},
+            {id: "vpb200", litres: 175, name: {en: "Nibe VPB 200 / VPB S200", sv: "Nibe VPB 200 / VPB S200"}},
+            {id: "vpb300", litres: 276, name: {en: "Nibe VPB 300 / VPB S300", sv: "Nibe VPB 300 / VPB S300"}},
             // Kept apart from VPB 300: the solar coil displaces water, so its heated volume is
             // lower than the nominal figure and it is the one row whose published 40 °C figure
             // does not fit the formula every plain VPB row obeys.
-            {id: "vpbs300", litres: 277, name: {en: "NIBE VPBS 300 (solar)", sv: "NIBE VPBS 300 (sol)"}},
-            {id: "vpb500", litres: 486, name: {en: "NIBE VPB 500", sv: "NIBE VPB 500"}},
-            {id: "vpb750", litres: 747, name: {en: "NIBE VPB 750", sv: "NIBE VPB 750"}},
-            {id: "vpb1000", litres: 992, name: {en: "NIBE VPB 1000", sv: "NIBE VPB 1000"}},
+            {id: "vpbs300", litres: 277, name: {en: "Nibe VPBS 300 (solar)", sv: "Nibe VPBS 300 (sol)"}},
+            {id: "vpb500", litres: 486, name: {en: "Nibe VPB 500", sv: "Nibe VPB 500"}},
+            {id: "vpb750", litres: 747, name: {en: "Nibe VPB 750", sv: "Nibe VPB 750"}},
+            {id: "vpb1000", litres: 992, name: {en: "Nibe VPB 1000", sv: "Nibe VPB 1000"}},
             // Jacket tanks: only the potable volume, never the surrounding buffer.
-            {id: "vpa200", litres: 204, name: {en: "NIBE VPA 200/70", sv: "NIBE VPA 200/70"}},
-            {id: "vpa300", litres: 300, name: {en: "NIBE VPA 300 / VPAS 300", sv: "NIBE VPA 300 / VPAS 300"}},
-            {id: "vpa450", litres: 450, name: {en: "NIBE VPA 450/300", sv: "NIBE VPA 450/300"}}
+            {id: "vpa200", litres: 204, name: {en: "Nibe VPA 200/70", sv: "Nibe VPA 200/70"}},
+            {id: "vpa300", litres: 300, name: {en: "Nibe VPA 300 / VPAS 300", sv: "Nibe VPA 300 / VPAS 300"}},
+            {id: "vpa450", litres: 450, name: {en: "Nibe VPA 450/300", sv: "Nibe VPA 450/300"}}
         ]
     },
 
