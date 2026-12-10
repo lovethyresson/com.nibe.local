@@ -22,7 +22,7 @@ import {MAX_STARTS_PER_DAY} from '../lib/autopilot/hotwater-lever';
 import {plannedHours} from '../lib/autopilot/hotwater-planner';
 import {SimSlot, SimTank, flowPolicy, nightTopUpPolicy, simulate, Policy, DayResult} from '../lib/autopilot/hotwater-strategies';
 import {SLOT_MS} from '../lib/autopilot/prices';
-import {TRIAL_FROM, trialArm} from '../lib/autopilot/hotwater-trial';
+import {MODE_TRIAL_FROM, TRIAL_FROM, trialArm} from '../lib/autopilot/hotwater-trial';
 
 const arg = (name: string, fallback?: string) => {
     const i = process.argv.indexOf(`--${name}`);
@@ -224,8 +224,19 @@ const pack = (x?: DayResult) => x && {kr: r2(x.cost), kWh: r2(x.el), starts: x.s
 const typeCount = new Map<string, {working: number; free: number}>();
 for (const s of slots) { const n = typeCount.get(s.date) ?? {working: 0, free: 0}; n[s.dayType]++; typeCount.set(s.date, n); }
 const dayTypeOf = (date: string): DayType => { const n = typeCount.get(date); return n && n.free > n.working ? 'free' : 'working'; };
+// From the mode trial on (10 Dec), a day is labelled by the mode in control most of its slots: the
+// line's ctx.comfort, absent for Prioritize comfort (the default).
+const modeCount = new Map<string, Map<string, number>>();
+for (const l of lines) {
+    const date = clock(Date.parse(l.at)).date;
+    if (date < MODE_TRIAL_FROM) continue;
+    const m = (l.ctx as any)?.comfort ?? 'comfortable', c = modeCount.get(date) ?? modeCount.set(date, new Map()).get(date)!;
+    c.set(m, (c.get(m) ?? 0) + 1);
+}
+const inControlOn = (date: string) => date < MODE_TRIAL_FROM ? trialArm(TRIAL_FROM, date, dayTypeOf)
+    : [...modeCount.get(date) ?? []].sort((x, y) => y[1] - x[1])[0]?.[0] ?? 'comfortable';
 if (out) fs.writeFileSync(out, JSON.stringify({from, scale: r2(scale, 3), meanPrice: r2(slots.reduce((a, s) => a + s.price, 0) / slots.length, 3), cop: model.charge.cop,
-    days: dates.map((d) => ({date: d, inControl: trialArm(TRIAL_FROM, d, dayTypeOf), metered: r2(meteredByDay.get(d), 0), measured: {kr: r2(measured.get(d)!.cost), kWh: r2(measured.get(d)!.el)},
+    days: dates.map((d) => ({date: d, inControl: inControlOn(d), metered: r2(meteredByDay.get(d), 0), measured: {kr: r2(measured.get(d)!.cost), kWh: r2(measured.get(d)!.el)},
         planner: pack(results.plannerSim.get(d)), nightTopUps: pack(results.nightTopUps.get(d)), flow: pack(results.flow.get(d))}))}, null, 1));
 
 // --variants: the Planner with the minimum switched off, or rescues paused in a window, against the Flow, on

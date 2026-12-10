@@ -1,27 +1,40 @@
-/** TEMP(hw trial): the hot water trial on the maintainer's house (tasks/todo.md). Alternate days,
- *  working day with working day and day off with day off, Night + top-ups (night heating plus
- *  top-ups, hotwater-strategies.ts) decides the hot water charges instead of Autopilot's own
- *  planner (the Planner). Night + top-ups goes through the same lever, start budget, rescues and
- *  orchestrator as the Planner; only the decision differs. The days are scored offline (dev/trial-hot-water.mts) against the house water meter.
+/** TEMP(hw trial): the hot water trial on the maintainer's house (tasks/todo.md). From 10 Dec 2026
+ *  one hot water mode is in control per week and the other two are planned alongside as shadows
+ *  (hotwater-shadow.ts). From 3 to 10 Dec, days alternated Autopilot's planner and Night + top-ups;
+ *  `trialArm` only labels those days for the offline scoring (dev/trial-hot-water.mts).
  *  Remove with the other TEMP code before release. Pure. */
-import {DayType, HotwaterModel, LocalClock, chargeMinutes, profileFor} from './hotwater-learner';
-import {DRAW_QUANTILE_BLEND, TankSpec, heatAt, plannedHours} from './hotwater-planner';
-import {Policy, SimCharge, SimSlot, nightTopUpPolicy, nightWindow, simulate} from './hotwater-strategies';
-import {SLOT_MS} from './prices';
+import type {DayType} from './hotwater-learner';
+import {HOTWATER_COMFORTS, HotwaterComfort} from './hotwater-comfort';
 
-/** App setting: the local date the trial runs from. Absent (every install but the maintainer's,
- *  who sets it by hand with `homey api apps set-app-setting`): no trial, the Planner every day. */
+/** App setting, set by hand on the maintainer's house (`homey api apps set-app-setting`): any value
+ *  turns the trial on. Absent on every other install: the owner's mode, no shadows. */
 export const TRIAL_SETTING = 'autopilotHotwaterTrial';
-/** The first day of the trial on the maintainer's house, for the offline scoring. */
+/** The first day of the Planner vs Night + top-ups days, for the offline scoring. */
 export const TRIAL_FROM = '2026-12-03';
-/** Night + top-ups plans this far ahead: a day and a half covers tonight's block and tomorrow's top-up, and keeps
- *  the forward roll cheap on the Homey. */
-export const NIGHT_TOP_UPS_HORIZON_SLOTS = 144;
+/** The first day of the mode trial: from here the days are labelled by the mode in control. */
+export const MODE_TRIAL_FROM = '2026-12-10';
+/** The mode in control from each local date on. Before the first, the owner's own choice
+ *  (Prioritize comfort here), so the heating weeks stay as planned until 20 Dec. */
+export const TRIAL_WEEKS: readonly [string, HotwaterComfort][] = [
+    ['2026-12-21', 'save_some'], ['2026-12-28', 'save_most'], ['2027-01-04', 'comfortable']];
+
+/** The mode the trial puts in control on `date`, or undefined (no trial, or before its first week). */
+export function trialMode(on: boolean, date: string, weeks: readonly [string, HotwaterComfort][] = TRIAL_WEEKS): HotwaterComfort | undefined {
+    if (!on) return undefined;
+    let mode: HotwaterComfort | undefined;
+    for (const [from, m] of weeks) if (date >= from) mode = m;
+    return mode;
+}
+
+/** The modes shadowed alongside the one in control. */
+export function shadowModes(inControl: HotwaterComfort): HotwaterComfort[] {
+    return HOTWATER_COMFORTS.filter((m) => m !== inControl);
+}
 
 export type Arm = 'planner' | 'nightTopUps';
 
-/** The arm for `date`: counting the days of the same day type from `from`, the 1st, 3rd, … are the
- *  Planner and the 2nd, 4th, … Night + top-ups, so working days pair with working days and days off with days off. */
+/** The arm of a day from 3 to 9 Dec: counting the days of the same day type from `from`, the 1st,
+ *  3rd, … were the Planner and the 2nd, 4th, … Night + top-ups. */
 export function trialArm(from: string | undefined, date: string, dayTypeOf: (date: string) => DayType): Arm {
     if (!from || date < from) return 'planner';
     const type = dayTypeOf(date);
@@ -33,59 +46,4 @@ export function trialArm(from: string | undefined, date: string, dayTypeOf: (dat
 function nextDate(date: string): string {
     const t = Date.parse(`${date}T12:00:00Z`) + 24 * 3_600_000;
     return new Date(t).toISOString().slice(0, 10);
-}
-
-export interface NightTopUpsCharge {
-    at: number;
-    targetC: number;
-    minutes: number;
-    price: number;
-    reason: 'reserve' | 'cheap' | 'before_use';
-}
-
-/** Night + top-ups' charges from `slot` over the known prices: the policy rolled forward on the tank as it is, the
- *  forecast draws standing in for the real ones. The first is due now when it starts at `slot`. */
-export function nightTopUpsPlan(input: {slot: number; prices: Map<number, {price: number}>; clock: LocalClock; model: HotwaterModel;
-    tank: TankSpec; storedKwh: number; reserveLitres: number; maxC: number; dayTypeOf: (ms: number) => DayType;
-    runningToKwh?: number; noStartBefore?: number}): NightTopUpsCharge[] | undefined {
-    const {model} = input;
-    // Without a full tank model Night + top-ups can't plan: undefined hands the day back to the
-    // Planner, rescues and all.
-    if (!model.charge || !model.loss) return undefined;
-    const slots: SimSlot[] = [];
-    for (let k = input.slot; input.prices.has(k) && k < input.slot + NIGHT_TOP_UPS_HORIZON_SLOTS; k++) {
-        const at = k * SLOT_MS, c = input.clock(at);
-        slots.push({at, price: input.prices.get(k)!.price, draw: 0, hour: c.hour, date: c.date, dayType: input.dayTypeOf(at)});
-    }
-    if (!slots.length) return undefined;
-    const byType = new Map<DayType, number[]>();
-    const forecast = (k: number) => {
-        const s = slots[k], p = profileFor(model, s.dayType);
-        if (!p) return 0;
-        const hours = byType.get(s.dayType) ?? byType.set(s.dayType, plannedHours(p, DRAW_QUANTILE_BLEND)).get(s.dayType)!;
-        return hours[s.hour] * 0.25;
-    };
-    slots.forEach((s, k) => { s.draw = forecast(k); });
-    const charges: SimCharge[] = [];
-    simulate(slots, input.storedKwh, {tank: input.tank, charge: model.charge, loss: model.loss, reserveLitres: input.reserveLitres,
-        maxC: input.maxC}, withinBudget(nightTopUpPolicy(), input.noStartBefore), forecast, charges, input.runningToKwh);
-    return charges.map((c) => {
-        // Booked for as long as the compressor runs, not as long as the simulated tank stayed under
-        // its target (hotwater-learner.ts `chargeMinutes`): heating plans no heat for it.
-        const minutes = Math.max(15, Math.ceil(chargeMinutes(model.charge!, c.fromKwh, heatAt(input.tank, c.targetC)) / 15) * 15);
-        const run = slots.slice(c.k, c.k + minutes / 15);
-        return {at: slots[c.k].at, targetC: Math.round(c.targetC * 2) / 2, minutes,
-            price: run.reduce((a, s) => a + s.price, 0) / run.length,
-            reason: c.rescue ? 'reserve' : nightWindow(slots, c.k) ? 'cheap' : 'before_use'};
-    });
-}
-
-/** The day's start budget, as the Planner's plan keeps it (hotwater-shadow.ts `startsResumeAt`): once it is
- *  used, no planned start before it resumes; a rescue still starts. */
-function withinBudget(policy: Policy, noStartBefore: number | undefined): Policy {
-    if (noStartBefore === undefined) return policy;
-    return (v) => {
-        const d = policy(v);
-        return d && !d.rescue && v.slots[v.k].at < noStartBefore ? undefined : d;
-    };
 }

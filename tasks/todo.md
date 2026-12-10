@@ -465,12 +465,11 @@ listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0
 - [ ] **TEMP(run log)**, added 2026-12-10 (`lib/run-log.ts`, started in `app.ts` `onInit`, named in
   `lib/device.ts` `startAutopilotHistory`): tees every log line into `smart-<hex>.run.jsonl` in
   /userdata, 14 days, at most 8 MB. Delete the file, its two calls, and the `.run.jsonl` on the Homey.
-- [ ] **TEMP(hw trial)**, added 2026-11-30 (`lib/autopilot/hotwater-trial.ts`, wired in
-  `lib/autopilot/hotwater-shadow.ts` at `trialNightTopUps`, `nightTopUpsFacts`, `nightTopUpsDaily`,
-  `nightTopUpsStart`): from the app setting `autopilotHotwaterTrial` (a date, set by hand on the test
-  Homey only), alternate days per day type let Night + top-ups (night heating plus top-ups) decide hot
-  water starts through the Planner's lever. Scored offline by `dev/trial-hot-water.mts`.
-  Remove (or promote Night + top-ups) when the trial is decided.
+- [ ] **TEMP(hw trial)**, added 2026-11-30, a mode trial since 2026-12-10 (`lib/autopilot/hotwater-trial.ts`,
+  wired in `lib/autopilot/hotwater-shadow.ts` at `comfortNow`, `shadowsOf`, `trialOn`, `modeShadow` and
+  the line's `shadows`/`shadowMs`): with the app setting `autopilotHotwaterTrial` (any value, set by
+  hand on the test Homey only), the week's mode in `TRIAL_WEEKS` is in control and the other two are
+  planned alongside. Scored offline by `dev/trial-hot-water.mts`. Remove when the trial is decided.
 
 - [ ] **TEMP(settle restart)**, added 2026-11-28 (`lib/device.ts`, `onInit`): restarts Getting
   started from that day and dates savings from then, once (store flag `autopilotSettleRestart`),
@@ -1227,3 +1226,22 @@ Plan: [`docs/room-sensor-devices-plan.md`](../docs/room-sensor-devices-plan.md).
   migrate. Removing them breaks those owners' Flows; revisit only with a reason to remove.
 - [ ] Gate before building: slot stability with two units (add, remove, pump restart).
 - [ ] Confirm on a pump without Modbus BT50 (5986 = 0) that no temperature-only slot appears.
+
+## Hot water mode trial with shadows (2026-12-10, replaces Planner vs Night + top-ups)
+
+The Planner vs Night + top-ups question is answered (level: 197.8 against 198.7 kr over 12 days), and
+the modes are what an owner picks. One mode is in control per week; the other two run as shadows.
+
+- [x] TEMP(hw trial) `trialMode()`: with the trial setting on, the week's mode (`TRIAL_WEEKS`, Mondays)
+      replaces the owner's choice. Comfort (the default) until 20 Dec, so the heating weeks stay as
+      planned; Balanced 21–27 Dec, Prioritize savings 28 Dec – 3 Jan, Comfort again from 4 Jan.
+- [x] The live Night + top-ups arm goes (its replay policy in hotwater-strategies.ts stays for the
+      scorer); `trialArm` stays only to label the days before 10 Dec.
+- [x] Shadows: each step, the two modes not in control planned on the same readings, prices and model;
+      the line gets `shadows: {mode: {action, next, start}}`, and the log says when a shadow would heat
+      now and the mode in control does not (or the other way round). Calculation only, no writes. The
+      line carries `shadowMs` so the cost on the Homey is measured.
+- [x] Scorer: days from 10 Dec labelled by the mode in control (from the line's `ctx.comfort`).
+- Limits: a shadow's next decision starts from the real tank, not the one it would have had, so
+  shadows compare decisions at the same moment; cost per mode still comes from `--modes` against the
+  water meter.
