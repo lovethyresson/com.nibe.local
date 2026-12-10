@@ -1,9 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert';
 import {HotwaterModel, localClock, weekdayEvening} from '../lib/autopilot/hotwater-learner';
-import {autopilotCharge, comfortInputs, hotwaterShadowStep, MIN_C, rescueOutlook, rescueWait, usedWhileLow} from '../lib/autopilot/hotwater-shadow';
+import {autopilotCharge, comfortInputs, hotwaterShadowStep, MIN_C, balancedRescueC, planFrom, rescueForUseC, rescueOutlook, rescueWait, usedWhileLow} from '../lib/autopilot/hotwater-shadow';
 import {COMFORT_RULES, DEFAULT_HOTWATER_COMFORT, HOTWATER_COMFORTS, OFFERED_HOTWATER_COMFORTS, hotwaterComfort, isOfferedComfort} from '../lib/autopilot/hotwater-comfort';
 import {SLOT_MS, slotOf} from '../lib/autopilot/prices';
+import {heatAt, reserveKwh} from '../lib/autopilot/hotwater-planner';
 
 const clock = localClock('UTC');
 const T0 = Date.UTC(2026, 10, 9);
@@ -54,18 +55,31 @@ test('Prioritize savings has no minimum: under 40 L it does not heat outside the
     assert.notStrictEqual((hotwaterShadowStep(at(evening, 20, 40, 'save_most')) as any).entry?.action, 'rescue');
 });
 
-test('Balanced rescues only to the lowest charge temperature, for as long as that takes', () => {
-    assert.deepStrictEqual(COMFORT_RULES.save_some, {drawBlend: 0, minimum: true, smallRescue: true, rescueOnlyIfNeeded: true});
-    // 18:00, the evening's showers under way: Balanced heats now, but only a short top-up.
+test('Balanced heats under the minimum for the use expected before the next planned heating', () => {
+    assert.deepStrictEqual(COMFORT_RULES.save_some, {drawBlend: 0, minimum: true, rescueForUse: true, rescueOnlyIfNeeded: true});
+    // 18:00, the evening's showers under way: Balanced heats now, for those showers and the minimum after.
     const evening = S0 + 18 * 4;
     const full = autopilotCharge(at(evening, 20, 40, 'comfortable'));
-    const small = autopilotCharge(at(evening, 20, 40, 'save_some'));
-    assert.ok(!('skip' in full) && !('skip' in small));
-    if ('skip' in full || 'skip' in small) return;
-    assert.strictEqual(small.reason, 'reserve');
-    assert.strictEqual(small.targetC, MIN_C);
-    assert.ok(small.minutes !== undefined && small.minutes >= 15 && small.minutes % 15 === 0);
-    assert.ok((full.targetC ?? 0) >= MIN_C);
+    const input = at(evening, 20, 40, 'save_some');
+    const balanced = autopilotCharge(input);
+    assert.ok(!('skip' in full) && !('skip' in balanced));
+    if ('skip' in full || 'skip' in balanced) return;
+    assert.strictEqual(balanced.reason, 'reserve');
+    // Its plan without the minimum heats now too, for the showers: that run's target, not more.
+    const free = planFrom({...input, reserveLitres: 0}, true);
+    assert.ok(!('skip' in free) && free.plan.charges[0]?.start === 0);
+    if ('skip' in free) return;
+    assert.strictEqual(balanced.targetC, Math.min(balancedRescueC(input, 99), free.plan.charges[0].targetC));
+    assert.ok(balanced.targetC! >= MIN_C);
+    assert.ok(balanced.minutes !== undefined && balanced.minutes >= 15 && balanced.minutes % 15 === 0);
+});
+
+test('rescueForUseC: the use and the minimum, at least the lowest charge temperature, at most the plan', () => {
+    assert.strictEqual(rescueForUseC(tank, 0, 0, 56), MIN_C, 'little use: the lowest charge');
+    assert.strictEqual(rescueForUseC(tank, 100, 40, 56), 56, 'more than the plan heats: the plan');
+    const c = rescueForUseC(tank, 6, 40, 56);
+    assert.ok(c > MIN_C && c < 56);
+    assert.ok(heatAt(tank, c) >= 6 + reserveKwh(40) && heatAt(tank, c - 1) < 6 + reserveKwh(40), `the lowest degree (${c})`);
 });
 
 /** Two days of the same prices: cheap night, expensive evening. */
@@ -89,12 +103,16 @@ test('Balanced, 21:15 after the last shower: no use expected before the night\'s
     assert.deepStrictEqual(autopilotCharge(late(slot, 24, 44, 'save_some')), {skip: 'waiting for planned heating'});
 });
 
-test('Balanced heats now, a short top-up, when the evening\'s use comes before the next planned heating', () => {
+test('Balanced heats now, for that use, when the evening\'s use comes before the next planned heating', () => {
     // 21:15 with 24 L: showers forecast until 22:00, the next planned heating in the night.
     const slot = S0 + 21 * 4 + 1;
-    assert.strictEqual(rescueWait(late(slot, 24, 44, 'save_some')), undefined);
-    const e = autopilotCharge(late(slot, 24, 44, 'save_some'));
-    assert.ok(!('skip' in e) && e.reason === 'reserve' && e.targetC === MIN_C);
+    const input = late(slot, 24, 44, 'save_some');
+    assert.strictEqual(rescueWait(input), undefined);
+    const e = autopilotCharge(input);
+    assert.ok(!('skip' in e) && e.reason === 'reserve');
+    if ('skip' in e) return;
+    assert.strictEqual(e.targetC, balancedRescueC(input, 99), 'for the use, not the plan with the minimum');
+    assert.ok(e.targetC! >= MIN_C);
     // 17:00 with 20 L: a run is already planned for 17:30, before the 18:00 showers, so it waits for that.
     const w = rescueWait(late(S0 + 17 * 4, 20, 40, 'save_some'));
     assert.strictEqual(w && new Date(w.until!).getUTCHours(), 17);

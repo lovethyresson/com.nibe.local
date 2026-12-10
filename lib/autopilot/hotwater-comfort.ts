@@ -20,8 +20,9 @@ export interface ComfortRule {
     drawBlend?: number;
     /** The owner's minimum applies: the plan stays above it and heats at any price below it. */
     minimum: boolean;
-    /** Below the minimum, heat only to the lowest charge temperature and leave the rest to the plan. */
-    smallRescue: boolean;
+    /** Below the minimum, heat for the use expected before the next planned heating and the
+     *  minimum after it, not to the plan's own target. */
+    rescueForUse: boolean;
     /** Below the minimum, heat right away only when hot water is expected to be used before the
      *  next planned heating; else wait for it (2026-12-07: a 21:15 rescue after the evening's last
      *  shower, with a cheap run already planned for 04:00). */
@@ -30,13 +31,13 @@ export interface ComfortRule {
 
 export const COMFORT_RULES: Record<HotwaterComfort, ComfortRule> = {
     // Today exactly: the default blend, the minimum, a full rescue.
-    comfortable: {minimum: true, smallRescue: false, rescueOnlyIfNeeded: false},
+    comfortable: {minimum: true, rescueForUse: false, rescueOnlyIfNeeded: false},
     // A usual day, planned like Prioritize savings with no floor; below the minimum, heat only if
-    // water is expected (or seen used) before the next planned heating, and then only a short
-    // top-up, the rest when it is cheap.
-    save_some: {drawBlend: 0, minimum: true, smallRescue: true, rescueOnlyIfNeeded: true},
+    // water is expected (or seen used) before the next planned heating, and then only enough for
+    // that use and the minimum after it; the rest when it is cheap.
+    save_some: {drawBlend: 0, minimum: true, rescueForUse: true, rescueOnlyIfNeeded: true},
     // A usual day, no minimum: heats only when planned.
-    save_most: {drawBlend: 0, minimum: false, smallRescue: false, rescueOnlyIfNeeded: false},
+    save_most: {drawBlend: 0, minimum: false, rescueForUse: false, rescueOnlyIfNeeded: false},
 };
 
 export function hotwaterComfort(value: unknown): HotwaterComfort {

@@ -68,7 +68,13 @@ for (let li = 0; li < lines.length; li++) {
     const r = run(l.slot);
     const real = r.n ? ` | the run: ${r.kwh.toFixed(1)} kWh, ${r.cost.toFixed(2)} kr` : ' | no run followed (a Night + top-ups day or a short stretch)';
     paid += r.cost;
-    if (!w) { heats++; console.log(when, `${Math.round(l.litres)} L  Balanced heats now${info}${real}`); continue; }
+    if (!w) {
+        heats++;
+        const e = sh.autopilotCharge(input);
+        const to = 'skip' in e ? ` (no start: ${e.skip})` : ` to ${e.targetC} °C, ${e.minutes} min`;
+        console.log(when, `${Math.round(l.litres)} L  Balanced heats now${to}${info}${real}`);
+        continue;
+    }
     waits++;
     // What was really drawn between now and the planned heating (the logged litres falling).
     const until = w.until ?? (l.slot + l.horizon) * SLOT_MS;

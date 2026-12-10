@@ -13,7 +13,7 @@ import {pricesFor} from '../gateway-prices';
 import {PRIORITY} from '../gateway';
 import {DayDraw, DayProfile, DayType, EVENING_FROM, EVENING_TO, HotwaterModel, Household, KWH_PER_LITRE, LocalClock, MORNING_FROM, MORNING_TO, TankPoint, chargeMinutes, chargeRate, drawsByHour, intervals, learn, localClock, lossAt, morningEvening, profileFor, similarEvening, weekdayEvening, weekdayOf} from './hotwater-learner';
 import {TankCapabilities, fetchTankInsights, pointsFromInsights} from './hotwater-insights';
-import {DEFAULT_RESERVE_LITRES, MIN_CHARGE_KWH, Plan, SLOT_H, TankSpec, drawsFor, heatAt, plan, plannedHours, reserveKwh, tankHeat} from './hotwater-planner';
+import {DEFAULT_RESERVE_LITRES, MIN_CHARGE_KWH, Plan, SLOT_H, TankSpec, drawsFor, heatAt, plan, plannedHours, reserveKwh, tankHeat, tempOf} from './hotwater-planner';
 import {preheatAdders} from './orchestrator';
 import {COMFORT_RULES, DEFAULT_HOTWATER_COMFORT, HotwaterComfort} from './hotwater-comfort';
 import {NightTopUpsCharge, TRIAL_SETTING, nightTopUpsPlan, trialArm} from './hotwater-trial'; // TEMP(hw trial)
@@ -90,8 +90,9 @@ export interface ShadowStepInput {
      *  day (1): the planner's defaults when undefined. Replays vary them (dev/trial-hot-water.mts). */
     shortfallKrPerKwh?: number;
     drawBlend?: number;
-    /** Below the minimum, heat only to MIN_C and leave the rest to the plan (Balanced). */
-    smallRescue?: boolean;
+    /** Below the minimum, heat for the use expected before the next planned heating, not to the
+     *  plan's own target (Balanced). */
+    rescueForUse?: boolean;
     /** Below the minimum, heat only when water is expected before the next planned heating (Balanced). */
     rescueOnlyIfNeeded?: boolean;
     /** Water was used since the last slot while under the minimum: Balanced's wait ends. */
@@ -184,12 +185,12 @@ export function startsResumeAt(count: {starts: number}, at: number, clock: Local
 }
 
 /** The planner inputs a hot water comfort sets: the minimum (0 without one), the planned day and
- *  the short rescue. Prioritize comfort leaves the planner's defaults, so it is today's plan exactly. Pure. */
+ *  Balanced's rescue for use. Prioritize comfort leaves the planner's defaults, so it is today's plan exactly. Pure. */
 export function comfortInputs(comfort: HotwaterComfort, reserveLitres: number):
-    Pick<ShadowStepInput, 'reserveLitres' | 'drawBlend' | 'smallRescue' | 'rescueOnlyIfNeeded' | 'comfort'> {
+    Pick<ShadowStepInput, 'reserveLitres' | 'drawBlend' | 'rescueForUse' | 'rescueOnlyIfNeeded' | 'comfort'> {
     const rule = COMFORT_RULES[comfort];
     return {reserveLitres: rule.minimum ? reserveLitres : 0, comfort,
-        ...rule.drawBlend !== undefined ? {drawBlend: rule.drawBlend} : {}, ...rule.smallRescue ? {smallRescue: true} : {},
+        ...rule.drawBlend !== undefined ? {drawBlend: rule.drawBlend} : {}, ...rule.rescueForUse ? {rescueForUse: true} : {},
         ...rule.rescueOnlyIfNeeded ? {rescueOnlyIfNeeded: true} : {}};
 }
 
@@ -214,7 +215,7 @@ export function rescueOutlook(input: ShadowStepInput): {until: number; need: num
     // plan expects no use before its heating (the owner's rule, 2026-12-08): Balanced heats for
     // expected use, not for the litres. Under about 10 L the estimate cannot fall to show use.
     if (input.usedWhileLow) return undefined;
-    const out = planFrom({...input, reserveLitres: 0}, true);
+    const out = freePlanOf(input);
     if ('skip' in out || out.charging) return undefined;
     // No planned heating within the known prices (a short horizon before the next day's prices):
     // nothing to wait for, so the minimum holds.
@@ -230,14 +231,44 @@ export function rescueOutlook(input: ShadowStepInput): {until: number; need: num
  *  on 1 Dec and made Balanced riskier than Prioritize savings). The weekday evening forecast keeps
  *  it from heating for showers that already came (`weekdayEvening`). */
 export function rescueWait(input: ShadowStepInput): {until: number} | undefined {
-    // The step, the start and the status line each ask in the same slot: one plan answers all three.
-    if (waits.has(input)) return waits.get(input);
-    const o = rescueOutlook(input);
-    const out = o && o.need <= o.stored ? {until: o.until} : undefined;
-    waits.set(input, out);
-    return out;
+    const o = outlookOf(input);
+    return o && o.need <= o.stored ? {until: o.until} : undefined;
 }
-const waits = new WeakMap<ShadowStepInput, {until: number} | undefined>();
+/** rescueOutlook once per step input: the step, the start and the status line each ask in the same
+ *  slot, and one plan answers all three. */
+function outlookOf(input: ShadowStepInput): ReturnType<typeof rescueOutlook> {
+    if (!outlooks.has(input)) outlooks.set(input, rescueOutlook(input));
+    return outlooks.get(input);
+}
+const outlooks = new WeakMap<ShadowStepInput, ReturnType<typeof rescueOutlook>>();
+
+/** Balanced's plan without the minimum (with tonight's weekday evening), once per step input. */
+function freePlanOf(input: ShadowStepInput): Planned | {skip: string} {
+    if (!freePlans.has(input)) freePlans.set(input, planFrom({...input, reserveLitres: 0}, true));
+    return freePlans.get(input)!;
+}
+const freePlans = new WeakMap<ShadowStepInput, Planned | {skip: string}>();
+
+/** Balanced, heating under the minimum: how far. When its plan without the minimum heats now, that
+ *  run is already sized for the expected use at the best price; when it heats later but the use
+ *  before then is more than the tank holds, enough for that use and the minimum (rescueForUseC).
+ *  Water used while low, or no plan: the plan's own target. Never above it. Pure. */
+export function balancedRescueC(input: ShadowStepInput, plannedC: number): number {
+    const o = outlookOf(input);
+    if (o) return rescueForUseC(input.tank, o.need, input.reserveLitres ?? DEFAULT_RESERVE_LITRES, plannedC);
+    if (input.usedWhileLow) return plannedC;
+    const free = freePlanOf(input);
+    const first = 'skip' in free ? undefined : free.plan.charges[0];
+    return first?.start === 0 ? Math.min(plannedC, Math.max(MIN_C, first.targetC)) : plannedC;
+}
+
+/** Balanced, heating under the minimum: the lowest whole degree that holds the use expected before
+ *  the next planned heating and still the minimum when it comes, at least MIN_C and never above the
+ *  plan's own target. The owner's rule (2026-12-10): Balanced heats for the expected use; a top-up
+ *  to MIN_C alone could leave the evening short, since Balanced's plan keeps no floor. Pure. */
+export function rescueForUseC(tank: TankSpec, needKwh: number, reserveLitres: number, plannedC: number): number {
+    return Math.min(plannedC, Math.max(MIN_C, Math.ceil(tempOf(tank, needKwh + reserveKwh(reserveLitres)))));
+}
 
 /** The plan from `input.slot` over the contiguous run of known prices, or why there is none.
  *  `weekday`: tonight's evening from the same weekday's evenings, where enough are known (Balanced's
@@ -649,13 +680,12 @@ export function autopilotCharge(input: ShadowStepInput, morning?: DailyPlan, ran
     const c = charges[0];
     // Balanced: under the minimum, but no use expected before the next planned heating.
     if (c.reason === 'reserve' && rescueWait(input)) return {skip: 'waiting for planned heating'};
-    // Balanced: below the minimum, a short top-up to MIN_C now; the plan does the rest when it is cheap.
-    // Only the start is capped: a raise while it runs (extendTarget) still follows the plan. To settle
-    // before Balanced is offered (tasks/hotwater-modes-plan.md).
-    const small = input.smallRescue === true && c.reason === 'reserve' && c.targetC > MIN_C;
+    // Balanced: below the minimum, heat for the expected use (balancedRescueC), not to the plan's
+    // own target. Only the start is set here: a raise while it runs (extendTarget) still follows the plan.
+    const targetC = input.rescueForUse === true && c.reason === 'reserve' ? balancedRescueC(input, c.targetC) : c.targetC;
     const from = Math.max(input.now.litres! * KWH_PER_LITRE, tankHeat(input.tank, input.now.top, input.now.charge) ?? 0);
-    const minutes = small ? Math.max(15, Math.ceil(chargeMinutes(input.model!.charge!, from, heatAt(input.tank, MIN_C)) / 15) * 15) : c.minutes;
-    return {at, by: 'autopilot', reason: c.reason, targetC: small ? MIN_C : c.targetC, minutes, price: c.price, meanPrice,
+    const minutes = targetC !== c.targetC ? Math.max(15, Math.ceil(chargeMinutes(input.model!.charge!, from, heatAt(input.tank, targetC)) / 15) * 15) : c.minutes;
+    return {at, by: 'autopilot', reason: c.reason, targetC, minutes, price: c.price, meanPrice,
         surplusShare: c.surplusShare, litres: round(input.now.litres!, 0), top: input.now.top,
         reserveLitres: input.reserveLitres ?? DEFAULT_RESERVE_LITRES, ...againstPlan(at, morning, c.reason !== 'reserve', ran)};
 }

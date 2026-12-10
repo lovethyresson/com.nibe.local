@@ -53,7 +53,7 @@ one is settled on real days before it ships.**
 | Mode | The promise (what the owner notices) | Lever |
 |---|---|---|
 | Prioritize comfort (default) | Hot water rarely runs out. Costs the most. | Today's planner: plans above your minimum, heats right away below it, at any price. |
-| Balanced | Enough for a usual day. Below your minimum it heats right away only if hot water is expected before the next planned heating (then a short top-up); otherwise it waits for that heating. | Plans for a usual day; `rescueWait` (built 2026-12-07 after a 21:15 rescue with a 04:00 run already planned). To be tested. |
+| Balanced | Enough for a usual day. Below your minimum it heats right away only if hot water is expected before the next planned heating (then enough for that use); otherwise it waits for that heating. | Plans for a usual day; `rescueWait` (built 2026-12-07 after a 21:15 rescue with a 04:00 run already planned). To be tested. |
 | Prioritize savings | Heats only in the planned, cheap hours. Can run out; turn on More hot water to heat now. | No safety net, plans for a usual day. |
 
 - **Default Prioritize comfort.** It is today's behaviour exactly, so no current owner notices any
@@ -231,3 +231,13 @@ use before the next planned heating is more than the tank holds, else waits (the
 shower's margin is gone). Replay 26 Nov – 7 Dec: Comfort 175.4 kr, Balanced 163.4 (2 dry days,
 44 L short), Savings 165.8 (3 dry days, 51 L). The 1 Dec dry tank is a forecast miss: it expected
 under 20 L before 19:45 and 25 L came, so the stricter wait does not change it.
+
+**2026-12-10: Balanced heats for the expected use, not a top-up to 45 °C.** The top-up dated from
+when the minimum was a floor in Balanced's plan, which then heated the rest before the use came.
+Since 8 Dec it has no floor, so a top-up could leave the evening short. Now (`balancedRescueC`):
+when its plan without the minimum heats now, that run's target (sized for the use at the best
+price); when it heats later but the use before then is more than the tank holds, enough for that
+use and the minimum after (`rescueForUseC`); never above the plan with the minimum.
+- On the logged low-tank heats (dev/balanced-rescues.mts): 2 Dec 17:45 45 °C, 6 Dec 15:00 47 °C,
+  7 Dec 21:15 46 °C, against 45 °C each before. On this house the plan's sizing lands near the old
+  top-up; the difference is that it now follows the forecast use instead of a fixed floor.
