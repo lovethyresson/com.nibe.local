@@ -1003,14 +1003,17 @@ body {
 .setup-steps i.is-on { background: var(--sel, #0a84ff); }
 .setup-steps span { margin-left: .3em; }
 /* A question: its label above its control. */
-.hw-question { margin: 0 0 1.1em; }
-.setup-shell .hw-question-label { margin: 0 0 .45em; font-size: .95em; font-weight: 500; }
-.setup-shell .hw-question select, .setup-shell .hw-inline select { width: 100%; box-sizing: border-box; min-height: 2.6em; padding: .45em .7em;
+.hw-question { margin: 0 0 1.7em; }
+.setup-shell .hw-question-label { margin: 0 0 .65em; font-size: .95em; font-weight: 500; }
+.setup-shell .hw-question select, .setup-shell .hw-inline select { width: 100%; box-sizing: border-box; min-height: 2.9em; padding: .45em .7em;
     font: inherit; border: 1px solid var(--hair); border-radius: 10px; background-color: rgba(128, 128, 128, .05); color: inherit; }
 .hw-inline { padding: 0 .85em .85em 2.55em; }
-.hwp-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.setup-shell button.hwp-chip { width: auto; min-height: 0; margin: 0; border: 1px solid var(--surface-border); border-radius: 999px; background: var(--surface);
-    box-shadow: none; color: inherit; font: inherit; font-size: .85em; font-weight: 500; line-height: 1.2; padding: .4em .85em; text-transform: none; cursor: pointer; }
+/* Household's answers fill the row in equal widths, never narrower than their text (a long
+   translation wraps the row instead). */
+.hwp-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.setup-shell button.hwp-chip { width: auto; margin: 0; border: 1px solid var(--surface-border); border-radius: 999px; background: var(--surface);
+    box-shadow: none; color: inherit; font: inherit; font-size: .92em; font-weight: 500; line-height: 1.2; padding: .4em .85em; text-transform: none; cursor: pointer;
+    flex: 1 1 0; min-width: max-content; min-height: 44px; }
 .setup-shell button.hwp-chip.on { border-color: var(--sel); background: var(--sel-tint); color: var(--sel); }
 /* Comfort: the chosen mode's line and its example day on a grey panel. */
 .hw-panel { background: var(--fill); border-radius: 12px; padding: .3em .9em .6em; margin: .7em 0 .3em; }
