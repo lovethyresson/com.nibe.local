@@ -3459,7 +3459,9 @@ function tankValue(idPrefix) {
         var scrolled = document.body.scrollTop + (document.scrollingElement || document.documentElement).scrollTop;
         var bottom = 0;
         Array.prototype.forEach.call(document.body.children, function (n) {
-            if (n.tagName === 'SCRIPT' || !n.getClientRects().length || getComputedStyle(n).position === 'fixed') return;
+            // Only what is in the flow: Homey adds full-height overlays (absolute/fixed) to the body.
+            var cs = getComputedStyle(n);
+            if (n.tagName === 'SCRIPT' || !n.getClientRects().length || cs.position === 'fixed' || cs.position === 'absolute') return;
             bottom = Math.max(bottom, n.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(n).marginBottom) || 0));
         });
         var used = bottom + scrolled + parseFloat(body.paddingBottom) + parseFloat(body.borderBottomWidth) + parseFloat(body.marginBottom);
@@ -3491,6 +3493,7 @@ function tankValue(idPrefix) {
             ' html ' + document.documentElement.offsetHeight + '/' + document.documentElement.scrollHeight + ' ' + hs.overflowY + ' h' + hs.height +
             '\nbody ' + document.body.offsetHeight + '/' + document.body.scrollHeight + ' ' + bs.overflowY + ' h' + bs.height + ' pad ' + bs.padding + ' mar ' + bs.margin +
             '\nbtn ' + (b ? Math.round(b.getBoundingClientRect().bottom) + ' mt ' + b.style.marginTop + ' cmt ' + getComputedStyle(b).marginTop : 'none') +
+            '\nkids ' + [].map.call(document.body.children, function (n) { var c = getComputedStyle(n); return n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.split(' ')[0] : '') + ' ' + c.position[0] + ' ' + Math.round(n.getBoundingClientRect().bottom); }).join(', ') +
             '\nback ' + (cs ? 'op ' + op(back) + ' col ' + cs.color + ' bg ' + cs.backgroundColor + ' cls ' + back.className + ' dis ' + back.disabled + ' stroke ' + (path && getComputedStyle(path).stroke) + ' fil ' + cs.filter : 'none');
     }
     document.body.appendChild(box);
