@@ -776,3 +776,8 @@ theorising: this one was written down.
 - 2026-12-10: Inlining `pair.css` for a mock, I took its early red `--accent` rules and missed the later
   setup overrides: setup uses blue (`--sel` #0a84ff) for selection and Change, and a gradient
   Autopilot mark. Take a mock's colours from the rule that wins in the live view, not the first match.
+- 2026-12-10: Iterating on the hot water setup mock, I ended every round with "Build it from this mock?".
+  The user: "stop asking if we should build it, we aren't even close". A mock in active iteration is not a
+  build candidate; asking makes each small edit look like a finished design. **Rule:** while the user is
+  still changing a mock, end a round with what changed and what still looks weak. Offer the build only
+  after the user calls the design done.
