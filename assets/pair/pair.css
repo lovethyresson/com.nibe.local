@@ -1039,6 +1039,25 @@ html.is-dark .setup-range-band { fill: rgba(77, 163, 255, .16); }
 html.is-dark .hw-chart-band { fill: rgba(232, 131, 58, .24); }
 html.is-dark .hw-chart-heats { fill: #f0b48a; }
 html.is-dark .hw-chart-line { stroke: #4da3ff; }
+/* Solar: one solar excess, a branch to each device that shares it (setup.js solarPicture). */
+.solar-panel { padding: 1em 1em .6em; margin: .2em 0 1.1em; }
+.solar-picture { display: block; width: 100%; height: auto; }
+.solar-picture-sun circle { fill: #f5a623; }
+.solar-picture-sun line { stroke: #f5a623; stroke-width: 3; stroke-linecap: round; }
+.solar-picture-line { fill: none; stroke: #2f6fd6; stroke-width: 2.5; }
+.solar-picture-head { fill: #2f6fd6; }
+.solar-picture-box { fill: #fff; stroke: rgba(0, 0, 0, .12); }
+.solar-picture-name { font-size: 13px; font-weight: 600; fill: currentColor; }
+.solar-picture-note { font-size: 11.5px; fill: currentColor; opacity: .65; }
+html.is-dark .solar-picture-line { stroke: #4da3ff; }
+html.is-dark .solar-picture-head { fill: #4da3ff; }
+html.is-dark .solar-picture-box { fill: rgba(255, 255, 255, .08); stroke: rgba(255, 255, 255, .16); }
+/* "Shared" on a home setting's row, at the right of its title. Grey: blue means selected. */
+.setup-shell strong:has(> .setup-shared) { display: flex; align-items: center; gap: .5em; }
+.hw-row > div:has(.setup-shared), .setup-check > div:has(.setup-shared) { flex: 1; min-width: 0; }
+.setup-shared { margin-left: auto; padding: .15em .55em; border-radius: 7px; background: rgba(120, 120, 128, .16);
+    color: #3c3c43; font-size: .72em; font-weight: 600; line-height: 1.4; }
+html.is-dark .setup-shared { background: rgba(120, 120, 128, .32); color: #ebebf5; }
 /* Review and the summary: a setting, its value under it, Change on the right. */
 .hw-rows { border: 1px solid var(--hair); border-radius: 16px; background: var(--fill); padding: 0 1.1em; margin: 0 0 1em; }
 .hw-row { display: flex; justify-content: space-between; align-items: center; gap: .8em; padding: .75em 0; border-bottom: 1px solid var(--hair); }

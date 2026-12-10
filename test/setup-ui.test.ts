@@ -371,7 +371,7 @@ test('Repair with Autopilot on opens on the summary; a change there saves at onc
     assert.deepEqual(rows(), [sm.row_smart + sm.choose_on, sm.hw_row_tank + '275 L', sm.hw_row_comfort + sm.range_save_most,
         sm.hw_household + sm.hw_row_learned.replace('__time__', '06:00'),
         sm.hw_legionella_title + sm.hw_row_legionella_own.replace('__days__', '14').replace('__c__', '60'),
-        sm.hw_row_solar + sm.hw_row_solar_on + ' · ' + sm.hw_row_sun_on]);
+        sm.hw_row_solar + sm.shared + sm.hw_row_solar_on + ' · ' + sm.hw_row_sun_on]);
     // Comfort from its row: Done saves now and returns to the summary.
     (f.win.document.querySelectorAll('.hw-row button')[2] as any).click();
     assert.equal(steps(f), null, 'no steps from a row');
@@ -389,13 +389,18 @@ test('Repair with Autopilot on opens on the summary; a change there saves at onc
 test('Review: solar where a meter is found, on for solar excess and off for tomorrow\'s sun; Change keeps answers until Turn on', async () => {
     const f = await hotwater({}, {solar_scan: {...P1, meters: [...P1.meters, {id: 'b', name: 'Home', w: 300}]}});
     pickMode(f, 'autopilot'); f.click('Continue'); f.click('Continue'); f.click('Continue'); f.click('Continue'); await ticks();
-    const solarRow = sm.hw_row_solar + sm.hw_row_solar_on + ' · ' + sm.hw_row_sun_off;
+    const solarRow = sm.hw_row_solar + sm.shared + sm.hw_row_solar_on + ' · ' + sm.hw_row_sun_off;
     assert.ok([...f.win.document.querySelectorAll('.hw-row')].some((r: any) => r.firstChild.textContent === solarRow));
+    // Solar is the home's: its own group, marked shared.
+    assert.ok([...f.win.document.querySelectorAll('.setup-group-title')].some((h: any) => h.textContent === sm.group_home));
     // Solar: several meters, a pick; Done returns to Review without saving.
     (f.win.document.querySelectorAll('.hw-row button')[4] as any).click();
     const meter = f.win.document.querySelector(`select[aria-label="${sm.solar_meter}"]`);
     meter.value = 'b'; meter.dispatchEvent(new f.win.Event('change'));
     assert.ok(body(f).includes(sm.solar_live) && body(f).includes(sm.solar_live_hint));
+    // What is shared, and by which devices: the picture names the one being set up.
+    assert.ok(body(f).includes(sm.solar_intro));
+    assert.ok(f.win.document.querySelector('.solar-picture')?.textContent.includes(sm.solar_hotwater));
     f.click(sm.done); await ticks();
     // Legionella: their own temperature.
     (f.win.document.querySelectorAll('.hw-row button')[3] as any).click();
@@ -546,6 +551,28 @@ test('With Autopilot on the summary has two groups: Heating, then Autopilot', as
         const smart = JSON.parse(readFileSync(`locales/${lang}.json`, 'utf8')).pair.setup.smart;
         assert.ok(smart.group_heating && smart.group_autopilot, lang);
     }
+    f.dom.window.close();
+});
+
+test('Heating setup shares Solar with hot water: a Home settings group, marked shared, saved at once', async () => {
+    const s = english.pair.setup;
+    const f = fixture('repair', 'heating', 0, undefined, {
+        context: {smart: true},
+        results: {smart_status: {role: 'heating', mode: 'autopilot', spa: false, spaOn: false, autopilot: true, verified: true, roomControl: 0,
+            indoor: 21.3, prices: true, status: null, outdoorSensor: null, outdoorName: null, range: 'comfortable'},
+        heating_curve_status: null, solar_scan: {...P1, live: true, forecast: false, functions: ['hotwater', 'heating']}}});
+    f.click('Continue'); await tick(); await tick(); f.menu('Heating setup'); await tick(); await tick();
+    const titles = [...f.win.document.querySelectorAll('.setup-group-title')].map((n: any) => n.textContent);
+    assert.deepEqual(titles, [s.smart.group_heating, s.smart.group_autopilot, s.smart.group_home]);
+    const solar = [...f.win.document.querySelectorAll('.setup-check')].find((r: any) => r.querySelector('strong').firstChild.textContent === s.smart.hw_row_solar) as any;
+    assert.equal(solar.querySelector('.setup-shared').textContent, s.smart.shared);
+    // Its screen: what is shared, and the two devices in the picture.
+    solar.querySelector('button').click(); await tick();
+    const picture = f.win.document.querySelector('.solar-picture').textContent;
+    assert.ok(picture.includes(s.smart.solar_hotwater) && picture.includes(s.smart.group_heating));
+    // Done saves at once: heating has no later Turn on.
+    f.click(s.smart.done); await tick(); await tick();
+    assert.ok(f.emitted.some((e: any) => e.name === 'solar_save' && e.data.live === true && e.data.forecast === false));
     f.dom.window.close();
 });
 

@@ -92,7 +92,7 @@ var handlers = {
     hotwater_learned: function () { return {work: {days: 18, morningHour: 6, workShower: 'both', morningL: 70, eveningL: 120}}; },
     solar_scan: function () {
         return {meters: [{id: 'p1', name: 'P1 Meter', w: -1200}], meter: 'p1', solar: [], followsSun: true, peakKw: 2.4,
-            live: state.solar.live, forecast: state.solar.forecast};
+            live: state.solar.live, forecast: state.solar.forecast, functions: ['hotwater', 'heating']};
     },
     solar_save: function (d) { state.solar = {live: d.live, forecast: d.forecast}; return true; },
     preview_changes: function () { return []; },

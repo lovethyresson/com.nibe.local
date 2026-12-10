@@ -501,7 +501,7 @@ function NibeSetup(options) {
             ['row_learns', {auto: true, spa: false, off: false}],
             ['row_forecast', {auto: true, spa: false, off: false}],
             ['row_price', {auto: true, spa: '!price_spot', off: false}],
-            ['row_solar', {auto: 'solar_hotwater', spa: false, off: false}],
+            ['row_solar', {auto: true, spa: false, off: false}],
             ['row_homey_off', {auto: false, spa: true, off: true}],
         ], true));
         shell.appendChild(el('p', a('cmp_note'), 'register-desc'));
@@ -1116,8 +1116,19 @@ function NibeSetup(options) {
         if (runsNow)
             row(a('row_outdoor'), st.outdoorSensor ? (st.outdoorName || a('sensor')) : a('outdoor_forecast'),
                 function () { outdoorPicker(summary); });
+        // Home settings: what every device that uses Autopilot shares. Solar, where there is a meter.
+        var homeList = el('ul', undefined, 'setup-checklist');
         shell.append(el('h3', a('group_heating'), 'setup-group-title'), heatingList);
         if (runsNow) shell.append(el('h3', a('group_autopilot'), 'setup-group-title'), autopilotList);
+        if (runsNow) solarScan().then(function () {
+            if (!autopilotList.isConnected || !solarFound()) return;
+            autopilotList.after(el('h3', a('group_home'), 'setup-group-title'), homeList);
+            sharedTag(homeList.appendChild(checkRow(true, a('hw_row_solar'), solarText(), smallAction(a('change'), function () {
+                solarScreen(summary, function (go, solar) { busy(go, async function () {
+                    await emit('solar_save', solar); solarDraft.solar = solar; solarDraft.dirty = false; summary();
+                }); });
+            }))));
+        });
         shell.appendChild(button(t('next'), function () { ready[heating.id] = true; hub(); }, true));
         back(hub);
     }
@@ -1307,7 +1318,7 @@ function NibeSetup(options) {
             // A first run starts on Balanced.
             comfort: HW_COMFORTS.indexOf(st.comfort) >= 0 ? st.comfort : 'save_some',
             legionella: st.legionella || {choice: 'recommended', c: LEGIONELLA_RECOMMENDED},
-            scan: null, solar: null, solarDirty: false, learned: null
+            learned: null
         };
         return ap.hw;
     }
@@ -1564,28 +1575,83 @@ function NibeSetup(options) {
     }
     function hwLegionellaDays() { var st = ap.status || {}; return typeof st.legionellaDays === 'number' ? st.legionellaDays : 14; }
     function kw(w) { return w === null || w === undefined ? '' : ' · ' + Math.round(Math.abs(w) / 100) / 10 + ' kW'; }
-    /** The home's energy meters, once a visit: Review shows Solar only where one is found, and
-     *  an owner who never answered gets the default, solar excess on and tomorrow's sun off. */
-    function hwScan() {
-        var hw = hwDraft();
-        if (hw.scan) return Promise.resolve(hw.scan);
-        return emit('solar_scan').catch(function () { return {meters: []}; }).then(function (scan) {
-            hw.scan = scan && scan.meters ? scan : {meters: []};
-            var never = hw.scan.live === null || hw.scan.live === undefined;
-            hw.solar = {live: never ? true : !!hw.scan.live, forecast: never ? false : !!hw.scan.forecast};
-            if (hw.scan.meter || hw.scan.meters.length) hw.solar.meter = hw.scan.meter || hw.scan.meters[0].id;
-            hw.solarDirty = never;
-            return hw.scan;
+    // Solar is the home's, not one device's (solar-surplus.ts): every device that uses Autopilot
+    // shares one answer, so Hot water setup and Heating setup share this draft and one screen.
+    var solarDraft = null, solarLoad = null;
+    /** The home's energy meters, once a visit: Solar shows only where one is found, and an owner
+     *  who never answered gets the default, solar excess on and tomorrow's sun off. */
+    function solarScan() {
+        if (solarLoad) return solarLoad;
+        solarLoad = emit('solar_scan').catch(function () { return {meters: []}; }).then(function (scan) {
+            scan = scan && scan.meters ? scan : {meters: []};
+            var never = scan.live === null || scan.live === undefined;
+            var solar = {live: never ? true : !!scan.live, forecast: never ? false : !!scan.forecast};
+            if (scan.meter || scan.meters.length) solar.meter = scan.meter || scan.meters[0].id;
+            solarDraft = {scan: scan, solar: solar, dirty: never};
+            return solarDraft;
         });
+        return solarLoad;
     }
-    /** Solar: the meter where there are several, and the two switches. */
-    function hwSolar(ret) {
-        var hw = hwDraft();
-        var solar = {live: hw.solar.live, forecast: hw.solar.forecast, meter: hw.solar.meter};
+    function solarFound() { return !!solarDraft && solarDraft.scan.meters.length > 0; }
+    function solarText() {
+        var s = solarDraft.solar;
+        return a(s.live ? 'hw_row_solar_on' : 'hw_row_solar_off') + ' · ' + a(s.forecast ? 'hw_row_sun_on' : 'hw_row_sun_off');
+    }
+    /** "Shared", on a row whose setting every Autopilot device uses. */
+    function sharedTag(row) {
+        row.querySelector('strong').appendChild(el('span', a('shared'), 'setup-shared'));
+        return row;
+    }
+    /** The devices that share the solar excess, in the order the planner hands it out
+     *  (SURPLUS_ORDER): this home's, plus those being set up in this pairing. */
+    var SOLAR_USERS = [['hotwater', 'solar_hotwater'], ['heating', 'group_heating']];
+    function solarUsers() {
+        var have = (solarDraft.scan.functions || []).concat(Object.keys(aps), [options.role]);
+        return SOLAR_USERS.filter(function (u) { return have.indexOf(u[0]) >= 0; });
+    }
+    /** The picture: one solar excess, a branch to each device that uses it. */
+    function solarPicture() {
+        var NS = 'http://www.w3.org/2000/svg';
+        function node(tag, attrs, text) {
+            var n = document.createElementNS(NS, tag);
+            Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+            if (text !== undefined) n.textContent = text;
+            return n;
+        }
+        var users = solarUsers(), GAP = 60, BOX = 36, TOP = 14;
+        var mids = users.map(function (u, i) { return TOP + i * GAP + BOX / 2; });
+        var cy = Math.max((mids[0] + mids[mids.length - 1]) / 2, 50);
+        if (users.length === 1) mids[0] = cy;
+        var bottom = Math.max(cy + 58, mids[mids.length - 1] + BOX / 2 + 12);
+        var svg = node('svg', {viewBox: '0 0 330 ' + (bottom + 22), class: 'solar-picture', role: 'img', 'aria-label': a('solar_pic_label')});
+        var defs = node('defs'), marker = node('marker', {id: 'solar-arrow', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto'});
+        marker.appendChild(node('path', {d: 'M0 0 8 4 0 8z', class: 'solar-picture-head'})); defs.appendChild(marker); svg.appendChild(defs);
+        var sun = node('g', {transform: 'translate(52 ' + cy + ')', class: 'solar-picture-sun'});
+        sun.appendChild(node('circle', {r: 17}));
+        for (var k = 0; k < 8; k++) sun.appendChild(node('line', {x1: 0, y1: -24, x2: 0, y2: -31, transform: 'rotate(' + k * 45 + ')'}));
+        svg.appendChild(sun);
+        svg.appendChild(node('text', {x: 52, y: cy + 54, 'text-anchor': 'middle', class: 'solar-picture-name'}, a('solar_pic_excess')));
+        svg.appendChild(node('path', {d: 'M90 ' + cy + ' H150', class: 'solar-picture-line'}));
+        users.forEach(function (u, i) {
+            var y = mids[i];
+            svg.appendChild(node('path', {d: 'M150 ' + cy + ' C175 ' + cy + ' 180 ' + y + ' 205 ' + y, class: 'solar-picture-line', 'marker-end': 'url(#solar-arrow)'}));
+            svg.appendChild(node('rect', {x: 212, y: y - BOX / 2, width: 106, height: BOX, rx: 10, class: 'solar-picture-box'}));
+            svg.appendChild(node('text', {x: 265, y: y + 5, 'text-anchor': 'middle', class: 'solar-picture-name'}, a(u[1])));
+        });
+        svg.appendChild(node('text', {x: 165, y: bottom + 14, 'text-anchor': 'middle', class: 'solar-picture-note'}, a('solar_pic_plans')));
+        var panel = el('div', undefined, 'hw-panel solar-panel'); panel.appendChild(svg);
+        return panel;
+    }
+    /** Solar: what is shared, the meter where there are several, and the two switches. `save`
+     *  gets the button and the answer: each setup saves it as its other answers. */
+    function solarScreen(ret, save) {
+        var d = solarDraft;
+        var solar = {live: d.solar.live, forecast: d.solar.forecast, meter: d.solar.meter};
         hwScreen(a('hw_row_solar'), a('solar_intro'));
-        if (hw.scan.meters.length > 1) {
+        shell.appendChild(solarPicture());
+        if (d.scan.meters.length > 1) {
             var pick = document.createElement('select'); pick.setAttribute('aria-label', a('solar_meter'));
-            hw.scan.meters.forEach(function (m) { pick.add(new Option(m.name + kw(m.w), m.id)); });
+            d.scan.meters.forEach(function (m) { pick.add(new Option(m.name + kw(m.w), m.id)); });
             pick.value = solar.meter; pick.onchange = function () { solar.meter = pick.value; };
             shell.appendChild(hwQuestion(a('solar_meter'), pick, a('solar_meter_pick')));
         }
@@ -1593,11 +1659,15 @@ function NibeSetup(options) {
         box.append(toggle('solar-live', a('solar_live'), a('solar_live_hint'), solar.live, function (v) { solar.live = v; }),
             toggle('solar-forecast', a('solar_forecast'), a('solar_forecast_hint'), solar.forecast, function (v) { solar.forecast = v; }));
         shell.appendChild(box);
-        var go = button(a('done'), function () {
-            hwSave(go, 'solar_save', solar, ret, function () { hw.solar = solar; hw.solarDirty = ret !== hwSummary || !hwRuns(); });
-        }, true);
+        var go = button(a('done'), function () { save(go, solar); }, true);
         shell.appendChild(go);
         back(ret);
+    }
+    /** Hot water's Solar: saved at once on the summary, else with Turn on Autopilot. */
+    function hwSolar(ret) {
+        solarScreen(ret, function (go, solar) {
+            hwSave(go, 'solar_save', solar, ret, function () { solarDraft.solar = solar; solarDraft.dirty = ret !== hwSummary || !hwRuns(); });
+        });
     }
     /** A setting with its value and Change, as Review and the summary list them. */
     function hwRow(list, title, value, go) {
@@ -1605,6 +1675,7 @@ function NibeSetup(options) {
         var copy = el('div'); copy.append(el('strong', title), el('small', value));
         row.append(copy, smallAction(a('change'), go));
         list.appendChild(row);
+        return row;
     }
     function hwHouseholdText() {
         var hw = hwDraft(), h = hw.household;
@@ -1618,15 +1689,19 @@ function NibeSetup(options) {
         return l.choice === 'custom' ? a('hw_row_legionella_own', {days: hwLegionellaDays(), c: l.c})
             : a('hw_row_legionella', {days: hwLegionellaDays(), c: LEGIONELLA_RECOMMENDED});
     }
-    /** Autopilot's own rows: comfort, household, legionella, and solar where there is a meter. */
+    /** Autopilot's own rows: comfort, household, legionella. */
     function hwAutopilotRows(list, ret) {
         var hw = hwDraft();
         hwRow(list, a('hw_row_comfort'), rangeName(hw.comfort), function () { hwComfort(ret); });
         hwRow(list, a('hw_household'), hwHouseholdText(), function () { hwHousehold(ret); });
         hwRow(list, a('hw_legionella_title'), hwLegionellaText(), function () { hwLegionella(ret); });
-        if (hw.scan && hw.scan.meters.length)
-            hwRow(list, a('hw_row_solar'), a(hw.solar.live ? 'hw_row_solar_on' : 'hw_row_solar_off') + ' · ' + a(hw.solar.forecast ? 'hw_row_sun_on' : 'hw_row_sun_off'),
-                function () { hwSolar(ret); });
+    }
+    /** Home settings: what every device that uses Autopilot shares. Solar, where there is a meter. */
+    function hwHomeRows(after, ret) {
+        if (!solarFound()) return;
+        var list = el('div', undefined, 'hw-rows');
+        after.after(el('h3', a('group_home'), 'setup-group-title'), list);
+        sharedTag(hwRow(list, a('hw_row_solar'), solarText(), function () { hwSolar(ret); }));
     }
     /** The last step: everything Autopilot will run with, and Turn on Autopilot to save it all. */
     function hwReview() {
@@ -1638,7 +1713,7 @@ function NibeSetup(options) {
             await emit('hotwater_household', hw.household);
             await emit('hotwater_comfort', {value: hw.comfort});
             await emit('hotwater_legionella', hw.legionella);
-            if (hw.scan && hw.scan.meters.length && hw.solarDirty) { await emit('solar_save', hw.solar); hw.solarDirty = false; }
+            if (solarFound() && solarDraft.dirty) { await emit('solar_save', solarDraft.solar); solarDraft.dirty = false; }
             await emit('smart_choose', {value: 'autopilot', tank: hwTankChoice()});
             hw.fresh = false;
             ap.status = await smartStatus(); ap.picked = false;
@@ -1647,11 +1722,12 @@ function NibeSetup(options) {
         go.disabled = true;
         shell.appendChild(go);
         back(function () { hwComfort(); });
-        hwScan().then(function () {
+        solarScan().then(function () {
             if (!list.isConnected) return;
             list.replaceChildren();
             if (hwSection()) hwRow(list, a('hw_row_tank'), hwTankText(), function () { hwTank(hwReview); });
             hwAutopilotRows(list, hwReview);
+            hwHomeRows(list, hwReview);
             // A custom size left out of range on the Tank screen is no tank.
             go.disabled = !hwTankPicked();
         });
@@ -1675,7 +1751,7 @@ function NibeSetup(options) {
         back(hub);
         if (mode !== 'autopilot') return;
         var more = el('div'); list.appendChild(more);
-        hwScan().then(function () { if (more.isConnected) hwAutopilotRows(more, hwSummary); });
+        solarScan().then(function () { if (more.isConnected) { hwAutopilotRows(more, hwSummary); hwHomeRows(list, hwSummary); } });
     }
     /** How the Smart modes differ for hot water, as Heating setup's grid. */
     function hwCompare(then) {

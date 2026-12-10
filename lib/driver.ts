@@ -1425,10 +1425,19 @@ export abstract class NibePumpDriver extends Driver {
         });
     }
 
-    /** Setup that is the home's, not a device's, so Repair and pairing share it: solar (asked in
-     *  hot water's setup, read by every function) and heating's outdoor sensor. */
+    /** This app's devices that use the solar excess: hot water and heating, where the model has
+     *  Autopilot for them. */
+    private solarUsers(): string[] {
+        const roles = new Set(this.getDevices().map((d) => roleOf(d.getData())));
+        return [...this.profile.autopilotHotwater ? ['hotwater'] : [], ...this.profile.autopilotFeed ? ['heating'] : []]
+            .filter((role) => roles.has(role as any));
+    }
+
+    /** Setup that is the home's, not a device's, so Repair and pairing share it: solar (in Hot
+     *  water setup and Heating setup, read by every function) and heating's outdoor sensor. */
     private registerHomeSetupHandlers(session: PairSession, outdoor: boolean) {
-        session.setHandler('solar_scan', async () => scanSolar(this.homey));
+        // The devices that share the solar excess, for the Solar screen's picture.
+        session.setHandler('solar_scan', async () => ({...await scanSolar(this.homey), functions: this.solarUsers()}));
         session.setHandler('solar_save', async (data: any) => {
             if (typeof data?.live !== 'boolean' || typeof data?.forecast !== 'boolean') throw new Error('live and forecast must be on or off');
             const before = readSolarAnswer(this.homey.settings.get(SOLAR_SETTING));
