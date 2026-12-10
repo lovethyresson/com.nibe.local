@@ -781,3 +781,5 @@ theorising: this one was written down.
   build candidate; asking makes each small edit look like a finished design. **Rule:** while the user is
   still changing a mock, end a round with what changed and what still looks weak. Offer the build only
   after the user calls the design done.
+- 2026-12-10: I wrote "NIBE SPA" from the brand-names rule; the user: "Not NIBE, Nibe". The rule covers
+  feature names (Smart price adaption, myUplink); the company name is written "Nibe" in owner text.
