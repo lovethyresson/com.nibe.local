@@ -464,18 +464,6 @@
       "heating_moved": "De verschuiving buitentemperatuur en binnentemperatuur van de verwarming staan nu op de kaart Verwarmingsprestaties. Kies hier een apparaat Warm water.",
       "away_no_return": "Afwezig · __c__ °C · geen terugkomsttijd"
     },
-    "hotwater_status": {
-      "learning": "Leert je warmwatergebruik kennen",
-      "no_prices": "Wacht op stroomprijzen",
-      "charging": "Warmt warm water op",
-      "charging_reason": "Warmt warm water op · __reason__",
-      "starting": "Start opwarmen tot __target__ °C · __reason__",
-      "next": "Volgende opwarming __time__ tot __target__ °C · __reason__",
-      "none": "Geen opwarming nodig tot __until__",
-      "test": "Gesimuleerd: __text__",
-      "low": "Het warme water is bijna op. Volgende verwarming om __time__. Zet Meer warmwater aan om nu te verwarmen.",
-      "low_none": "Het warme water is bijna op. Zet Meer warmwater aan om nu te verwarmen."
-    },
     "hotwater_use": {
       "title": "Warm water per dag (L bij 40 °C)",
       "expected": "Vandaag ongeveer __l__ L verwacht",

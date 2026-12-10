@@ -128,14 +128,12 @@ test('heating pre-heats around a charge the round hands it, and plans no heat du
 
 test('heating hears of moved charges only when the slots it loses change', () => {
     const round = new PumpRound();
-    let heard = 0, changed = 0;
+    let heard = 0;
     const off = round.onCharges(() => heard++);
-    round.onChange(() => changed++);
     round.setHotwater([{at: at(4), minutes: 60}]);
     round.setHotwater([{at: at(4), minutes: 60}]);
     round.setHotwater([{at: at(8), minutes: 60}]);
     assert.equal(heard, 2);
-    assert.equal(changed, 3);
     off();
     round.setHotwater(undefined);
     assert.equal(heard, 2);

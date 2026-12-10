@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert';
 import {HotwaterModel, localClock, weekdayEvening} from '../lib/autopilot/hotwater-learner';
-import {autopilotCharge, comfortInputs, hotwaterShadowStep, hotwaterStatusText, MIN_C, rescueOutlook, rescueWait, usedWhileLow} from '../lib/autopilot/hotwater-shadow';
+import {autopilotCharge, comfortInputs, hotwaterShadowStep, MIN_C, rescueOutlook, rescueWait, usedWhileLow} from '../lib/autopilot/hotwater-shadow';
 import {COMFORT_RULES, DEFAULT_HOTWATER_COMFORT, HOTWATER_COMFORTS, OFFERED_HOTWATER_COMFORTS, hotwaterComfort, isOfferedComfort} from '../lib/autopilot/hotwater-comfort';
 import {SLOT_MS, slotOf} from '../lib/autopilot/prices';
 
@@ -66,17 +66,6 @@ test('Balanced rescues only to the lowest charge temperature, for as long as tha
     assert.strictEqual(small.targetC, MIN_C);
     assert.ok(small.minutes !== undefined && small.minutes >= 15 && small.minutes % 15 === 0);
     assert.ok((full.targetC ?? 0) >= MIN_C);
-});
-
-test('the status line tells a Prioritize savings owner how to heat now', () => {
-    const t = (key: string, tokens?: Record<string, string | number>) => `${key}${tokens ? JSON.stringify(tokens) : ''}`;
-    const when = (ms: number) => new Date(ms).toISOString().slice(11, 16);
-    const next = {at: T0 + 3 * 3600_000, targetC: 50, reason: 'cheap' as const, minutes: 60, surplusShare: 0, solar: false};
-    assert.strictEqual(hotwaterStatusText({state: 'planned', next: next as any, until: T0, now: T0, low: true}, t, when, false),
-        'hotwater_status.low{"time":"03:00"}');
-    assert.strictEqual(hotwaterStatusText({state: 'planned', until: T0, now: T0, low: true}, t, when, false), 'hotwater_status.low_none');
-    assert.match(hotwaterStatusText({state: 'planned', next: next as any, until: T0, now: T0}, t, when, false), /^hotwater_status\.next/);
-    void SLOT_MS;
 });
 
 /** Two days of the same prices: cheap night, expensive evening. */

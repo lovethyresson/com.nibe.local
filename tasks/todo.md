@@ -29,7 +29,8 @@ the hourly check reads live only in that process's stdout, saved to a scratchpad
 2. **The app writes its own run log** to `/userdata` (TEMP(run log)), like the tank trace: every
    `log`/`error` line from the app, drivers and devices, one JSON line each with the time, kept 14
    days and trimmed daily (`appendLine`/`trimLines` in `store-file.ts`). Served at
-   `http://10.136.1.16/app/com.nibe.local/userdata/<unguessable>-run.jsonl`, so the checks read it
+   `http://10.136.1.16/app/com.nibe.local/userdata/smart-484fe62fa64818af06e56689.run.jsonl` (beside the
+   Heating history file, built 2026-12-10, `lib/run-log.ts`), so the checks read it
    over the LAN with curl: no CLI, no cloud, nothing on this Mac has to stay running.
 3. **Check scripts in the repo**, not the scratchpad: `daymeans.mts` and `lastslots.mts` into `dev/`,
    downloads into `~/nibe-logs/` (outside /tmp). The hourly prompt points at those.
@@ -442,6 +443,9 @@ listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0
   response from no bias at Saturday's Save (28 Nov 21:05 UTC). The unlearn above kept the response
   shifted by the −14 K hand-over, so the base offset read a −4.4 K gap and fell. Remove once it has run.
 
+- [ ] **TEMP(run log)**, added 2026-12-10 (`lib/run-log.ts`, started in `app.ts` `onInit`, named in
+  `lib/device.ts` `startAutopilotHistory`): tees every log line into `smart-<hex>.run.jsonl` in
+  /userdata, 14 days, at most 8 MB. Delete the file, its two calls, and the `.run.jsonl` on the Homey.
 - [ ] **TEMP(hw trial)**, added 2026-11-30 (`lib/autopilot/hotwater-trial.ts`, wired in
   `lib/autopilot/hotwater-shadow.ts` at `trialNightTopUps`, `nightTopUpsFacts`, `nightTopUpsDaily`,
   `nightTopUpsStart`): from the app setting `autopilotHotwaterTrial` (a date, set by hand on the test

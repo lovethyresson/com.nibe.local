@@ -7,6 +7,7 @@ import {IndoorConfig, averageSensors, cleanIndoorConfig, readOnlyIndoorConfig, s
 import {Controls, AutopilotCollector, LOCATION_SETTING, OUTDOOR_SENSOR_SETTING} from './autopilot/collector';
 import {BACKFILL_FIELDS, BackfillField, LogSource, anyLogRead, backfillSources, fetchHeatingInsights} from './autopilot/heating-insights';
 import {appendLine, newHistoryFileName, trimLines} from './autopilot/store-file';
+import {nameRunLog} from './run-log'; // TEMP(run log)
 import {DEFAULT_BASE_C, seasonCurve} from './autopilot/season';
 import {priceHistoryFor} from './gateway-price-history';
 import {weatherFor} from './gateway-weather';
@@ -66,7 +67,7 @@ import {dropMovedSensors} from './room-sensors';
 import {
     ACTIVE_POWER_CAPABILITY, ALARM_ACTIVE_CAPABILITY, ALARM_TEXT_CAPABILITY, AWAY_CAPABILITY,
     AUTOPILOT_AWAY_TEMPERATURE_CAPABILITY, AUTOPILOT_FED_CAPABILITY, AUTOPILOT_OUTDOOR_CAPABILITY, AUTOPILOT_RANGE_CAPABILITY,
-    AUTOPILOT_REASON_CAPABILITY, AUTOPILOT_SHIFT_CAPABILITY, AUTOPILOT_STATUS_CAPABILITY,
+    AUTOPILOT_SHIFT_CAPABILITY, AUTOPILOT_STATUS_CAPABILITY,
     DAY_TYPE_CAPABILITY, FUNCTION_COP_CAPABILITY, HOTWATER_INLET_CAPABILITY, HOTWATER_VOLUME_CAPABILITY, METER_CAPABILITY,
     PUMP_ACTIVE_CAPABILITY, Role, SOLAR_METER_CAPABILITY, TOTAL_COP_CAPABILITY,
     capabilitySyncPlan, extraCapabilities, extraCapabilityOptions, functionRoles, mirrorOptions,
@@ -205,6 +206,9 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     /** Hot water setup's one-off learn from Insights, while Autopilot is not running (`hotwaterLearned`). */
     private learnedOnce?: {at: number; value: LearnedHousehold | null};
     private heatingFeed: HeatingFeed | null = null;
+    /** Autopilot heating's reason line, for the widget and Heating setup. Not a capability: a
+     *  sentence cut off on a tile (removed 2026-12-10). */
+    private heatingReasonLine?: string;
     /** The expensive and cheap periods' Flow triggers (heating-flows.ts), checked each minute. */
     private periodWatch = new PeriodWatch();
     // The heating Smart mode as a feed mode, as last applied (syncHeatingFeed).
@@ -1583,7 +1587,6 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         if (this.hasCapability(AWAY_CAPABILITY) && this.getCapabilityValue(AWAY_CAPABILITY) !== awayOn(state))
             await this.setCapabilityValue(AWAY_CAPABILITY, awayOn(state)).catch(this.error);
         this.dayTypeTimer = this.homey.setTimeout(() => this.showDayType().catch(this.error), 3_600_000 - now % 3_600_000 + 5_000);
-        this.showRoundStatus();
     }
 
     /** Applies the pump's Smart modes to this device: its capabilities follow them, the Hot water
@@ -1824,10 +1827,6 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             household: () => readHousehold(this.getStoreValue(HOUSEHOLD_STORE)),
             track: (event, properties) => track(event, properties),
             planned: (from, charges) => this.noteCostPlan(from, chargeCosts(charges, SLOT_MS)),
-            status: (text) => {
-                if (this.hasCapability(AUTOPILOT_REASON_CAPABILITY) && this.getCapabilityValue(AUTOPILOT_REASON_CAPABILITY) !== text)
-                    this.setCapabilityValue(AUTOPILOT_REASON_CAPABILITY, text).catch(this.error);
-            },
             preheat: (slot) => this.round().preheat(slot),
             replanned: (charges, input, own) => {
                 this.publishCharges(charges, live() !== 'live');
@@ -2193,6 +2192,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         // API (`homey api apps get-app-setting`); a device store is not readable from outside.
         this.homey.settings.unset(`smartHistoryFile.${this.getData().id}`);
         this.homey.settings.set(`autopilotHistoryFile.${this.getData().id}`, file);
+        nameRunLog(file); // TEMP(run log)
         this.autopilot = new AutopilotCollector(this.homey, file, (...args) => this.log(...args));
         this.autopilot.onFit = () => { this.afterFit().catch(this.error); };
         await this.autopilot.start();
@@ -2419,22 +2419,6 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     }
 
     private roundOff?: () => void;
-    private roundHost?: string;
-
-    /** Main's "Autopilot now" line: what the pump does next across hot water and heating. It
-     *  follows the round of the pump's current address. */
-    private showRoundStatus() {
-        if (this.role !== 'main') return;
-        if (this.roundHost !== this.host()) {
-            this.roundOff?.();
-            this.roundHost = this.host();
-            this.roundOff = this.round().onChange(() => this.showRoundStatus());
-        }
-        if (!this.hasCapability(AUTOPILOT_REASON_CAPABILITY)) return;
-        const text = this.roundStatusText();
-        if (text !== undefined && this.getCapabilityValue(AUTOPILOT_REASON_CAPABILITY) !== text)
-            this.setCapabilityValue(AUTOPILOT_REASON_CAPABILITY, text).catch(this.error);
-    }
 
     /** The plan round's line, worded, or undefined while no controller has a plan. */
     private roundStatusText(): string | undefined {
@@ -2540,6 +2524,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     private async stopHeatingFeed(handBack = true) {
         await this.heatingFeed?.stop('mode_off', handBack).catch(this.error);
         this.heatingFeed = null;
+        this.heatingReasonLine = undefined;
         this.roundOff?.();
         this.roundOff = undefined;
         this.stopOrchestratorShadow();
@@ -2607,8 +2592,8 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             if (this.hasCapability(name) && this.getCapabilityValue(name) !== value) await this.setCapabilityValue(name, value);
         };
         await set(AUTOPILOT_STATUS_CAPABILITY, status);
-        // The one Autopilot tile: the status has no tile of its own, so a reason-less status (Off) shows its name.
-        await set(AUTOPILOT_REASON_CAPABILITY, reason || this.homey.__(`autopilot.heating.status_name.${status}`));
+        // A reason-less status (Off) reads as its name.
+        this.heatingReasonLine = reason || this.homey.__(`autopilot.heating.status_name.${status}`);
         const feeding = !state.stopped && state.fed !== undefined;
         await set(AUTOPILOT_FED_CAPABILITY, feeding ? Math.round(state.fed! * 10) / 10 : null);
         // What BT1 is fed minus the real outdoor temperature: below 0, the pump sees it colder and heats more.
@@ -3126,7 +3111,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             target: Number.isFinite(Number(this.getCapabilityValue('target_temperature'))) ? Number(this.getCapabilityValue('target_temperature')) : null,
             outdoor: this.autopilot?.outdoorNow().sensor ?? null,
             prices: this.autopilot?.hasPrices() ?? false,
-            status: this.hasCapability(AUTOPILOT_REASON_CAPABILITY) ? this.getCapabilityValue(AUTOPILOT_REASON_CAPABILITY) : null,
+            status: this.heatingReasonLine ?? null,
             range: this.heatingRange(),
             curve: this.heatCurveStatus(),
             ranges: rangeFacts(),
@@ -3588,7 +3573,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         const testLead = this.homey.__('autopilot.heating.status.test', {text: '§'}).split('§')[0].replace(/[\s.:·]+$/, '');
         const stopped = this.heatingFeed?.state?.stopped;
         // The reason, without the words the status or the Simulation chip already say. A pause says what to do.
-        const stored = (this.getCapabilityValue(AUTOPILOT_REASON_CAPABILITY) as string | null) ?? undefined;
+        const stored = this.heatingReasonLine;
         const reason = status === 'learning' && summary && !summary.ready
             ? learningText(summary, t, 'learning')
             : status === 'paused' && stopped && WIDGET_PAUSES.includes(stopped) ? t(`paused.${stopped}`)

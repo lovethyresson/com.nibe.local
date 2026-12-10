@@ -425,31 +425,6 @@ export function hotwaterShadowStep(input: ShadowStepInput): ShadowStep {
     }};
 }
 
-/** What the Hot water device's "Autopilot now" line says. */
-export type HotwaterStatus =
-    | {state: 'learning' | 'no_prices'}
-    | {state: 'charging'; reason?: ChargeReason}
-    | {state: 'planned'; next?: ChargeFacts; until: number; now: number; low?: boolean};
-
-/** The "Autopilot now" line, worded through `t` (keys under `autopilot.`). `when` gives a local
- *  time, with "tomorrow" when it is not today. Pure. */
-export function hotwaterStatusText(s: HotwaterStatus, t: Translate, when: (ms: number) => string, shadow: boolean): string {
-    const reason = (r: ChargeReason) => t(`hotwater_charge.reason.${r}`);
-    const text = s.state === 'planned' && s.low
-        // Prioritize savings: no heating outside the plan, so the owner is told how to heat now.
-        && !(s.next && s.next.at <= s.now)
-        ? s.next ? t('hotwater_status.low', {time: when(s.next.at)}) : t('hotwater_status.low_none')
-        : s.state === 'planned'
-        ? s.next ? t(s.next.at <= s.now ? 'hotwater_status.starting' : 'hotwater_status.next',
-            {time: when(s.next.at), target: s.next.targetC, reason: reason(s.next.reason)})
-            : t('hotwater_status.none', {until: when(s.until)})
-        : s.state === 'charging'
-            ? s.reason && s.reason !== 'running' ? t('hotwater_status.charging_reason', {reason: reason(s.reason)})
-                : t('hotwater_status.charging')
-            : t(`hotwater_status.${s.state}`);
-    return shadow ? t('hotwater_status.test', {text}) : text;
-}
-
 /** Why a charge is where it is. One vocabulary for the morning plan, the charge message and the
  *  morning recap, so a charge reads alike in all three. `pump`: the pump started it itself
  *  (its start temperature, or More hot water). A charge that is not the cheapest it could be says
@@ -890,8 +865,6 @@ export interface HotwaterHooks {
     charged(tokens: ReturnType<typeof chargeTokens>): void;
     /** A problem the owner must see on the device, or undefined to clear it. */
     warn(text: string | undefined): void;
-    /** The device's "Autopilot now" line: the next planned charge and why, or what it waits for. */
-    status(text: string): void;
     /** The plan round (orchestrator.ts): the slots from `slot` heating pre-heats in, and this
      *  slot's planned charges, published after each replan. */
     preheat?(slot: number): Set<number> | undefined;
@@ -1477,7 +1450,6 @@ export class HotwaterAutopilot {
         const out: ShadowStep = nightTopUps && !('skip' in planned)
             ? {...planned, charges: this.nightTopUpsFacts(nightTopUps),
                 next: planned.entry.charging ? planned.next : this.nightTopUpsFacts(nightTopUps)[0]} : planned;
-        this.showStatus(input, out);
         // No prices blocks the plan until a plan is made again; other skips change nothing.
         const noPrices = 'skip' in out && out.skip === 'no prices';
         if ((noPrices || !('skip' in out)) && this.pricesBlocked.changed(noPrices) && noPrices)
@@ -1697,30 +1669,6 @@ export class HotwaterAutopilot {
         this.autopilotStartedAt = e.at;
         this.wouldRunUntil = e.at + (e.minutes ?? 0) * 60_000;
         this.chargeStarted({...e, targetC: d.targetC});
-    }
-
-    /** The "Autopilot now" line from this slot's plan. A skip without an owner-facing reason
-     *  (no reading this slot) leaves the line as it was. */
-    private showStatus(input: ShadowStepInput, out: ShadowStep) {
-        let s: HotwaterStatus | undefined;
-        if ('skip' in out) s = out.skip === 'no model' ? {state: 'learning'} : out.skip === 'no prices' ? {state: 'no_prices'} : undefined;
-        else if (out.entry.charging) {
-            const last = this.lastStart;
-            s = {state: 'charging', reason: last && input.slot * SLOT_MS - last.at < 6 * HOUR ? last.reason : undefined};
-        } else {
-            // Prioritize savings, or Balanced waiting for its planned heating: the tank is low
-            // and nothing heats it now, so the owner is told when it will and how to heat now.
-            const wait = rescueWait(input);
-            const savingsLow = input.comfort && !COMFORT_RULES[input.comfort].minimum && (input.now.litres ?? Infinity) < DEFAULT_RESERVE_LITRES;
-            s = wait ? {state: 'planned', next: {...out.next!, at: wait.until},
-                    until: out.until, now: input.slot * SLOT_MS, low: true}
-                : {state: 'planned', next: out.next, until: out.until, now: input.slot * SLOT_MS, ...savingsLow ? {low: true} : {}};
-        }
-        if (!s) return;
-        const today = input.clock(input.slot * SLOT_MS).date;
-        const when = (ms: number) => input.clock(ms).date === today ? this.time(ms)
-            : this.homey.__('autopilot.hotwater_daily.tomorrow_bare', {time: this.time(ms)});
-        this.hooks.status(hotwaterStatusText(s, (key, tokens) => this.homey.__(`autopilot.${key}`, tokens), when, this.shadow));
     }
 
     /** The run to the legionella temperature this slot, when it is due and this is the cheapest

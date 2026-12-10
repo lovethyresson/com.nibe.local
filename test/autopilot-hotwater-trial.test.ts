@@ -61,7 +61,7 @@ test('on a Night + top-ups day the due charge goes through the lever as the Plan
     const homey = {__: (k: string) => k, clock: {getTimezone: () => 'UTC'}, setTimeout, clearTimeout,
         notifications: {createNotification: async () => undefined}};
     const hooks: any = {mode: () => 'live', reserveLitres: () => 40, solar: () => false, surplus: () => undefined, reserveSurplus() {},
-        dayType: () => undefined, household: () => undefined, track() {}, warn() {}, status() {}, charged() {},
+        dayType: () => undefined, household: () => undefined, track() {}, warn() {}, charged() {},
         pumpFacts: async () => ({top: 30, largeStopC: 45, demandMode: 0, allowed: true, spaHotwater: false}),
         write: async (what: string, value: any) => { writes.push([what, value]); },
         store: {get: (k: string) => store.get(k), set: async (k: string, v: any) => { store.set(k, v); }}};

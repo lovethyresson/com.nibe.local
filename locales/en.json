@@ -924,18 +924,6 @@
       "heating_moved": "Heating's outdoor shift and indoor are now on the Heating performance card. Pick a Hot water device here.",
       "away_no_return": "Away · __c__ °C · no return time"
     },
-    "hotwater_status": {
-      "learning": "Learning your hot water use",
-      "no_prices": "Waiting for electricity prices",
-      "charging": "Heating hot water",
-      "charging_reason": "Heating hot water · __reason__",
-      "starting": "Heating hot water to __target__ °C · __reason__",
-      "next": "Next: hot water __time__, to __target__ °C · __reason__",
-      "none": "No hot water heating needed until __until__",
-      "test": "Simulated: __text__",
-      "low": "Hot water is low. Next heating at __time__. To heat now, turn on More hot water.",
-      "low_none": "Hot water is low. To heat now, turn on More hot water."
-    },
     "hotwater_use": {
       "title": "Hot water each day (L at 40 °C)",
       "expected": "About __l__ L expected today",

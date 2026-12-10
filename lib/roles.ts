@@ -176,6 +176,8 @@ export const AWAY_CAPABILITY = "boolean_NIBE.away";
 // Main's). Comfort itself is the thermostat.
 // Insights titles are snapshotted on first add, so these names and titles are final.
 export const AUTOPILOT_STATUS_CAPABILITY = "autopilot_status_NIBE";
+// The reason line (a sentence on a tile, cut off on every device) was removed on 2026-12-10: the
+// widgets say why. Its type stays declared until no device carries it.
 export const AUTOPILOT_REASON_CAPABILITY = "autopilot_reason_NIBE";
 export const AUTOPILOT_RANGE_CAPABILITY = "autopilot_range_NIBE";
 export const AUTOPILOT_AWAY_TEMPERATURE_CAPABILITY = "target_temperature.autopilot_away";
@@ -186,13 +188,10 @@ export const AUTOPILOT_SHIFT_CAPABILITY = "autopilot_shift_NIBE";
 export const AUTOPILOT_OUTDOOR_CAPABILITY = "measure_temperature.autopilot_outdoor";
 // The comfort range is not among them: it is set in Heating setup and kept in the device's store
 // (device.ts heatingRange). Its capability type stays declared until no device carries it.
-export const AUTOPILOT_HEATING_CAPABILITIES = [AUTOPILOT_STATUS_CAPABILITY, AUTOPILOT_REASON_CAPABILITY,
+export const AUTOPILOT_HEATING_CAPABILITIES = [AUTOPILOT_STATUS_CAPABILITY,
     AUTOPILOT_AWAY_TEMPERATURE_CAPABILITY, AUTOPILOT_OUTDOOR_CAPABILITY,
     AUTOPILOT_SHIFT_CAPABILITY, AUTOPILOT_FED_CAPABILITY];
 
-// Autopilot hot water on the Hot water device, only while its Smart mode is Autopilot or a test
-// run: the next planned charge and why, on heating's "Autopilot now" line.
-export const AUTOPILOT_HOTWATER_CAPABILITIES = [AUTOPILOT_REASON_CAPABILITY];
 
 // Main's on/off is pinned ON (the pump is always operating), so it reads simply as "On".
 export function pumpActiveTitle(): {en: string; sv: string; de: string; nl: string; no: string; da: string} {
@@ -374,10 +373,8 @@ function buildExtraCapabilities(
             caps.push(...ENERGY_CAPABILITIES.filter(enabled));
         if (hasTotalCounters && enabled(TOTAL_COP_CAPABILITY))
             caps.push(TOTAL_COP_CAPABILITY);
-        // With it, the plan round's line (orchestrator.ts): what the pump does next across
-        // hot water and heating.
         if (profile.autopilotHotwater && autopilot)
-            caps.push(DAY_TYPE_CAPABILITY, AUTOPILOT_REASON_CAPABILITY);
+            caps.push(DAY_TYPE_CAPABILITY);
         if ((profile.autopilotHotwater || profile.autopilotFeed) && away)
             caps.push(AWAY_CAPABILITY);
         return [...caps, ...mirrored];
@@ -390,8 +387,7 @@ function buildExtraCapabilities(
     // The tank estimate survives this early return alongside mirrors: it is derived from the
     // pump's own sensors and delivered-energy counter, not from the allocator, so a model with
     // no readable power register still gets it.
-    const autopilotCaps = role === "heating" && profile.autopilotFeed && autopilot ? AUTOPILOT_HEATING_CAPABILITIES
-        : role === "hotwater" && profile.autopilotHotwater && autopilot ? AUTOPILOT_HOTWATER_CAPABILITIES : [];
+    const autopilotCaps = role === "heating" && profile.autopilotFeed && autopilot ? AUTOPILOT_HEATING_CAPABILITIES : [];
     if (!hasConsumedPower)
         return [...autopilotCaps, ...tankCaps, ...mirrored];
     const energyCaps = ENERGY_CAPABILITIES.filter(enabled);
@@ -467,7 +463,7 @@ export function autopilotInputs(profile: ModelProfile, role: Role, smart: SmartM
 /** Why a capability comes or goes, for setup's What changes: Autopilot's own, what it acts on,
  *  what it takes over from SPA, the tank's, or the owner's own choice. Pure. */
 export function changeReason(profile: ModelProfile, role: Role, name: string, added: boolean, smart: SmartMode): string {
-    const own = [...AUTOPILOT_HEATING_CAPABILITIES, ...AUTOPILOT_HOTWATER_CAPABILITIES, DAY_TYPE_CAPABILITY, AWAY_CAPABILITY];
+    const own = [...AUTOPILOT_HEATING_CAPABILITIES, AUTOPILOT_REASON_CAPABILITY, DAY_TYPE_CAPABILITY, AWAY_CAPABILITY];
     if (own.includes(name)) return added ? 'autopilot' : 'autopilot_off';
     if (HOTWATER_TANK_CAPABILITIES.includes(name)) return 'tank';
     if (hiddenBySmartMode(profile, role, 'autopilot').includes(name)) return added ? 'spa_back' : 'autopilot_handles';
@@ -595,7 +591,6 @@ export function extraCapabilityOptions(role: Role, name: string, profile?: Model
     if (name === AUTOPILOT_STATUS_CAPABILITY)
         return {title: {en: "Autopilot", sv: "Autopilot", de: "Autopilot", nl: "Autopilot", no: "Autopilot", da: "Autopilot"}};
     if (name === AUTOPILOT_REASON_CAPABILITY)
-        // The one Autopilot tile (the status has none), so it is just "Autopilot".
         return {title: {en: "Autopilot", sv: "Autopilot", de: "Autopilot", nl: "Autopilot", no: "Autopilot", da: "Autopilot"}};
     if (name === AUTOPILOT_RANGE_CAPABILITY)
         return {title: {en: "Comfort range", sv: "Komfortspann", de: "Komfortbereich", nl: "Comfortbereik",

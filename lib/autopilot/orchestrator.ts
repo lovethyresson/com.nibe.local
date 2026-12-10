@@ -169,7 +169,6 @@ export class PumpRound {
 
     private hotwater?: Published<PlannedCharge[]>;
     private heating?: Published<HeatingPlan>;
-    private listeners = new Set<() => void>();
     private heatingListeners = new Set<() => void>();
     /** The answers whose last try threw; each is cleared by its next that works. */
     private failures = new Set<string>();
@@ -184,7 +183,6 @@ export class PumpRound {
         const before = JSON.stringify(this.hotwater?.plan);
         this.hotwater = charges && {plan: charges.map((c) => ({at: c.at, minutes: c.minutes})), simulated};
         if (JSON.stringify(this.hotwater?.plan) !== before) this.heatingListeners.forEach((fn) => fn());
-        this.listeners.forEach((fn) => fn());
     }
 
     /** Heating's plan after a replan, or undefined when it stops. */
@@ -192,13 +190,6 @@ export class PumpRound {
         const next = plan && {slot: plan.slot, biases: [...plan.biases]};
         if (JSON.stringify(next) === JSON.stringify(this.heating?.plan) && simulated === this.heating?.simulated) return;
         this.heating = next && {plan: next, simulated};
-        this.listeners.forEach((fn) => fn());
-    }
-
-    /** Called when anything Main shows changes. Returns the unsubscribe. */
-    onChange(fn: () => void): () => void {
-        this.listeners.add(fn);
-        return () => this.listeners.delete(fn);
     }
 
     /** Called when hot water's charges move: heating should replan. Returns the unsubscribe. */

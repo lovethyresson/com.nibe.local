@@ -924,18 +924,6 @@
       "heating_moved": "Udeforskydning og indetemperatur for opvarmning findes nu på kortet Varmeydelse. Vælg enheden Varmt vand her.",
       "away_no_return": "Bortrejst · __c__ °C · intet hjemkomsttidspunkt"
     },
-    "hotwater_status": {
-      "learning": "Lærer dit forbrug af varmt vand",
-      "no_prices": "Venter på elpriser",
-      "charging": "Opvarmer varmt vand",
-      "charging_reason": "Opvarmer varmt vand · __reason__",
-      "starting": "Starter opvarmning til __target__ °C · __reason__",
-      "next": "Næste opvarmning __time__ til __target__ °C · __reason__",
-      "none": "Ingen opvarmning nødvendig før __until__",
-      "test": "Simuleret: __text__",
-      "low": "Det varme vand er lavt. Næste opvarmning __time__. Slå Mere varmtvand til for at varme nu.",
-      "low_none": "Det varme vand er lavt. Slå Mere varmtvand til for at varme nu."
-    },
     "hotwater_use": {
       "title": "Varmt vand om dagen (L ved 40 °C)",
       "expected": "Omkring __l__ L forventet i dag",

@@ -18,7 +18,7 @@ import {
     Role, TOTAL_COP_CAPABILITY, allRoles, energyTitle, extraCapabilities, extraCapabilityOptions,
     extraCapabilitySupport, functionRoles, powerTitle, registersForRole, roleClass, roleGroups, deviceClass, roomThermostatActive,
     roleNames, RoleNameLanguage, roleOf, roleRegisters, autopilotInputs, hiddenBySmartMode, capabilitySyncPlan, AUTOPILOT_HEATING_CAPABILITIES,
-    AUTOPILOT_HOTWATER_CAPABILITIES, DAY_TYPE_CAPABILITY, changeReason
+    DAY_TYPE_CAPABILITY, changeReason
 } from './roles';
 import type {ModelProfile} from './profile';
 import {DAY_TYPE_SETTING, DayTypeState, awayOn, dayTypeAt, isDayType, readDayType, recordAway, recordDayType, typeSet} from './autopilot/day-type';
@@ -1469,7 +1469,7 @@ export abstract class NibePumpDriver extends Driver {
             const role = roleOf(d?.data);
             const smart = smartMode(d?.store?.pairedSmartMode?.mode);
             const wanted = capabilitySyncPlan(this.profile, role, d?.store?.selection ?? null, [], smart).wanted;
-            const own = [...AUTOPILOT_HEATING_CAPABILITIES, ...AUTOPILOT_HOTWATER_CAPABILITIES, DAY_TYPE_CAPABILITY];
+            const own = [...AUTOPILOT_HEATING_CAPABILITIES, DAY_TYPE_CAPABILITY];
             const special = (n: string) => own.includes(n) || HOTWATER_TANK_CAPABILITIES.includes(n);
             const groups: any[] = [{kind: 'add', reason: 'count', count: wanted.filter((n) => !special(n)).length, names: []}];
             const autopilot = wanted.filter((n) => own.includes(n)).map((n) => this.ownerTitle(role, n));

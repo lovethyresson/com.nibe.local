@@ -86,7 +86,7 @@ function autopilot(state: any, facts: any = {}) {
         notifications: {createNotification: async (n: any) => { notes.push(n.excerpt); }}};
     const hooks: HotwaterHooks = {
         mode: () => 'live', reserveLitres: () => 40, solar: () => false, surplus: () => undefined, reserveSurplus() {},
-        dayType: () => undefined, household: () => undefined, track() {}, warn(text) { warnings.push(text); }, status() {}, charged() {},
+        dayType: () => undefined, household: () => undefined, track() {}, warn(text) { warnings.push(text); }, charged() {},
         pumpFacts: async () => ({top: 50, largeStopC: 55, demandMode: 0, allowed: true, spaHotwater: false, ...facts}),
         write: async (what, value) => { if (fail === what) throw new Error('refused'); writes.push([what, value]); },
         store: {get: (key) => store.get(key), set: async (key, value) => { store.set(key, value); }},

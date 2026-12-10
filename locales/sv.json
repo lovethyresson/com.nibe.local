@@ -924,18 +924,6 @@
       "heating_moved": "Värmens uteförskjutning och inomhustemperatur finns nu på kortet Värmeprestanda. Välj en enhet för Varmvatten här.",
       "away_no_return": "Borta · __c__ °C · ingen hemkomsttid"
     },
-    "hotwater_status": {
-      "learning": "Lär sig din varmvattenanvändning",
-      "no_prices": "Väntar på elpriser",
-      "charging": "Värmer varmvatten",
-      "charging_reason": "Värmer varmvatten · __reason__",
-      "starting": "Börjar värma varmvatten till __target__ °C · __reason__",
-      "next": "Nästa uppvärmning __time__ till __target__ °C · __reason__",
-      "none": "Ingen uppvärmning behövs före __until__",
-      "test": "Simulerad: __text__",
-      "low": "Varmvattnet är lågt. Nästa uppvärmning __time__. Slå på Mer varmvatten för att värma nu.",
-      "low_none": "Varmvattnet är lågt. Slå på Mer varmvatten för att värma nu."
-    },
     "hotwater_use": {
       "title": "Varmvatten per dag (L vid 40 °C)",
       "expected": "Cirka __l__ L väntas i dag",

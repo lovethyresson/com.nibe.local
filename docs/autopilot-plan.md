@@ -260,8 +260,8 @@ this only decides rescue against a pre-heat, and rescue wins.
   every controller in the round is a test run. *For the maintainer:* this keeps today's
   behaviour (heating already planned around hot water's morning plan in either mode), but a live
   heating beside a simulated hot water plans around charges the pump will not make.
-- **Main's status line** ("Autopilot now", the same capability as on Heating and Hot water, shown
-  on Main with the day type): the next two events in time order, a charge running now first:
+- **Main's status line** (the Day plan widget's line; the "Autopilot now" capability it was shown
+  in on Main, Heating and Hot water was removed 2026-12-10): the next two events in time order, a charge running now first:
   "Hot water 13:15, then heating eases off 17–20". Stretches on the hour read as hours, others as
   times ("16:45–20:00"); "tomorrow" in front of anything not today. It refreshes whenever a
   controller publishes and each hour.
@@ -1747,7 +1747,7 @@ widgets.
 
 *Replaced, not built:* Smart mode per function (store `smartMode`, `smart-mode.ts`) and
 `hiddenBySmartMode` in `roles.ts` (§10.0) took the place of `selection.priceControl` and
-`mode.ts`. The capabilities built are `autopilot_status_NIBE`, `autopilot_reason_NIBE`,
+`mode.ts`. The capabilities built are `autopilot_status_NIBE`, `autopilot_reason_NIBE` (removed 2026-12-10),
 `autopilot_range_NIBE`, `autopilot_shift_NIBE`, `measure_temperature.autopilot_fed`,
 `measure_temperature.autopilot_outdoor`, `target_temperature.autopilot_away`, and on Main
 `day_type_NIBE` and `boolean_NIBE.away`. Kept below for its reasoning.

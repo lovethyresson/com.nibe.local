@@ -924,18 +924,6 @@
       "heating_moved": "Uteforskyvning og innetemperatur for oppvarming finner du nå på kortet Varmeytelse. Velg en enhet for Varmtvann her.",
       "away_no_return": "Bortreist · __c__ °C · ingen hjemkomsttid"
     },
-    "hotwater_status": {
-      "learning": "Lærer varmtvannsbruken din",
-      "no_prices": "Venter på strømpriser",
-      "charging": "Varmer opp varmtvann",
-      "charging_reason": "Varmer opp varmtvann · __reason__",
-      "starting": "Starter oppvarming til __target__ °C · __reason__",
-      "next": "Neste oppvarming __time__ til __target__ °C · __reason__",
-      "none": "Ingen oppvarming trengs før __until__",
-      "test": "Simulert: __text__",
-      "low": "Varmtvannet er lavt. Neste oppvarming __time__. Slå på Mer varmtvann for å varme nå.",
-      "low_none": "Varmtvannet er lavt. Slå på Mer varmtvann for å varme nå."
-    },
     "hotwater_use": {
       "title": "Varmtvann per dag (L ved 40 °C)",
       "expected": "Rundt __l__ L ventet i dag",
