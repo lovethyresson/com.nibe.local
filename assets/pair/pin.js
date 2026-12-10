@@ -23,8 +23,16 @@
             if (button) base = parseFloat(getComputedStyle(button).marginTop) || 0;
         }
         if (!button) return;
+        // The content's own bottom, not the body's height: Homey's page can give the body the
+        // screen's height already, which left no room to find (seen on the phone).
         var body = getComputedStyle(document.body);
-        var used = document.body.offsetHeight + parseFloat(body.marginTop) + parseFloat(body.marginBottom);
+        var scrolled = document.body.scrollTop + (document.scrollingElement || document.documentElement).scrollTop;
+        var bottom = 0;
+        Array.prototype.forEach.call(document.body.children, function (n) {
+            if (n.tagName === 'SCRIPT' || !n.getClientRects().length) return;
+            bottom = Math.max(bottom, n.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(n).marginBottom) || 0));
+        });
+        var used = bottom + scrolled + parseFloat(body.paddingBottom) + parseFloat(body.borderBottomWidth) + parseFloat(body.marginBottom);
         var want = Math.max(0, Math.floor(added + window.innerHeight - used));
         // Writes only on a change: the observers below see this write too.
         if (want === added) return;
