@@ -24,7 +24,7 @@ const body = (path) => read(path).match(/<body>([\s\S]*)<\/body>/)[1].replace(/<
 const sources = {
     setup: read('assets/pair/setup.js'), tank: read('assets/pair/tank.js'),
     devices: read('assets/pair/devices.js'), features: read('assets/pair/features.js'),
-    pin: read('assets/pair/pin.js'),
+    pin: read('assets/pair/pin.js'), scheme: read('assets/pair/scheme.js'),
 };
 const html = `<!DOCTYPE html>
 <html>
@@ -119,6 +119,7 @@ window.Homey = {
 document.getElementById('preview-view').appendChild(document.getElementById('view-' + MODE).content.cloneNode(true));
 document.querySelectorAll('[data-i18n]').forEach(function (n) { n.textContent = Homey.__(n.dataset.i18n); });
 </script>
+<script>${inline(sources.scheme)}</script>
 <script>${inline(sources.setup)}</script>
 <script>${inline(sources.tank)}</script>
 <script>${inline(sources.pin)}</script>

@@ -538,9 +538,10 @@ body {
 .setup-navigation button.setup-back::before { content: ""; position: absolute; inset: -6px; }
 .setup-navigation button.setup-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6;
     stroke-linecap: round; stroke-linejoin: round; }
-@media (prefers-color-scheme: dark) {
-    .setup-navigation button.setup-back { background: rgba(120, 120, 128, .32); color: rgba(235, 235, 245, .7); }
-    .setup-navigation button.setup-back svg path { stroke: rgba(235, 235, 245, .7) !important; } }
+/* Dark rules follow html.is-dark (scheme.js), not the system setting: the Homey app draws
+   the setup sheet light even on a phone in dark mode. */
+html.is-dark .setup-navigation button.setup-back { background: rgba(120, 120, 128, .32); color: rgba(235, 235, 245, .7); }
+html.is-dark .setup-navigation button.setup-back svg path { stroke: rgba(235, 235, 245, .7) !important; }
 .setup-shell button.setup-chip { display: inline-flex; width: auto; min-height: 36px; padding: .4em .65em;
     margin: 0; border: 1px solid var(--surface-border); border-radius: 18px; background: var(--surface);
     color: inherit; font-size: .8em; font-weight: 400; line-height: 1.3; text-align: left; }
@@ -725,11 +726,9 @@ body {
 .setup-expect-line { fill: none; stroke: #e8833a; stroke-width: 2.5; stroke-linecap: round; }
 .setup-expect-saving { fill: none; stroke: #3d7be0; stroke-width: 2.5; stroke-linecap: round; }
 .setup-expect-note { margin: .5em 0 0; font-size: .78em; opacity: .75; }
-@media (prefers-color-scheme: dark) {
-    .setup-expect-blue { fill: #6ea0ff; }
-    .setup-expect-chart .is-saving, .setup-expect-band { fill: #6ea0ff; }
-    .setup-expect-target, .setup-expect-saving { stroke: #6ea0ff; }
-}
+html.is-dark .setup-expect-blue { fill: #6ea0ff; }
+html.is-dark .setup-expect-chart .is-saving, html.is-dark .setup-expect-band { fill: #6ea0ff; }
+html.is-dark .setup-expect-target, html.is-dark .setup-expect-saving { stroke: #6ea0ff; }
 .setup-follow { display: flex; gap: .8em; align-items: flex-start; margin: 0 0 1.4em; }
 .setup-follow-preview { flex: 0 0 7.5em; width: 7.5em; height: auto; border-radius: 12px; display: block; }
 .setup-follow-text { margin: 0; font-size: .88em; line-height: 1.4; opacity: .8; }
@@ -760,10 +759,7 @@ body {
     --warn: #b25000;
     --warn-tint: rgba(255, 159, 10, .16);
 }
-@media (prefers-color-scheme: dark) {
-    .setup-shell, .pair-hero.setup-hero, .setup-navigation { --sel: #409cff; --sel-tint: rgba(64, 156, 255, .16); --ok: #30d158; --warn: #ffb340; }
-}
-
+html.is-dark .setup-shell, html.is-dark .pair-hero.setup-hero, html.is-dark .setup-navigation { --sel: #409cff; --sel-tint: rgba(64, 156, 255, .16); --ok: #30d158; --warn: #ffb340; }
 /* The screen's one line of intro, under Homey's own title. */
 .pair-hero.setup-hero { text-align: left; padding: .2em 0 1.1em; }
 .pair-hero.setup-hero .pair-hero-sub { margin: 0; font-size: 1.06em; line-height: 1.45; opacity: .78; }
@@ -823,7 +819,7 @@ body {
 
 /* Errors stay red, and only errors. */
 .setup-shell .setup-error { color: #d70015; }
-@media (prefers-color-scheme: dark) { .setup-shell .setup-error { color: #ff6961; } }
+html.is-dark .setup-shell .setup-error { color: #ff6961; }
 /* A switch is its own state: its card does not light up as "picked". The temperature-source
    cards share the blue ring. */
 .setup-shell .setup-source-card.setup-choice.is-selected:has(input[type=checkbox]) { border-color: var(--hair); background: var(--fill); box-shadow: none; }
@@ -836,7 +832,7 @@ body {
     font-weight: 700; font-style: italic; font-family: Georgia, "Times New Roman", serif; }
 /* Answers inside a section sit on a raised surface, so they don't melt into the section. */
 .setup-shell .setup-task-group { --raised: rgba(255, 255, 255, .85); }
-@media (prefers-color-scheme: dark) { .setup-shell .setup-task-group { --raised: rgba(255, 255, 255, .06); } }
+html.is-dark .setup-shell .setup-task-group { --raised: rgba(255, 255, 255, .06); }
 .setup-shell .setup-task-group .setup-source-card.setup-choice:not(.is-selected) { background: var(--raised); }
 .setup-shell .setup-task-group > select { background-color: var(--raised); }
 /* A picker inside a checklist row is a real control too. */
@@ -853,7 +849,7 @@ body {
 .setup-shell .setup-menu > span:first-child { font-size: 1.06em; font-weight: 600; letter-spacing: -.01em; }
 .setup-shell .setup-menu small { font-size: .85em; font-weight: 400; line-height: 1.4; opacity: .7; margin-top: .3em; }
 .setup-shell .setup-menu > span:last-child { color: var(--sel); font-weight: 500; }
-@media (prefers-color-scheme: dark) { .setup-shell .setup-check.is-blocking .setup-check-mark { color: #ff6961; background: rgba(255, 105, 97, .18); } }
+html.is-dark .setup-shell .setup-check.is-blocking .setup-check-mark { color: #ff6961; background: rgba(255, 105, 97, .18); }
 .setup-shell .setup-source-label { padding: 1.05em 1.1em; gap: .85em; }
 .setup-shell .setup-source-label > input[type=radio] { appearance: none; -webkit-appearance: none; width: 1.3em; height: 1.3em;
     margin: .1em 0 0; border: 2px solid rgba(128, 128, 128, .55); border-radius: 50%; background: transparent; }
@@ -865,7 +861,7 @@ body {
    with a switch, the name in sentence case (Homey's form labels are small capitals), and a
    chevron at the far end that turns when the row opens. */
 #nibe-pair-setup, #nibe-repair-setup { --sel: #0a84ff; --hair: rgba(128, 128, 128, .22); --fill: rgba(128, 128, 128, .07); }
-@media (prefers-color-scheme: dark) { #nibe-pair-setup, #nibe-repair-setup { --sel: #409cff; } }
+html.is-dark #nibe-pair-setup, html.is-dark #nibe-repair-setup { --sel: #409cff; }
 #nibe-pair-setup .pair-hero:not(.setup-source-hero) .pair-hero-icon,
 #nibe-pair-setup .pair-hero:not(.setup-source-hero) .pair-hero-title,
 #nibe-repair-setup .pair-hero:not(.setup-source-hero) .pair-hero-icon,
@@ -927,7 +923,7 @@ body {
 .setup-shell button.setup-segment-option { flex: 1; width: auto; min-height: 36px; margin: 0; padding: .45em .6em; border: 0;
     border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: .92em; font-weight: 500; }
 .setup-shell button.setup-segment-option.is-on { background: #fff; color: #1d1d1f; font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
-@media (prefers-color-scheme: dark) { .setup-shell button.setup-segment-option.is-on { background: rgba(255, 255, 255, .22); color: inherit; } }
+html.is-dark .setup-shell button.setup-segment-option.is-on { background: rgba(255, 255, 255, .22); color: inherit; }
 .setup-segment-note { margin: .55em 0 0; font-size: .85em; line-height: 1.4; opacity: .72; }
 
 /* What changes / What gets added: one card per device, a row per reason. */
@@ -942,8 +938,7 @@ body {
 .setup-change.is-remove .setup-change-mark { background: rgba(128, 128, 128, .18); }
 .setup-change strong { display: block; font-size: .95em; font-weight: 600; }
 .setup-change span:not(.setup-change-mark) { display: block; margin-top: .1em; font-size: .85em; opacity: .65; }
-@media (prefers-color-scheme: dark) { .setup-change.is-add .setup-change-mark { color: #30d158; } }
-
+html.is-dark .setup-change.is-add .setup-change-mark { color: #30d158; }
 /* ==== Independent of the Homey app's own view styling ====
    The phone app adds styling of its own on top of homey.css (labels in capitals, a checkmark
    drawn into every checkbox, larger text), which renders made from homey.css alone never show.
@@ -1002,11 +997,9 @@ body {
 .setup-range-facts + .setup-choices { margin-top: 14px; }
 .setup-range-feel strong { display: block; font-size: .82em; opacity: .7; margin-bottom: .15em; }
 .setup-range-feel p { margin: 0; line-height: 1.45; }
-@media (prefers-color-scheme: dark) {
-  .setup-range-indoor { stroke: #e8833a; }
-  .setup-range-key-indoor { background: #e8833a; }
-  .setup-range-band { fill: rgba(77, 163, 255, .16); }
-}
+html.is-dark .setup-range-indoor { stroke: #e8833a; }
+html.is-dark .setup-range-key-indoor { background: #e8833a; }
+html.is-dark .setup-range-band { fill: rgba(77, 163, 255, .16); }
 .setup-range-details { display: flex; flex-direction: column; gap: .6em; }
 @media (prefers-reduced-motion: no-preference) {
   .setup-range-details { animation: setup-range-in .3s ease both; }
@@ -1042,11 +1035,9 @@ body {
 .hw-chart-line { fill: none; stroke: #2f6fd6; stroke-width: 2.5; stroke-linejoin: round; }
 .hw-chart-axis { stroke: rgba(128, 128, 128, .35); }
 .hw-chart-tick { font-size: 11px; fill: currentColor; opacity: .6; }
-@media (prefers-color-scheme: dark) {
-  .hw-chart-band { fill: rgba(232, 131, 58, .24); }
-  .hw-chart-heats { fill: #f0b48a; }
-  .hw-chart-line { stroke: #4da3ff; }
-}
+html.is-dark .hw-chart-band { fill: rgba(232, 131, 58, .24); }
+html.is-dark .hw-chart-heats { fill: #f0b48a; }
+html.is-dark .hw-chart-line { stroke: #4da3ff; }
 /* Review and the summary: a setting, its value under it, Change on the right. */
 .hw-rows { border: 1px solid var(--hair); border-radius: 16px; background: var(--fill); padding: 0 1.1em; margin: 0 0 1em; }
 .hw-row { display: flex; justify-content: space-between; align-items: center; gap: .8em; padding: .75em 0; border-bottom: 1px solid var(--hair); }
@@ -1115,9 +1106,7 @@ body {
 .setup-shell .cv-note { margin: .75em 0 0; font-size: .88em; line-height: 1.4; opacity: .8; }
 .setup-shell .cv-wait-note { margin: .9em 0 1.2em; }
 .setup-shell .cv-rec + .setup-choices { margin-top: 1.1em; }
-@media (prefers-color-scheme: dark) {
-    .setup-shell .cv-rec { --need: #ff9f45; --meas-b: rgba(64, 156, 255, .45); --bgc: #2a2a2c; }
-}
+html.is-dark .setup-shell .cv-rec { --need: #ff9f45; --meas-b: rgba(64, 156, 255, .45); --bgc: #2a2a2c; }
 @media (prefers-reduced-motion: no-preference) {
     .setup-shell .cv-in { animation: cv-in .25s ease both; }
     @keyframes cv-in { from { opacity: 0; transform: translateY(3px); } }
@@ -1130,7 +1119,7 @@ body {
 @keyframes cv-spin { to { transform: rotate(360deg); } }
 .setup-shell .cv-check { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: .85em; font-weight: 700;
     color: #168447; animation: cv-pop .32s cubic-bezier(.34, 1.56, .64, 1) both; }
-@media (prefers-color-scheme: dark) { .setup-shell .cv-check { color: #4cc38a; } }
+html.is-dark .setup-shell .cv-check { color: #4cc38a; }
 @keyframes cv-pop { from { opacity: 0; transform: translateY(-50%) scale(.4); } to { opacity: 1; transform: translateY(-50%) scale(1); } }
 .setup-shell .cv-facts b { font-variant-numeric: tabular-nums; }
 .setup-shell .cv-rec-value .to { font-variant-numeric: tabular-nums; }
@@ -1222,6 +1211,7 @@ body { max-width: 420px; margin: 0 auto; padding: 0 16px 40px; font: 15px/1.45 -
 <body>
 <div class="preview-bar"><b id="preview-title"></b><span><a href="#pair" onclick="location.hash='pair';location.reload();return false">Pairing</a> · <a href="#repair" onclick="location.hash='repair';location.reload();return false">Repair</a></span></div>
 <template id="view-pair">
+
 <div id="nibe-pair-setup">
 
 <div class="pair-hero">
@@ -1254,6 +1244,7 @@ body { max-width: 420px; margin: 0 auto; padding: 0 16px 40px; font: 15px/1.45 -
 
 </template>
 <template id="view-repair">
+
 <div id="nibe-repair-setup">
 
 <div class="pair-hero">
@@ -1344,6 +1335,27 @@ window.Homey = {
 };
 document.getElementById('preview-view').appendChild(document.getElementById('view-' + MODE).content.cloneNode(true));
 document.querySelectorAll('[data-i18n]').forEach(function (n) { n.textContent = Homey.__(n.dataset.i18n); });
+</script>
+<script>/* Marks the page dark (html.is-dark) when Homey draws it dark, read from the text colour Homey
+ * gives the body. The system setting can't decide this: on a phone in dark mode the Homey app
+ * still draws the setup sheet light, and the dark rules then put pale grey on white. */
+(function () {
+    function set() {
+        var m = /rgba?\(([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(getComputedStyle(document.body).color);
+        var light = m ? (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 : 0;
+        document.documentElement.classList.toggle('is-dark', light > 0.6);
+    }
+    set();
+    // Homey may set its theme after this runs: follow its class and style changes too.
+    var watch = new MutationObserver(set);
+    watch.observe(document.documentElement, {attributes: true, attributeFilter: ['style']});
+    watch.observe(document.body, {attributes: true, attributeFilter: ['class', 'style']});
+    window.addEventListener('load', set);
+    if (window.matchMedia) {
+        var q = matchMedia('(prefers-color-scheme: dark)');
+        if (q.addEventListener) q.addEventListener('change', set);
+    }
+}());
 </script>
 <script>/* Shared pairing/Repair navigation. Sections stay mounted so Back preserves drafts. */
 /* global Homey */
@@ -1867,14 +1879,13 @@ function NibeSetup(options) {
         // The Getting started widget (widgets/getting_started), and the daily timeline updates.
         var follow = el('div', undefined, 'setup-follow');
         var picture = document.createElement('picture');
-        var dark = document.createElement('source');
-        dark.media = '(prefers-color-scheme: dark)';
-        dark.srcset = '../../../assets/pair/getting-started-dark.png';
+        // Light or dark as Homey draws the page (scheme.js), not as the phone is set.
+        var dark = document.documentElement.classList.contains('is-dark');
         var img = document.createElement('img');
-        img.src = '../../../assets/pair/getting-started-light.png';
+        img.src = '../../../assets/pair/getting-started-' + (dark ? 'dark' : 'light') + '.png';
         img.alt = '';
         img.className = 'setup-follow-preview hy-nostyle';
-        picture.append(dark, img);
+        picture.append(img);
         var text = el('p', undefined, 'setup-follow-text');
         var parts = a('exp_follow').split('__widget__');
         text.append(document.createTextNode(parts[0]), el('strong', a('exp_widget')), document.createTextNode(parts[1] || ''));
@@ -3454,18 +3465,22 @@ function tankValue(idPrefix) {
             if (button) base = parseFloat(getComputedStyle(button).marginTop) || 0;
         }
         if (!button) return;
-        // The content's own bottom, not the body's height: Homey's page can give the body the
-        // screen's height already, which left no room to find (seen on the phone).
+        // The bottom of the button and of whatever follows it, up to the body. Not the body's
+        // height, nor its children's: Homey wraps the page in a container that fills the screen
+        // (#hy-views on the phone), so either reads as full. Paddings on the way up count.
+        var bottom = button.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(button).marginBottom) || 0);
+        for (var n = button; n && n !== document.body; n = n.parentElement) {
+            for (var s = n.nextElementSibling; s; s = s.nextElementSibling) {
+                var cs = getComputedStyle(s);
+                if (s.tagName === 'SCRIPT' || !s.getClientRects().length || cs.position === 'fixed' || cs.position === 'absolute') continue;
+                bottom = Math.max(bottom, s.getBoundingClientRect().bottom + (parseFloat(cs.marginBottom) || 0));
+            }
+            var ps = n.parentElement && getComputedStyle(n.parentElement);
+            if (ps) bottom += (parseFloat(ps.paddingBottom) || 0) + (parseFloat(ps.borderBottomWidth) || 0);
+        }
         var body = getComputedStyle(document.body);
-        var scrolled = document.body.scrollTop + (document.scrollingElement || document.documentElement).scrollTop;
-        var bottom = 0;
-        Array.prototype.forEach.call(document.body.children, function (n) {
-            // Only what is in the flow: Homey adds full-height overlays (absolute/fixed) to the body.
-            var cs = getComputedStyle(n);
-            if (n.tagName === 'SCRIPT' || !n.getClientRects().length || cs.position === 'fixed' || cs.position === 'absolute') return;
-            bottom = Math.max(bottom, n.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(n).marginBottom) || 0));
-        });
-        var used = bottom + scrolled + parseFloat(body.paddingBottom) + parseFloat(body.borderBottomWidth) + parseFloat(body.marginBottom);
+        var scrolled = (document.scrollingElement || document.documentElement).scrollTop;
+        var used = bottom + scrolled + parseFloat(body.marginBottom);
         var want = Math.max(0, Math.floor(added + window.innerHeight - used));
         // Writes only on a change: the observers below see this write too.
         if (want === added) return;

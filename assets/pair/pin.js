@@ -23,18 +23,22 @@
             if (button) base = parseFloat(getComputedStyle(button).marginTop) || 0;
         }
         if (!button) return;
-        // The content's own bottom, not the body's height: Homey's page can give the body the
-        // screen's height already, which left no room to find (seen on the phone).
+        // The bottom of the button and of whatever follows it, up to the body. Not the body's
+        // height, nor its children's: Homey wraps the page in a container that fills the screen
+        // (#hy-views on the phone), so either reads as full. Paddings on the way up count.
+        var bottom = button.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(button).marginBottom) || 0);
+        for (var n = button; n && n !== document.body; n = n.parentElement) {
+            for (var s = n.nextElementSibling; s; s = s.nextElementSibling) {
+                var cs = getComputedStyle(s);
+                if (s.tagName === 'SCRIPT' || !s.getClientRects().length || cs.position === 'fixed' || cs.position === 'absolute') continue;
+                bottom = Math.max(bottom, s.getBoundingClientRect().bottom + (parseFloat(cs.marginBottom) || 0));
+            }
+            var ps = n.parentElement && getComputedStyle(n.parentElement);
+            if (ps) bottom += (parseFloat(ps.paddingBottom) || 0) + (parseFloat(ps.borderBottomWidth) || 0);
+        }
         var body = getComputedStyle(document.body);
-        var scrolled = document.body.scrollTop + (document.scrollingElement || document.documentElement).scrollTop;
-        var bottom = 0;
-        Array.prototype.forEach.call(document.body.children, function (n) {
-            // Only what is in the flow: Homey adds full-height overlays (absolute/fixed) to the body.
-            var cs = getComputedStyle(n);
-            if (n.tagName === 'SCRIPT' || !n.getClientRects().length || cs.position === 'fixed' || cs.position === 'absolute') return;
-            bottom = Math.max(bottom, n.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(n).marginBottom) || 0));
-        });
-        var used = bottom + scrolled + parseFloat(body.paddingBottom) + parseFloat(body.borderBottomWidth) + parseFloat(body.marginBottom);
+        var scrolled = (document.scrollingElement || document.documentElement).scrollTop;
+        var used = bottom + scrolled + parseFloat(body.marginBottom);
         var want = Math.max(0, Math.floor(added + window.innerHeight - used));
         // Writes only on a change: the observers below see this write too.
         if (want === added) return;

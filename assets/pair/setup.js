@@ -520,14 +520,13 @@ function NibeSetup(options) {
         // The Getting started widget (widgets/getting_started), and the daily timeline updates.
         var follow = el('div', undefined, 'setup-follow');
         var picture = document.createElement('picture');
-        var dark = document.createElement('source');
-        dark.media = '(prefers-color-scheme: dark)';
-        dark.srcset = '../../../assets/pair/getting-started-dark.png';
+        // Light or dark as Homey draws the page (scheme.js), not as the phone is set.
+        var dark = document.documentElement.classList.contains('is-dark');
         var img = document.createElement('img');
-        img.src = '../../../assets/pair/getting-started-light.png';
+        img.src = '../../../assets/pair/getting-started-' + (dark ? 'dark' : 'light') + '.png';
         img.alt = '';
         img.className = 'setup-follow-preview hy-nostyle';
-        picture.append(dark, img);
+        picture.append(img);
         var text = el('p', undefined, 'setup-follow-text');
         var parts = a('exp_follow').split('__widget__');
         text.append(document.createTextNode(parts[0]), el('strong', a('exp_widget')), document.createTextNode(parts[1] || ''));
