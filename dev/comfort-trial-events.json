@@ -174,5 +174,9 @@
   {
     "at": "2026-12-10T20:51:57Z",
     "text": "Install 109c34b (setup screen debug box only; app restart)"
+  },
+  {
+    "at": "2026-12-10T20:54:21Z",
+    "text": "Install 14b6396 (setup screen layout only; app restart)"
   }
 ]
