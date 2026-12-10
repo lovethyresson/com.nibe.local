@@ -183,7 +183,7 @@
         "section_hotwater": "Hvem som flytter varmtvannet til billigere timer.",
         "intro": "Velg én. Bare én planlegger kan kjøre om gangen.",
         "choose_on_desc_heating": "Blir kjent med huset ditt og varmer så litt mer før dyre timer og litt mindre mens de varer.",
-        "choose_on_desc_hotwater": "Lærer når husholdningen din bruker varmtvann, og varmer det så opp i de billigste timene.",
+        "choose_on_desc_hotwater": "Varmer opp varmtvann i de billigste timene til når husholdningen din bruker det, med din fulle strømpris fra Homey Energy. Planlegger sammen med Autopilot for oppvarming og kan bruke din egen solstrøm.",
         "choose_spa": "Smart Price Adaption",
         "choose_spa_desc": "Innebygd i varmepumpen din. Henter priser via myUplink.",
         "choose_off": "Av",

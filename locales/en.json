@@ -183,7 +183,7 @@
         "section_hotwater": "Who moves hot water to cheaper hours.",
         "intro": "Pick one. Only one planner can run at a time.",
         "choose_on_desc_heating": "Learns your house, then heats a little more before expensive hours and a little less during them.",
-        "choose_on_desc_hotwater": "Learns when your household uses hot water, then heats it in the cheapest hours.",
+        "choose_on_desc_hotwater": "Heats hot water in the cheapest hours for when your household uses it, at your full price from Homey Energy. Plans together with Autopilot heating and can use your own solar power.",
         "choose_spa": "Smart Price Adaption",
         "choose_spa_desc": "Built into your heat pump. Gets prices through myUplink.",
         "choose_off": "Off",

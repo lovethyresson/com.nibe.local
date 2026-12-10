@@ -183,7 +183,7 @@
         "section_hotwater": "Wer das Brauchwasser in günstigere Stunden verschiebt.",
         "intro": "Wählen Sie einen. Es kann immer nur ein Planer laufen.",
         "choose_on_desc_heating": "Lernt Ihr Haus kennen und heizt dann vor teuren Stunden etwas mehr und währenddessen etwas weniger.",
-        "choose_on_desc_hotwater": "Lernt, wann Ihr Haushalt Brauchwasser nutzt, und bereitet es dann in den günstigsten Stunden.",
+        "choose_on_desc_hotwater": "Bereitet Brauchwasser in den günstigsten Stunden für die Zeiten, in denen Ihr Haushalt es nutzt, zu Ihrem vollen Strompreis aus Homey Energie. Plant gemeinsam mit Autopilot für die Heizung und kann Ihren eigenen Solarstrom nutzen.",
         "choose_spa": "Smart Price Adaption",
         "choose_spa_desc": "In Ihre Wärmepumpe integriert. Holt Preise über myUplink.",
         "choose_off": "Aus",
