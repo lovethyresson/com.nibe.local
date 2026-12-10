@@ -1491,7 +1491,7 @@ function NibeSetup(options) {
             return n;
         }
         // Drawn on an 88-high plot (y 14 to 102), stretched to PLOT_H so the day fills the panel.
-        var PLOT_H = 160, Y = function (y) { return 14 + (y - 14) * PLOT_H / 88; }, BASE = Y(102);
+        var PLOT_H = 200, Y = function (y) { return 14 + (y - 14) * PLOT_H / 88; }, BASE = Y(102);
         var svg = node('svg', {viewBox: '0 0 330 ' + (BASE + 16), class: 'hw-chart', role: 'img', 'aria-label': a('hw_comfort_example')});
         var bands = [[40, 24], [180, 20]];
         if (id === 'comfortable') bands.push([284, 14]);

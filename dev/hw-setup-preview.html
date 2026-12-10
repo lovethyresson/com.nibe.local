@@ -1202,8 +1202,13 @@ html.is-dark .setup-shell .cv-check { color: #4cc38a; }
     display: flex; align-items: center; min-height: 44px; margin: -.5em 0; padding: 0 0 0 .8em; }
 /* A wrapped answer row: an even two-column grid. */
 .hwp-chips.is-wrapped { display: grid; grid-template-columns: 1fr 1fr; }
-/* Comfort: the label-to-control gap of the household questions. */
-.hw-question-label + .setup-range-tabs { margin-top: 0; }
+/* Comfort: the label-to-control gap of the household questions, then room between the control,
+   its explanation and the example day: the screen has the height for it. */
+.hw-question-label + .setup-range-tabs { margin: 0 0 1.3em; }
+.setup-shell .hw-question-label:has(+ .setup-range-tabs) { margin-top: .9em; }
+.setup-range-tabs + .hw-panel { margin-top: 0; padding: 1em 1.25em 1.1em; }
+.setup-range-tabs + .hw-panel .hw-panel-line { margin: 0 0 1.1em; line-height: 1.45; }
+.setup-range-tabs + .hw-panel .hw-panel-caption { margin: 0 0 .5em; }
 
 /* Preview only: Homey's sheet around the view, its title bar and a log of what would be sent. */
 body { max-width: 420px; margin: 0 auto; padding: 0 16px 40px; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
@@ -2858,7 +2863,7 @@ function NibeSetup(options) {
             return n;
         }
         // Drawn on an 88-high plot (y 14 to 102), stretched to PLOT_H so the day fills the panel.
-        var PLOT_H = 160, Y = function (y) { return 14 + (y - 14) * PLOT_H / 88; }, BASE = Y(102);
+        var PLOT_H = 200, Y = function (y) { return 14 + (y - 14) * PLOT_H / 88; }, BASE = Y(102);
         var svg = node('svg', {viewBox: '0 0 330 ' + (BASE + 16), class: 'hw-chart', role: 'img', 'aria-label': a('hw_comfort_example')});
         var bands = [[40, 24], [180, 20]];
         if (id === 'comfortable') bands.push([284, 14]);
