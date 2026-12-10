@@ -190,5 +190,9 @@
   {
     "at": "2026-12-10T21:11:51Z",
     "text": "Install 76f2547 (setup text only; app restart)"
+  },
+  {
+    "at": "2026-12-10T21:41:22Z",
+    "text": "Install cfa5601 (setup screens only; app restart)"
   }
 ]
