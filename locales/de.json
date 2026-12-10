@@ -305,7 +305,7 @@
         "solar_intro": "Wird von allen Geräten geteilt, die Autopilot nutzen.",
         "solar_meter": "Stromzähler",
         "solar_meter_pick": "Mehrere gefunden. Wählen Sie den für Ihr ganzes Zuhause.",
-        "solar_live": "Solarüberschuss nutzen",
+        "solar_live": "Solarüberschuss in Echtzeit nutzen",
         "solar_live_hint": "Während Ihr Zuhause Strom einspeist",
         "solar_forecast": "Mit der Sonne von morgen planen",
         "solar_forecast_hint": "Plant mit Ihrem erwarteten Solarüberschuss. Ausschalten, wenn ein Hausspeicher oder eine Wallbox Ihren Solarstrom zuerst nutzt.",

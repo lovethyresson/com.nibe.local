@@ -305,7 +305,7 @@
         "solar_intro": "Delas av alla enheter som använder Autopilot.",
         "solar_meter": "Elmätare",
         "solar_meter_pick": "Flera hittade. Välj den som mäter hela hemmet.",
-        "solar_live": "Använd solöverskott",
+        "solar_live": "Använd solöverskott i realtid",
         "solar_live_hint": "Medan ditt hem säljer el",
         "solar_forecast": "Planera efter morgondagens sol",
         "solar_forecast_hint": "Planerar efter din väntade solexport. Stäng av om ett hembatteri eller en elbilsladdare tar din solel först.",

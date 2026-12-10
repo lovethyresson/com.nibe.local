@@ -305,7 +305,7 @@
         "solar_intro": "Shared by all devices that use Autopilot.",
         "solar_meter": "Electricity meter",
         "solar_meter_pick": "Several found. Pick the one for your whole home.",
-        "solar_live": "Use solar excess",
+        "solar_live": "Use solar excess in real time",
         "solar_live_hint": "While your home exports power",
         "solar_forecast": "Plan around tomorrow's sun",
         "solar_forecast_hint": "Plans with your expected solar export. Turn off if a home battery or EV charger uses your solar first.",

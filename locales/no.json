@@ -305,7 +305,7 @@
         "solar_intro": "Deles av alle enheter som bruker Autopilot.",
         "solar_meter": "Strømmåler",
         "solar_meter_pick": "Flere funnet. Velg den som måler hele hjemmet.",
-        "solar_live": "Bruk soloverskudd",
+        "solar_live": "Bruk soloverskudd i sanntid",
         "solar_live_hint": "Mens hjemmet ditt selger strøm",
         "solar_forecast": "Planlegg etter morgendagens sol",
         "solar_forecast_hint": "Planlegger etter forventet eksport av solstrøm. Slå av hvis et hjemmebatteri eller en elbillader bruker solstrømmen først.",
