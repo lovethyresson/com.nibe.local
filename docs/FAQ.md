@@ -373,7 +373,7 @@ usually start because someone is using hot water, so this happens most of the ti
 
 **Treat it as a guide.** Two sensors aren't many for a whole tank. Once a shower has cooled the
 bottom sensor, the app can't see exactly how much hot water is left above it, so the figure can be
-20 L or so out until your heat pump next heats hot water. Since 1.5.9 it's three to five times
+20 L or so out until your heat pump next heats hot water. Since 1.5.8 it's three to five times
 closer to what a water meter measured than before.
 
 ### It went to zero but the tank isn't empty.
