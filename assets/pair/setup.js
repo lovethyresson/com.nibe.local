@@ -476,7 +476,6 @@ function NibeSetup(options) {
             ['row_homey_off', {auto: false, spa: true, off: true}],
         ], true));
         shell.appendChild(el('p', a('cmp_note'), 'register-desc'));
-        shell.appendChild(button(t('back'), steer, true));
         back(steer);
     }
     /** Autopilot, SPA (where the pump has it) and Off as columns. Each row: what is true for each;
@@ -486,8 +485,8 @@ function NibeSetup(options) {
         if (ap.status && ap.status.spa) cols.push(['spa', 'col_spa']);
         cols.push(['off', 'col_off']);
         var grid = el('div', undefined, 'setup-compare-grid');
-        grid.style.gridTemplateColumns = 'minmax(0, 1fr) repeat(' + cols.length + ', 4.8em)';
-        grid.appendChild(el('span'));
+        // Each row's label spans the grid; its marks sit under it, one per column.
+        grid.style.gridTemplateColumns = 'repeat(' + cols.length + ', minmax(0, 1fr))';
         cols.forEach(function (c) {
             var head = el('strong', a(c[1]), 'setup-compare-head');
             if (c[0] === 'auto') {
@@ -1394,6 +1393,8 @@ function NibeSetup(options) {
             row.appendChild(chip);
         });
         show();
+        // A long translation wraps the row: then an even two-column grid, not one stretched pill.
+        (window.requestAnimationFrame || setTimeout)(function () { if (row.lastChild.offsetTop > row.firstChild.offsetTop) row.classList.add('is-wrapped'); });
         return row;
     }
     function hwQuestion(label, control, hint) {
@@ -1472,7 +1473,7 @@ function NibeSetup(options) {
         });
         if (COMFORT_MINIMUM[id]) {
             svg.appendChild(node('line', {x1: 0, y1: Y(88), x2: 330, y2: Y(88), class: 'hw-chart-min'}));
-            svg.appendChild(node('text', {x: 328, y: Y(88) - 4, 'text-anchor': 'end', class: 'hw-chart-tick'}, '40 L'));
+            svg.appendChild(node('text', {x: 2, y: Y(88) - 4, 'text-anchor': 'start', class: 'hw-chart-tick'}, '40 L'));
         }
         svg.appendChild(node('polyline', {points: HW_LINES[id].split(' ').map(function (p) { var xy = p.split(','); return xy[0] + ',' + Y(Number(xy[1])); }).join(' '), class: 'hw-chart-line'}));
         svg.appendChild(node('line', {x1: 0, y1: BASE, x2: 330, y2: BASE, class: 'hw-chart-axis'}));
@@ -1660,7 +1661,6 @@ function NibeSetup(options) {
             ['row_homey_off', {auto: false, spa: true, off: true}],
         ], false));
         shell.appendChild(el('p', a('cmp_note'), 'register-desc'));
-        shell.appendChild(button(t('back'), then, true));
         back(then);
     }
     /** A switch as a card, like `radios`' cards: title, one line under it. */

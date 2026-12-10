@@ -525,12 +525,14 @@ body {
 .setup-navigation[hidden] { display: none; }
 .setup-navigation + .pair-hero.setup-hero .setup-steps { min-height: 32px; margin-bottom: .4em; }
 .setup-navigation + .pair-hero.setup-hero .pair-hero-title { line-height: 32px; }
-.setup-navigation + .pair-hero.setup-hero .pair-hero-title:empty + .pair-hero-sub { padding-top: 2px; }
+.setup-navigation + .pair-hero.setup-hero .pair-hero-title:empty + .pair-hero-sub { display: flow-root; padding-top: calc((32px - 1.45em) / 2); }
 :is(#nibe-pair-setup, #nibe-repair-setup) > form { clear: both; }
 /* Back: a grey circle with a chevron, in the look of Homey's close button opposite it. */
 .setup-navigation button.setup-back { display: flex; align-items: center; justify-content: center; box-sizing: border-box;
     width: 32px; height: 32px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 50%;
-    background: rgba(120, 120, 128, .16); color: #3c3c43; }
+    background: rgba(120, 120, 128, .16); color: #3c3c43; position: relative; }
+/* A 44 px target around the 32 px circle. */
+.setup-navigation button.setup-back::before { content: ""; position: absolute; inset: -6px; }
 .setup-navigation button.setup-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6;
     stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-color-scheme: dark) {
@@ -694,11 +696,12 @@ body {
 .setup-icon svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .setup-compare-grid { display: grid; align-items: center; column-gap: 0; margin: .25em 0 .75em; }
 .setup-compare-head { font-size: .78em; text-align: center; line-height: 1.2; padding: 0 .2em .6em; align-self: end; }
-.setup-compare-label { font-size: .9em; line-height: 1.3; padding: .8em .6em .8em 0; align-self: stretch; display: flex; align-items: center; border-top: 1px solid var(--surface-border); }
+/* A row: its label across the grid with the hairline above it, its marks under it. */
+.setup-compare-label { grid-column: 1 / -1; font-size: .95em; line-height: 1.3; padding: .85em 0 .35em; border-top: 1px solid var(--hair, var(--surface-border)); }
 .setup-compare-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; align-self: stretch;
-    gap: .3em; padding: .8em .2em; border-top: 1px solid var(--surface-border); }
-.setup-compare-cell small { font-size: .7em; opacity: .7; line-height: 1.25; text-align: center; }
-.setup-compare-cell .is-yes { color: #1f7a33; }
+    gap: .3em; padding: .1em .2em .85em; }
+.setup-compare-cell small { font-size: .8em; opacity: .7; line-height: 1.25; text-align: center; }
+.setup-compare-cell .is-yes { color: var(--ok, #248a3d); }
 .setup-compare-cell .setup-compare-soon { font-style: italic; opacity: .55; margin-top: .15em; }
 .setup-compare-cell .is-partial { color: #b07d00; }
 .setup-compare-cell .is-no { opacity: .3; }
@@ -813,7 +816,6 @@ body {
 .setup-shell .setup-tile { border: 0; background: var(--fill); border-radius: 16px; padding: 1em; }
 .setup-shell .setup-tile .setup-icon { color: var(--sel); }
 .setup-shell .setup-tile strong { font-size: .98em; }
-.setup-shell .setup-compare-label { font-size: .92em; }
 
 /* Errors stay red, and only errors. */
 .setup-shell .setup-error { color: #d70015; }
@@ -1009,24 +1011,24 @@ body {
 
 /* Hot water setup (setup.js `hw*`). "Step n of N" above the heading, on the Autopilot path only. */
 .setup-steps { display: flex; align-items: center; gap: 6px; margin: 0 0 .7em; font-size: .82em; opacity: .85; }
-.setup-steps i { display: block; width: 22px; height: 4px; border-radius: 2px; background: rgba(128, 128, 128, .3); }
+.setup-steps i { display: block; flex: 1 1 0; min-width: 12px; height: 4px; border-radius: 2px; background: rgba(128, 128, 128, .3); }
 .setup-steps i.is-on { background: var(--sel, #0a84ff); }
-.setup-steps span { margin-left: .3em; }
+.setup-steps span { margin-left: .3em; flex: none; white-space: nowrap; }
 /* A question: its label above its control. */
 .hw-question { margin: 0 0 1.7em; }
-.setup-shell .hw-question-label { margin: 0 0 .65em; font-size: .95em; font-weight: 500; }
+.setup-shell .hw-question-label { margin: 0 0 .65em; font-size: 1em; font-weight: 600; }
 .setup-shell .hw-question select, .setup-shell .hw-inline select { width: 100%; box-sizing: border-box; min-height: 2.9em; padding: .45em .7em;
     font: inherit; border: 1px solid var(--hair); border-radius: 10px; background-color: rgba(128, 128, 128, .05); color: inherit; }
 .hw-inline { padding: 0 .85em .85em 2.55em; }
 /* Household's answers fill the row in equal widths, never narrower than their text (a long
    translation wraps the row instead). */
 .hwp-chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.setup-shell button.hwp-chip { width: auto; margin: 0; border: 1px solid var(--surface-border); border-radius: 999px; background: var(--surface);
+.setup-shell button.hwp-chip { width: auto; margin: 0; border: 1px solid var(--hair); border-radius: 999px; background: var(--fill);
     box-shadow: none; color: inherit; font: inherit; font-size: .92em; font-weight: 500; line-height: 1.2; padding: .4em .85em; text-transform: none; cursor: pointer;
     flex: 1 1 0; min-width: max-content; min-height: 44px; }
 .setup-shell button.hwp-chip.on { border-color: var(--sel); background: var(--sel-tint); color: var(--sel); }
 /* Comfort: the chosen mode's line and its example day on a grey panel. */
-.hw-panel { background: var(--fill); border-radius: 12px; padding: .3em .9em .6em; margin: .7em 0 .3em; }
+.hw-panel { background: var(--fill); border-radius: 16px; padding: .4em 1.1em .8em; margin: .7em 0 .3em; }
 .setup-shell .hw-panel-line { margin: .6em 0 .5em; font-size: .92em; line-height: 1.4; }
 .setup-shell .hw-panel-caption { margin: 0; font-size: .8em; opacity: .7; }
 .hw-chart { display: block; width: 100%; height: auto; margin: .2em 0 0; }
@@ -1042,7 +1044,7 @@ body {
   .hw-chart-line { stroke: #4da3ff; }
 }
 /* Review and the summary: a setting, its value under it, Change on the right. */
-.hw-rows { border: 1px solid var(--hair); border-radius: 12px; background: var(--fill); padding: 0 .9em; margin: 0 0 1em; }
+.hw-rows { border: 1px solid var(--hair); border-radius: 16px; background: var(--fill); padding: 0 1.1em; margin: 0 0 1em; }
 .hw-row { display: flex; justify-content: space-between; align-items: center; gap: .8em; padding: .75em 0; border-bottom: 1px solid var(--hair); }
 .hw-rows > .hw-row:last-child, .hw-rows > div:last-child > .hw-row:last-child { border-bottom: 0; }
 .hw-row strong { display: block; font-weight: 500; font-size: .95em; }
@@ -1188,6 +1190,18 @@ body {
 }
 .sensor-row-glyph { flex: 0 0 auto; font-size: 1.6em; opacity: .85; margin-top: .05em; }
 #nibe-pair-sensors .setup-review-row { justify-content: flex-start; }
+
+/* ---- UI review fixes (2026-12-10) ---- */
+/* Tank: a 44 px picker in the household questions' look, its label like theirs. */
+.setup-shell .tank-select, .setup-shell .tank-field { min-height: 44px; font-size: 1em; border-radius: 10px; border-color: var(--hair); }
+.setup-shell .tank-head { font-size: 1em; font-weight: 600; padding: 0; margin: 0 0 .65em; }
+/* Change on Review and the summary: a 44 px target, the row's height unchanged. */
+#nibe-pair-setup .hw-row button.setup-small-action, #nibe-repair-setup .hw-row button.setup-small-action {
+    display: flex; align-items: center; min-height: 44px; margin: -.5em 0; padding: 0 0 0 .8em; }
+/* A wrapped answer row: an even two-column grid. */
+.hwp-chips.is-wrapped { display: grid; grid-template-columns: 1fr 1fr; }
+/* Comfort: the label-to-control gap of the household questions. */
+.hw-question-label + .setup-range-tabs { margin-top: 0; }
 
 /* Preview only: Homey's sheet around the view, its title bar and a log of what would be sent. */
 body { max-width: 420px; margin: 0 auto; padding: 0 16px 40px; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
@@ -1805,7 +1819,6 @@ function NibeSetup(options) {
             ['row_homey_off', {auto: false, spa: true, off: true}],
         ], true));
         shell.appendChild(el('p', a('cmp_note'), 'register-desc'));
-        shell.appendChild(button(t('back'), steer, true));
         back(steer);
     }
     /** Autopilot, SPA (where the pump has it) and Off as columns. Each row: what is true for each;
@@ -1815,8 +1828,8 @@ function NibeSetup(options) {
         if (ap.status && ap.status.spa) cols.push(['spa', 'col_spa']);
         cols.push(['off', 'col_off']);
         var grid = el('div', undefined, 'setup-compare-grid');
-        grid.style.gridTemplateColumns = 'minmax(0, 1fr) repeat(' + cols.length + ', 4.8em)';
-        grid.appendChild(el('span'));
+        // Each row's label spans the grid; its marks sit under it, one per column.
+        grid.style.gridTemplateColumns = 'repeat(' + cols.length + ', minmax(0, 1fr))';
         cols.forEach(function (c) {
             var head = el('strong', a(c[1]), 'setup-compare-head');
             if (c[0] === 'auto') {
@@ -2723,6 +2736,8 @@ function NibeSetup(options) {
             row.appendChild(chip);
         });
         show();
+        // A long translation wraps the row: then an even two-column grid, not one stretched pill.
+        (window.requestAnimationFrame || setTimeout)(function () { if (row.lastChild.offsetTop > row.firstChild.offsetTop) row.classList.add('is-wrapped'); });
         return row;
     }
     function hwQuestion(label, control, hint) {
@@ -2801,7 +2816,7 @@ function NibeSetup(options) {
         });
         if (COMFORT_MINIMUM[id]) {
             svg.appendChild(node('line', {x1: 0, y1: Y(88), x2: 330, y2: Y(88), class: 'hw-chart-min'}));
-            svg.appendChild(node('text', {x: 328, y: Y(88) - 4, 'text-anchor': 'end', class: 'hw-chart-tick'}, '40 L'));
+            svg.appendChild(node('text', {x: 2, y: Y(88) - 4, 'text-anchor': 'start', class: 'hw-chart-tick'}, '40 L'));
         }
         svg.appendChild(node('polyline', {points: HW_LINES[id].split(' ').map(function (p) { var xy = p.split(','); return xy[0] + ',' + Y(Number(xy[1])); }).join(' '), class: 'hw-chart-line'}));
         svg.appendChild(node('line', {x1: 0, y1: BASE, x2: 330, y2: BASE, class: 'hw-chart-axis'}));
@@ -2989,7 +3004,6 @@ function NibeSetup(options) {
             ['row_homey_off', {auto: false, spa: true, off: true}],
         ], false));
         shell.appendChild(el('p', a('cmp_note'), 'register-desc'));
-        shell.appendChild(button(t('back'), then, true));
         back(then);
     }
     /** A switch as a card, like `radios`' cards: title, one line under it. */
