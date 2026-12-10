@@ -519,6 +519,10 @@ body {
 .setup-navigation + .pair-hero.setup-hero .pair-hero-title { line-height: 32px; }
 .setup-navigation + .pair-hero.setup-hero .pair-hero-title:empty + .pair-hero-sub { display: flow-root; padding-top: calc((32px - 1.45em) / 2); }
 :is(#nibe-pair-setup, #nibe-repair-setup) > form { clear: both; }
+/* In Homey's 48 px title row: the circle's centre 32 px from the left edge, as the close X's is
+   from the right. */
+#hy-header { position: relative; }
+.setup-navigation.in-header { position: absolute; left: 16px; top: 8px; float: none; margin: 0; z-index: 1; }
 /* Back: a grey circle with a chevron, in the look of Homey's close button opposite it. */
 .setup-navigation button.setup-back { display: flex; align-items: center; justify-content: center; box-sizing: border-box;
     width: 32px; height: 32px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 50%;

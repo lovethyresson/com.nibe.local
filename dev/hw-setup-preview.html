@@ -527,6 +527,10 @@ body {
 .setup-navigation + .pair-hero.setup-hero .pair-hero-title { line-height: 32px; }
 .setup-navigation + .pair-hero.setup-hero .pair-hero-title:empty + .pair-hero-sub { display: flow-root; padding-top: calc((32px - 1.45em) / 2); }
 :is(#nibe-pair-setup, #nibe-repair-setup) > form { clear: both; }
+/* In Homey's 48 px title row: the circle's centre 32 px from the left edge, as the close X's is
+   from the right. */
+#hy-header { position: relative; }
+.setup-navigation.in-header { position: absolute; left: 16px; top: 8px; float: none; margin: 0; z-index: 1; }
 /* Back: a grey circle with a chevron, in the look of Homey's close button opposite it. */
 .setup-navigation button.setup-back { display: flex; align-items: center; justify-content: center; box-sizing: border-box;
     width: 32px; height: 32px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 50%;
@@ -1363,7 +1367,14 @@ function NibeSetup(options) {
     var view = document.getElementById(options.mode === 'pair' ? 'nibe-pair-setup' : 'nibe-repair-setup');
     var form = view.querySelector('form');
     var navigation = el('nav', undefined, 'setup-navigation'); navigation.hidden = true;
-    view.querySelector('.pair-hero').before(navigation);
+    // Back goes in Homey's title row (#hy-header, part of this page), mirroring the close X that
+    // Homey draws above the page. Without that header (a browser preview) it leads the intro.
+    function placeNavigation() {
+        var header = document.getElementById('hy-header');
+        if (header && navigation.parentNode !== header) { header.appendChild(navigation); navigation.classList.add('in-header'); }
+        else if (!header && !navigation.parentNode) view.querySelector('.pair-hero').before(navigation);
+    }
+    placeNavigation();
     // Hot water's "Step n of N", above the heading (hwStep); hidden by every new screen.
     var stepsBar = el('div', undefined, 'setup-steps'); stepsBar.hidden = true;
     view.querySelector('.pair-hero').prepend(stepsBar);
@@ -1410,7 +1421,7 @@ function NibeSetup(options) {
     function clear(title, intro) {
         sections.forEach(function (s) { if (s.sources) parking.appendChild(s.sources); if (s.zones) parking.appendChild(s.zones); if (s.content) parking.appendChild(s.content); });
         if (options.consent) parking.appendChild(options.consent);
-        navigation.replaceChildren(); navigation.hidden = false;
+        placeNavigation(); navigation.replaceChildren(); navigation.hidden = false;
         shell.replaceChildren();
         shell.hidden = false;
         Array.from(form.children).forEach(function (n) { if (n !== shell) n.hidden = true; });

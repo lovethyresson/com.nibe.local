@@ -9,7 +9,14 @@ function NibeSetup(options) {
     var view = document.getElementById(options.mode === 'pair' ? 'nibe-pair-setup' : 'nibe-repair-setup');
     var form = view.querySelector('form');
     var navigation = el('nav', undefined, 'setup-navigation'); navigation.hidden = true;
-    view.querySelector('.pair-hero').before(navigation);
+    // Back goes in Homey's title row (#hy-header, part of this page), mirroring the close X that
+    // Homey draws above the page. Without that header (a browser preview) it leads the intro.
+    function placeNavigation() {
+        var header = document.getElementById('hy-header');
+        if (header && navigation.parentNode !== header) { header.appendChild(navigation); navigation.classList.add('in-header'); }
+        else if (!header && !navigation.parentNode) view.querySelector('.pair-hero').before(navigation);
+    }
+    placeNavigation();
     // Hot water's "Step n of N", above the heading (hwStep); hidden by every new screen.
     var stepsBar = el('div', undefined, 'setup-steps'); stepsBar.hidden = true;
     view.querySelector('.pair-hero').prepend(stepsBar);
@@ -56,7 +63,7 @@ function NibeSetup(options) {
     function clear(title, intro) {
         sections.forEach(function (s) { if (s.sources) parking.appendChild(s.sources); if (s.zones) parking.appendChild(s.zones); if (s.content) parking.appendChild(s.content); });
         if (options.consent) parking.appendChild(options.consent);
-        navigation.replaceChildren(); navigation.hidden = false;
+        placeNavigation(); navigation.replaceChildren(); navigation.hidden = false;
         shell.replaceChildren();
         shell.hidden = false;
         Array.from(form.children).forEach(function (n) { if (n !== shell) n.hidden = true; });

@@ -52,23 +52,3 @@
     window.addEventListener('resize', later);
     later();
 }());
-// TEMP(header-debug): what Homey's header holds and where, shown mid-screen; remove after.
-(function () {
-    var box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:4px;right:4px;top:40%;z-index:99999;font:9px/1.25 monospace;background:rgba(255,255,0,.92);color:#000;padding:3px 5px;white-space:pre-wrap;word-break:break-all;pointer-events:none';
-    function r(n) { var b = n.getBoundingClientRect(); return Math.round(b.left) + ',' + Math.round(b.top) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height); }
-    function show() {
-        var h = document.getElementById('hy-header');
-        var lines = ['header ' + (h ? r(h) + ' ' + getComputedStyle(h).position + ' top ' + getComputedStyle(h).top : 'none')];
-        if (h) h.querySelectorAll('*').forEach(function (n, i) {
-            if (i > 14) return;
-            lines.push(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.replace(/\s+/g, '.') : '') + ' ' + r(n) + (n.children.length ? '' : ' "' + (n.textContent || '').trim().slice(0, 20) + '"'));
-        });
-        var v = document.getElementById('hy-views');
-        if (v) lines.push('views ' + r(v) + ' pt ' + getComputedStyle(v).paddingTop);
-        lines.push('ih ' + innerHeight + ' sat ' + getComputedStyle(document.documentElement).getPropertyValue('--homey-safe-area-top'));
-        box.textContent = lines.join('\n');
-    }
-    document.body.appendChild(box);
-    setInterval(show, 1000); show();
-}());
