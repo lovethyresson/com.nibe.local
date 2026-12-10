@@ -371,9 +371,10 @@ pump reported and how far the sensors rose. On a heat pump with a known 176 L ta
 the charge makes it run longer, and that extra heat looks the same as a bigger tank. Charges
 usually start because someone is using hot water, so this happens most of the time.
 
-**Treat it as a guide.** Two sensors aren't many for a whole tank. The app can't see the water
-above the top sensor or below the bottom one, so during a shower it lags behind the water being
-used. It changes steadily in the right direction, which is what a Flow needs.
+**Treat it as a guide.** Two sensors aren't many for a whole tank. Once a shower has cooled the
+bottom sensor, the app can't see exactly how much hot water is left above it, so the figure can be
+20 L or so out until your heat pump next heats hot water. Since 1.5.9 it's three to five times
+closer to what a water meter measured than before.
 
 ### It went to zero but the tank isn't empty.
 
