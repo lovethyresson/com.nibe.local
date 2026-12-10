@@ -38,6 +38,38 @@ the hourly check reads live only in that process's stdout, saved to a scratchpad
 
 Removed before release with the other TEMP( code.
 
+## Hot water when the app is down, and right after it starts (plan, 2026-12-10)
+
+### What the outage showed (9–10 Dec, app off 22:45 → 08:45 local)
+- The takeover leaves the pump on Small with a start at 5 °C, so nothing heated hot water for 10 h.
+  The tank lasted, just: 6 L usable at 09:00. A day-long outage means cold showers.
+- After the install the tile showed no plan and no reason until the first quarter-hour (09:00).
+- The 09:00 rescue said "Heating to 56 °C, about 4 h". Measured runs to 56 °C take 80 min
+  (6 Dec, BT6 40 → 56) and from an empty tank to 50 °C 90 min (6 Dec, BT6 8). The planner counts
+  stored heat as usable litres × 0.035 kWh (`input.stored`), so a lukewarm tank (BT6 35, BT7 40,
+  ~6 kWh above the inlet) counts as 0.2 kWh and the run as ~10 kWh from cold.
+
+### Steps
+1. **Fallback start for an app that is down.** The takeover writes Small's start (60) at a floor
+   instead of 5 °C, low enough that the pump starts only when the tank is truly empty. Evidence:
+   the 1-minute trace (26 Nov – 10 Dec) has BT6 under 10 °C on 6 of 14 days (lowest 7.8) with
+   usable litres 0–53 L at those minima, so BT6 alone does not mean empty. Pick the floor from the
+   trace: the BT6 below which BT7 is also under the minimum's temperature, and check that no
+   Autopilot-planned day would have seen a pump start. Score: replay of the trace, pump starts the
+   floor would have added (target 0 on running days), and the outage night (would it have heated
+   before 09:00?). Same floor on every model; `docs/autopilot-hot-water.md` §4.3 gets the reason.
+2. **Step at start.** `start()` runs one `step()` as soon as prices, the model and a tank reading
+   are in, instead of waiting for the next quarter-hour; the slot is the current one, so the log
+   and the run count stay one line per slot. Score: unit test that a start mid-slot logs and
+   decides once, and a second step in the same slot does not start a second charge.
+3. **Run length from the heat really in the tank.** The duration (and the plan's cost) starts from
+   the tank's heat above the inlet, from BT6 and BT7, not from usable litres. Score: the trace's
+   runs, predicted against measured minutes, before and after (today: 240 vs ~80).
+   Overlaps the parked hot-water record plan (sharp-border estimate): build only the stored-heat
+   input here, no estimate change.
+
+`npm test`, typecheck, validate and a code review per step; install only on the user's word.
+
 ## Room sensor devices (build, 2026-12-09)
 
 Spec: `docs/room-sensor-devices-plan.md`. Hardware tests in its "Order of work" are still open.
