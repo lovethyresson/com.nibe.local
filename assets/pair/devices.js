@@ -273,7 +273,6 @@ function buildDevice(candidate, index) {
     if (chosen && chosen.mode) device.store.pairedSmartMode = {mode: chosen.mode, verified: !!chosen.verified,
         range: chosen.range || undefined, curve: chosen.curve || undefined};
     if (chosen && chosen.household) device.store.autopilotHotwaterHousehold = chosen.household;
-    if (chosen && typeof chosen.reserve === 'number') device.store.autopilotReserve = chosen.reserve;
     if (chosen && chosen.comfort) device.store.autopilotHotwaterComfort = chosen.comfort;
     if (chosen && chosen.legionella) device.store.autopilotLegionella = chosen.legionella;
     return device;

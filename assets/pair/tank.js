@@ -38,7 +38,7 @@ function tankBlock(config, current, idPrefix) {
     config.tanks.forEach(function (tank) {
         var option = document.createElement('option');
         option.value = tank.id;
-        option.textContent = tank.name + ' \u00b7 ' + tank.litres + ' l';
+        option.textContent = tank.name + ' \u00b7 ' + tank.litres + ' L';
         select.appendChild(option);
     });
 
@@ -74,7 +74,7 @@ function tankBlock(config, current, idPrefix) {
     customField.appendChild(custom);
     var customUnit = document.createElement('span');
     customUnit.className = 'tank-unit';
-    customUnit.textContent = 'l';
+    customUnit.textContent = 'L';
     customField.appendChild(customUnit);
     customRow.appendChild(customField);
     wrap.appendChild(customRow);

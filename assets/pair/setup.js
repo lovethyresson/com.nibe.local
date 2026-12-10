@@ -10,6 +10,9 @@ function NibeSetup(options) {
     var form = view.querySelector('form');
     var navigation = el('nav', undefined, 'setup-navigation'); navigation.hidden = true;
     view.querySelector('.pair-hero').before(navigation);
+    // Hot water's "Step n of N", above the heading (hwStep); hidden by every new screen.
+    var stepsBar = el('div', undefined, 'setup-steps'); stepsBar.hidden = true;
+    view.querySelector('.pair-hero').prepend(stepsBar);
     var shell = document.createElement('div');
     shell.className = 'setup-shell';
     shell.hidden = true;
@@ -59,6 +62,7 @@ function NibeSetup(options) {
         Array.from(form.children).forEach(function (n) { if (n !== shell) n.hidden = true; });
         view.querySelector('.pair-hero').classList.remove('setup-source-hero');
         view.querySelector('.pair-hero').classList.add('setup-hero');
+        stepsBar.hidden = true;
         heading(title, intro);
         error = el('p', '', 'setup-error'); error.setAttribute('role', 'alert'); shell.appendChild(error);
     }
@@ -75,7 +79,7 @@ function NibeSetup(options) {
         for (var ev of ['heating_range', 'heating_curve']) if (pending[ev]) { await emit(ev, pending[ev], true); delete pending[ev]; }
         pendingCurve = null;
     }
-    var LOCAL = {smart_choose: true, hotwater_household: true, hotwater_reserve: true, hotwater_comfort: true, hotwater_legionella: true, heating_range: true, heating_curve: true};
+    var LOCAL = {smart_choose: true, hotwater_household: true, hotwater_comfort: true, hotwater_legionella: true, heating_range: true, heating_curve: true};
     function emit(event, data, now) {
         if (options.mode !== 'pair' && DEFERRED[event] && !now) { pending[event] = data; return Promise.resolve(true); }
         // Pairing has no device, so no curve history: the status smart_status gave, if any.
@@ -87,8 +91,7 @@ function NibeSetup(options) {
             else if (event === 'heating_range') saved.range = data.value;
             else if (event === 'heating_curve') saved.curve = data.value;
             else if (event === 'hotwater_legionella') saved.legionella = data;
-            else if (event === 'hotwater_comfort') saved.comfort = data.value;
-            else saved.reserve = data.litres;
+            else saved.comfort = data.value;
             return Promise.resolve(true);
         }
         return new Promise(function (resolve, reject) {
@@ -454,13 +457,9 @@ function NibeSetup(options) {
     function compare() {
         clear(a('cmp_title'), '');
         view.querySelector('.pair-hero-title').hidden = false;
-        var cols = [['auto', 'col_auto']];
-        if (ap.status && ap.status.spa) cols.push(['spa', 'col_spa']);
-        cols.push(['off', 'col_off']);
-        // Each row: what is true for Autopilot, SPA and Off; a string is a yes with a qualifier.
         // Balanced against NIBE's own SPA info sheet (2025): SPA uses next-day prices, heats extra
-        // when cheap and less when dear, for heating, hot water, pool and cooling, at three levels.
-        var rows = [
+        // when cheap and less when expensive, for heating, hot water, pool and cooling, at three levels.
+        shell.appendChild(compareGrid([
             ['row_cheaper', {auto: true, spa: true, off: false}],
             ['row_covers', {auto: 'covers_auto', spa: 'covers_spa', off: false}],
             ['row_levels', {auto: 'levels_auto', spa: 'levels_spa', off: false}],
@@ -470,7 +469,17 @@ function NibeSetup(options) {
             ['row_price', {auto: true, spa: '!price_spot', off: false}],
             ['row_solar', {auto: 'solar_hotwater', spa: false, off: false}],
             ['row_homey_off', {auto: false, spa: true, off: true}],
-        ];
+        ], true));
+        shell.appendChild(el('p', a('cmp_note'), 'register-desc'));
+        shell.appendChild(button(t('back'), steer, true));
+        back(steer);
+    }
+    /** Autopilot, SPA (where the pump has it) and Off as columns. Each row: what is true for each;
+     *  a string is a yes with a qualifier, '!key' a no with one. */
+    function compareGrid(rows, experimental) {
+        var cols = [['auto', 'col_auto']];
+        if (ap.status && ap.status.spa) cols.push(['spa', 'col_spa']);
+        cols.push(['off', 'col_off']);
         var grid = el('div', undefined, 'setup-compare-grid');
         grid.style.gridTemplateColumns = 'minmax(0, 1fr) repeat(' + cols.length + ', 4.6em)';
         grid.appendChild(el('span'));
@@ -478,7 +487,7 @@ function NibeSetup(options) {
             var head = el('strong', a(c[1]), 'setup-compare-head');
             if (c[0] === 'auto') {
                 head.insertBefore(apMark(16, true), head.firstChild);
-                head.appendChild(el('span', a('experimental'), 'setup-soon setup-compare-badge'));
+                if (experimental) head.appendChild(el('span', a('experimental'), 'setup-soon setup-compare-badge'));
             }
             grid.appendChild(head);
         });
@@ -487,7 +496,6 @@ function NibeSetup(options) {
             cols.forEach(function (c) {
                 var v = r[1][c[0]];
                 var cell = el('span', undefined, 'setup-compare-cell');
-                // 'key' is a yes with a qualifier, '!key' a no with one.
                 if (typeof v === 'string') {
                     var no = v.charAt(0) === '!';
                     cell.appendChild(icon(no ? 'no' : 'yes', no ? 'is-no' : 'is-yes'));
@@ -498,10 +506,7 @@ function NibeSetup(options) {
                 grid.appendChild(cell);
             });
         });
-        shell.appendChild(grid);
-        shell.appendChild(el('p', a('cmp_note'), 'register-desc'));
-        shell.appendChild(button(t('back'), steer, true));
-        back(steer);
+        return grid;
     }
     /** Before Autopilot's pump checklist: it learns first, then acts; and what stays the owner's. */
     function expect() {
@@ -1100,7 +1105,6 @@ function NibeSetup(options) {
             if (ap.saved.mode) st.mode = ap.saved.mode;
             if (ap.saved.verified) st.verified = true;
             if (ap.saved.household) st.household = ap.saved.household;
-            if (typeof ap.saved.reserve === 'number') st.reserve = ap.saved.reserve;
             if (ap.saved.comfort) st.comfort = ap.saved.comfort;
             if (ap.saved.legionella) st.legionella = ap.saved.legionella;
         }
@@ -1131,13 +1135,7 @@ function NibeSetup(options) {
             pills.appendChild(pill);
         });
         seg.append(pills, el('p', a('mode_note'), 'setup-segment-note'));
-        var card = box.querySelector('input[value="autopilot"]').closest('.setup-choice');
-        // Hot water: how Autopilot charges, shown on made-up days, one tap away from the choice.
-        if (st.role === 'hotwater' && !soon) {
-            var how = smallAction(a('hw_plan_open') + ' ›', function (e) { if (e) e.preventDefault(); hotwaterPlanStep(); });
-            card.querySelector('.setup-source-copy').appendChild(el('span', undefined, 'setup-choice-link')).appendChild(how);
-        }
-        card.querySelector('.setup-source-copy').appendChild(seg);
+        box.querySelector('input[value="autopilot"]').closest('.setup-choice').querySelector('.setup-source-copy').appendChild(seg);
         return box;
     }
     /** Smart mode is a step of its function's setup, so its pages carry that setup's name. */
@@ -1225,7 +1223,6 @@ function NibeSetup(options) {
         shell.appendChild(smartPicker(st));
         if (heating && st.spaOn) shell.appendChild(el('p', a('spa_note'), 'register-desc'));
         var next = button(t('next'), function () {
-            if (st.role === 'hotwater' && (ap.choice === 'autopilot' || ap.choice === 'test')) { hotwaterLegionellaStep(); return; }
             if (ap.choice === st.mode && (ap.choice !== 'autopilot' || !heating || live)) { hub(); return; }
             if (heating && (ap.choice === 'autopilot' || ap.choice === 'test')) { checklist(); return; }
             busy(next, async function () {
@@ -1236,428 +1233,426 @@ function NibeSetup(options) {
         }, true);
         shell.appendChild(next);
     }
-    /** Hot water: what Autopilot does, shown on made-up days (help: "How Autopilot picks each
-     *  charge"). Opened from the link on the Autopilot choice, and back to it. Without Autopilot, the pump charges when the tank cools, whatever the price; with
-     *  it, four example days, each planned differently. Nothing here is read from the pump. */
-    // help/autopilot-hot-water.html, served by GitHub Pages.
-    var HOTWATER_HELP_URL = 'https://lovethyresson.github.io/com.nibe.local/autopilot-hot-water.html';
-    var HW_PRICES = {
-        base: [.30,.28,.26,.25,.27,.35,.60,.95,1.0,.80,.55,.45,.40,.42,.50,.65,.85,1.0,.98,.85,.60,.45,.38,.33],
-        sun: [.30,.28,.26,.25,.27,.33,.50,.70,.60,.35,.15,.08,.05,.08,.20,.45,.80,.95,.95,.80,.60,.45,.38,.33],
-        dip: [.30,.28,.26,.25,.27,.35,.60,.95,1.0,.80,.55,.45,.40,.20,.12,.40,.85,1.0,.98,.85,.60,.45,.38,.33]
+    // ---- Hot water setup (pairing and Repair): Smart mode; for Autopilot then the tank, the
+    // household and comfort, numbered, and a Review that turns it on. Settings with a good default
+    // (legionella, solar) are not asked: Review shows them with Change. Later visits open on a
+    // summary. The answers wait in `ap.hw` until Turn on Autopilot saves them; once Autopilot runs,
+    // a change from the summary saves at once. The tank is saved with the section (Save changes),
+    // and goes with Turn on Autopilot too, which needs it.
+    // Pairing has no device to ask: the same list as HOTWATER_COMFORTS (hotwater-comfort.ts).
+    var HW_COMFORTS = ['comfortable', 'save_some', 'save_most'];
+    var LEGIONELLA_MIN = 55, LEGIONELLA_MAX = 70, LEGIONELLA_RECOMMENDED = 65;
+    function hwSection() { return sections.filter(function (s) { return s.role === 'hotwater' && s.content; })[0] || null; }
+    function hwSelect() { var s = hwSection(); return s && s.content.querySelector('select'); }
+    function hwRuns() { return ap.status && ap.status.mode === 'autopilot'; }
+    /** A tank Autopilot can plan with: picked, and a custom size in range. */
+    function hwTankPicked() {
+        var select = hwSelect();
+        if (!select) return !!(ap.status && ap.status.tank);
+        return select.value !== 'none' && !hwSection().content.querySelector('input:invalid');
+    }
+    function hwTankText() {
+        var select = hwSelect();
+        if (!select) return null;
+        if (select.value === 'none') return a('hw_tank_not_set');
+        if (select.value === 'custom') return hwSection().content.querySelector('.tank-litres').value + ' L';
+        return select.options[select.selectedIndex].textContent;
+    }
+    function hwTankChoice() {
+        var select = hwSelect();
+        if (!select) return undefined;
+        return {tankId: select.value, litres: Number(hwSection().content.querySelector('.tank-litres').value) || null};
+    }
+    /** What the setup offers before it saves anything: the stored answers, else the defaults. */
+    function hwDraft() {
+        if (ap.hw) return ap.hw;
+        var st = ap.status || {};
+        var h = st.household;
+        ap.hw = {
+            household: {people: h ? h.people : 2, morningHour: h ? h.morningHour : 7, freeDay: h ? h.freeDay : 'evening',
+                workShower: h && h.workShower ? h.workShower : 'both', busyEvenings: h && h.busyEvenings ? h.busyEvenings.slice() : []},
+            fresh: !h,
+            // A first run starts on Balanced.
+            comfort: HW_COMFORTS.indexOf(st.comfort) >= 0 ? st.comfort : 'save_some',
+            legionella: st.legionella || {choice: 'recommended', c: LEGIONELLA_RECOMMENDED},
+            scan: null, solar: null, solarDirty: false, learned: null
+        };
+        return ap.hw;
+    }
+    function hwSteps() { return hwSection() ? ['smart', 'tank', 'household', 'comfort', 'review'] : ['smart', 'household', 'comfort', 'review']; }
+    /** A hot water screen: its own heading in the hero, and on the Autopilot path its step. */
+    function hwScreen(title, lead, step) {
+        clear(setupTitle(), lead);
+        var hero = view.querySelector('.pair-hero');
+        view.querySelector('.pair-hero-title').textContent = title;
+        hero.classList.add('setup-source-hero');
+        if (step) hwStep(step);
+    }
+    /** "Step n of N" with a bar per step, above the heading: only on the Autopilot path. */
+    function hwStep(step) {
+        var all = hwSteps(), n = all.indexOf(step) + 1;
+        stepsBar.replaceChildren();
+        all.forEach(function (s, k) { stepsBar.appendChild(el('i', undefined, k < n ? 'is-on' : '')); });
+        stepsBar.appendChild(el('span', a('hw_step', {n: n, total: all.length})));
+        stepsBar.hidden = false;
+    }
+    var hwCurrent = null;
+    async function hwOpen(section) {
+        hwCurrent = section;
+        useAp('hotwater');
+        hwScreen(a('row_smart'), '');
+        var loading = el('p', t('checking')); shell.appendChild(loading); back(hub);
+        try { ap.status = await smartStatus(); } catch (err) { loading.remove(); fail(err); return; }
+        loading.remove();
+        if (!ap.picked) ap.choice = ap.status.mode;
+        var hw = hwDraft();
+        // What Autopilot learned of the household (Repair): a household never answered starts from it.
+        if (options.mode !== 'pair' && hw.learned === null) {
+            hw.learned = false;
+            emit('hotwater_learned', {}).then(function (l) {
+                hw.learned = l || false;
+                if (!l || !hw.fresh) return;
+                if (l.work) { hw.household.morningHour = l.work.morningHour; hw.household.workShower = l.work.workShower; }
+                if (l.busy) hw.household.busyEvenings = l.busy.days.slice();
+                if (l.free) hw.household.freeDay = l.free.freeDay;
+            }).catch(function () {});
+        }
+        if (hwRuns() || ready[section.id]) hwSummary(); else hwSmart();
+    }
+    /** Smart mode: Autopilot, Smart Price Adaption where the pump has it, or Off. */
+    function hwSmart(from) {
+        var st = ap.status;
+        hwScreen(a('row_smart'), a('hw_smart_lead'));
+        var choices = [{id: 'autopilot', title: a('choose_on'), description: a('choose_on_desc_hotwater')}];
+        if (st.spa) choices.push({id: 'spa', title: a('choose_spa'), description: a('choose_spa_desc')});
+        choices.push({id: 'off', title: a('choose_off'), description: a('choose_off_desc_hotwater')});
+        var go = button('', function () {
+            if (ap.choice === 'autopilot') {
+                if (hwRuns()) hwSummary(); else if (hwSection()) hwTank(); else hwHousehold();
+                return;
+            }
+            if (ap.choice === st.mode) { ap.picked = false; hwSummary(); return; }
+            busy(go, async function () {
+                var was = st.mode;
+                await emit('smart_choose', {value: ap.choice});
+                ap.status = await smartStatus(); ap.picked = false;
+                hwSummary(was === 'autopilot' ? a('hw_note_back') : '');
+            });
+        }, true);
+        function sync() {
+            var starting = ap.choice === 'autopilot' && !hwRuns();
+            if (starting) hwStep('smart'); else stepsBar.hidden = true;
+            go.textContent = starting ? t('next') : ap.choice === 'autopilot' ? a('done') : a('save');
+        }
+        shell.appendChild(radios('smart-choice', choices, ap.choice, function (v) { ap.choice = v; ap.picked = true; sync(); }));
+        shell.appendChild(smallAction(a('compare_link'), function () { hwCompare(function () { hwSmart(from); }); }));
+        shell.appendChild(go);
+        sync();
+        back(from || hub);
+    }
+    /** The tank: required for Autopilot, so then the list has no "Don't estimate". */
+    function hwTank(ret) {
+        var section = hwSection();
+        var required = ap.choice === 'autopilot';
+        hwScreen(a('hw_tank_title'), a('hw_tank_intro'), ret ? null : 'tank');
+        var select = hwSelect();
+        var none = select.querySelector('option[value="none"]');
+        none.textContent = required ? a('hw_tank_pick') : Homey.__('pair.tank.auto');
+        none.disabled = required;
+        shell.appendChild(section.content);
+        var go = button('', function () {
+            if (ret) { ret(); return; }
+            hwHousehold();
+        }, true);
+        function sync() {
+            var ok = !required || hwTankPicked();
+            go.disabled = !ok;
+            go.textContent = !ok ? a('hw_tank_missing') : ret ? a('done') : t('next');
+        }
+        // One listener each visit: the block is the same node every time.
+        section.content.onchange = section.content.oninput = sync;
+        shell.appendChild(go);
+        sync();
+        back(ret || function () { hwSmart(); });
+    }
+    /** A row of pills, one or several on: `on(id)` says which, `pick(id)` changes it. */
+    function pillRow(ids, label, on, pick) {
+        var row = el('div', undefined, 'hwp-chips');
+        function show() {
+            row.querySelectorAll('button').forEach(function (b) {
+                var yes = on(b.dataset.id); b.classList.toggle('on', yes); b.setAttribute('aria-pressed', String(yes));
+            });
+        }
+        ids.forEach(function (id) {
+            var chip = el('button', label(id), 'hwp-chip hy-nostyle'); chip.type = 'button'; chip.dataset.id = String(id);
+            chip.onclick = function (e) { e.preventDefault(); pick(id); show(); };
+            row.appendChild(chip);
+        });
+        show();
+        return row;
+    }
+    function hwQuestion(label, control, hint) {
+        var q = el('div', undefined, 'hw-question');
+        q.append(el('p', label, 'hw-question-label'), control);
+        if (hint) q.appendChild(el('p', hint, 'register-desc'));
+        return q;
+    }
+    function hwHour(h) { return (h < 10 ? '0' : '') + h + ':00'; }
+    /** The household: who lives here and when they use hot water, Autopilot's start before it has learned. */
+    function hwHousehold(ret) {
+        var hw = hwDraft();
+        var answers = JSON.parse(JSON.stringify(hw.household));
+        hwScreen(a('hw_household'), a('hw_household_learns'), ret ? null : 'household');
+        function select(label, values, current, onchange) {
+            var s = document.createElement('select'); s.setAttribute('aria-label', label);
+            values.forEach(function (v) { s.add(new Option(v[1], String(v[0]))); });
+            s.value = String(current);
+            s.onchange = function () { onchange(Number(s.value)); };
+            return s;
+        }
+        var people = [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return [n, String(n)]; });
+        var hours = [4, 5, 6, 7, 8, 9, 10].map(function (h) { return [h, hwHour(h)]; });
+        var morning = hwQuestion(a('hw_morning'), select(a('hw_morning'), hours, answers.morningHour, function (v) { answers.morningHour = v; }));
+        function showMorning() { morning.hidden = answers.workShower !== 'morning' && answers.workShower !== 'both'; }
+        shell.append(
+            hwQuestion(a('hw_people'), select(a('hw_people'), people, answers.people, function (v) { answers.people = v; })),
+            hwQuestion(a('hw_work'), pillRow(['morning', 'evening', 'both', 'varies'], function (id) { return a('hw_work_' + id); },
+                function (id) { return answers.workShower === id; }, function (id) { answers.workShower = id; showMorning(); })),
+            morning,
+            hwQuestion(a('hw_busy'), pillRow([1, 2, 3, 4, 5], function (d) { return a('hw_busy_day_' + d); },
+                function (d) { return answers.busyEvenings.indexOf(Number(d)) >= 0; },
+                function (d) {
+                    var k = answers.busyEvenings.indexOf(d);
+                    if (k >= 0) answers.busyEvenings.splice(k, 1); else answers.busyEvenings.push(d);
+                }), a('hw_busy_hint')),
+            hwQuestion(a('hw_free'), pillRow(['morning', 'daytime', 'evening'], function (id) { return a('hw_free_' + id); },
+                function (id) { return answers.freeDay === id; }, function (id) { answers.freeDay = id; })));
+        showMorning();
+        var go = button(ret ? a('done') : t('next'), function () {
+            hwSave(go, 'hotwater_household', answers, ret, function () { hw.household = answers; hw.fresh = false; }, hwComfort);
+        }, true);
+        shell.appendChild(go);
+        back(ret || function () { if (hwSection()) hwTank(); else hwSmart(); });
+    }
+    /** Done on a screen opened from a row: from the summary, while Autopilot runs, it saves now;
+     *  from Review it only keeps the answer for Turn on Autopilot. Without `ret`, the next step. */
+    function hwSave(b, event, data, ret, keep, next) {
+        if (!ret) { keep(); next(); return; }
+        if (ret !== hwSummary || !hwRuns()) { keep(); ret(); return; }
+        busy(b, async function () { await emit(event, data); keep(); ret(); });
+    }
+    var HW_LINES = {
+        comfortable: '0,62 40,62 62,24 85,24 100,57 180,62 200,27 260,31 282,74 292,74 300,48 330,52',
+        save_some: '0,62 40,62 62,24 85,24 100,57 180,62 200,27 260,31 290,72 296,86 330,86',
+        save_most: '0,62 40,62 62,24 85,24 100,57 180,62 200,27 260,31 290,80 300,97 330,97'
     };
-    var HW_DAYS = {
-        without: {prices: 'base', color: '#ff3b30', tank: [[0,180],[6.9,178],[7.4,95],[7.6,232],[8.3,234],[21.1,212],[21.6,120],[21.8,232],[22.5,234],[24,232]],
-            charges: [[7.4,8.3],[21.6,22.5]], rows: [['07:15','','s1'],['07:25','1','s2'],['21:30','','s3'],['21:40','2','s4']]},
-        work: {prices: 'base', color: '#34c759', tank: [[0,150],[2,146],[2.1,148],[3.6,236],[6.9,226],[7.5,140],[19.4,124],[20.1,56],[24,52]],
-            charges: [[2.1,3.6]], rows: [['02:00','1','w1'],['07:15','','w2'],['19:30','','w3']]},
-        sun: {prices: 'sun', color: '#34c759', sun: [10,14.5], tank: [[0,150],[2,146],[2.1,148],[3,190],[8.9,182],[9.5,120],[11,112],[11.1,112],[13,232],[18.9,220],[19.6,130],[21,120],[24,116]],
-            charges: [[2.1,3],[11.1,13,'#ff9f0a']], rows: [['02:00','1','u1'],['09:15','','u2'],['11:00','2','u3'],['19:30','','u4']]},
-        dip: {prices: 'dip', color: '#34c759', tank: [[0,150],[2,146],[2.1,148],[3,200],[6.9,192],[7.5,110],[13,98],[13.1,98],[14.6,210],[18.9,200],[19.6,110],[24,104]],
-            charges: [[2.1,3],[13.1,14.6]], rows: [['02:00','1','d1'],['07:15','','d2'],['13:00','2','d3'],['19:30','','d4']]},
-        bath: {prices: 'base', color: '#34c759', tank: [[0,150],[2,146],[2.1,148],[3.6,236],[6.9,226],[7.5,140],[10,138],[10.4,62],[11,60],[11.1,60],[12.6,170],[19.4,160],[20.1,90],[24,86]],
-            charges: [[2.1,3.6],[11.1,12.6,'#0a84ff']], rows: [['02:00','1','b1'],['10:15','','b2'],['11:00','2','b3'],['19:30','','b4']]}
-    };
-    function hwChart(day) {
-        var NS = 'http://www.w3.org/2000/svg', w = 340, h = 136, x0 = 26, y0 = 16, cw = w - x0 - 4, ch = 78, top = 240, reserve = 40;
-        var X = function (t) { return x0 + t / 24 * cw; }, Y = function (l) { return y0 + ch - l / top * ch; };
-        var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h); svg.setAttribute('class', 'hwp-chart');
-        svg.setAttribute('role', 'img');
-        function add(tag, attrs, text) {
+    /** An example day for a comfort: hot water through the day, when it heats, and the minimum
+     *  (40 L, none under Prioritize savings). Made up, the same for every home. */
+    function hwChart(id) {
+        var NS = 'http://www.w3.org/2000/svg';
+        function node(tag, attrs, text) {
             var n = document.createElementNS(NS, tag);
             Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
             if (text !== undefined) n.textContent = text;
-            svg.appendChild(n); return n;
+            return n;
         }
-        day.charges.forEach(function (c, i) {
-            var color = c[2] || day.color, mid = (X(c[0]) + X(c[1])) / 2;
-            add('rect', {x: X(c[0]), y: y0, width: X(c[1]) - X(c[0]), height: ch, fill: color, opacity: '.14'});
-            add('circle', {cx: mid, cy: y0 - 7, r: 6.5, fill: color});
-            add('text', {x: mid, y: y0 - 4, 'text-anchor': 'middle', class: 'hwp-num'}, String(i + 1));
+        var svg = node('svg', {viewBox: '0 0 330 116', class: 'hw-chart', role: 'img', 'aria-label': a('hw_comfort_example')});
+        var bands = [[40, 24], [180, 20]];
+        if (id === 'comfortable') bands.push([284, 14]);
+        bands.forEach(function (b) {
+            svg.appendChild(node('rect', {x: b[0], y: 14, width: b[1], height: 88, class: 'hw-chart-band'}));
+            svg.appendChild(node('text', {x: b[0] + b[1] / 2, y: 11, 'text-anchor': 'middle', class: 'hw-chart-heats'}, a('hw_chart_heats')));
         });
-        HW_PRICES[day.prices].forEach(function (p, i) {
-            add('rect', {x: X(i) + .5, y: y0 + ch + 6 + (1 - p) * 18, width: cw / 24 - 1, height: p * 18, rx: 1, class: 'hwp-bar'});
-        });
-        if (day.sun) {
-            add('rect', {x: X(day.sun[0]), y: y0 + ch + 4, width: X(day.sun[1]) - X(day.sun[0]), height: 22, rx: 2, fill: '#ff9f0a', opacity: '.18'});
-            add('text', {x: (X(day.sun[0]) + X(day.sun[1])) / 2, y: y0 + ch + 38, 'text-anchor': 'middle', class: 'hwp-sun'}, a('hw_plan_sun'));
+        if (COMFORT_MINIMUM[id]) {
+            svg.appendChild(node('line', {x1: 0, y1: 88, x2: 330, y2: 88, class: 'hw-chart-min'}));
+            svg.appendChild(node('text', {x: 328, y: 84, 'text-anchor': 'end', class: 'hw-chart-tick'}, '40 L'));
         }
-        if (!day.noReserve) add('line', {x1: x0, x2: x0 + cw, y1: Y(reserve), y2: Y(reserve), class: 'hwp-reserve'});
-        add('polyline', {points: day.tank.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' '), class: 'hwp-tank'});
-        [0, 6, 12, 18, 24].forEach(function (t) {
-            if (day.sun && Math.abs(t - 12) < 1) return;
-            add('text', {x: X(t), y: y0 + ch + 38, 'text-anchor': 'middle', class: 'hwp-tick'}, (t < 10 ? '0' : '') + t);
+        svg.appendChild(node('polyline', {points: HW_LINES[id], class: 'hw-chart-line'}));
+        svg.appendChild(node('line', {x1: 0, y1: 102, x2: 330, y2: 102, class: 'hw-chart-axis'}));
+        [['00', 0], ['06', 78], ['12', 160], ['18', 242], ['24', 316]].forEach(function (tk) {
+            svg.appendChild(node('text', {x: tk[1], y: 114, class: 'hw-chart-tick'}, tk[0]));
         });
-        [0, 120, 240].forEach(function (l) { add('text', {x: x0 - 4, y: Y(l) + 3, 'text-anchor': 'end', class: 'hwp-tick'}, String(l)); });
         return svg;
     }
-    function hotwaterPlanStep() {
-        clear(a('hw_plan_title'), '');
-        var mode = 'with', pick = 'work';
-        var seg = el('div', undefined, 'hwp-seg'), chips = el('div', undefined, 'hwp-chips');
-        var card = el('div', undefined, 'hwp-card'), table = el('table', undefined, 'hwp-table');
-        var legend = el('div', undefined, 'hwp-legend');
-        legend.append(el('span', a('hw_plan_tank'), 'hwp-key-tank'), el('span', a('hw_plan_price'), 'hwp-key-price'), el('span', a('hw_plan_madeup'), 'hwp-key-note'));
-        function draw() {
-            var day = HW_DAYS[mode === 'without' ? 'without' : pick];
-            Array.from(seg.children).forEach(function (b) { b.classList.toggle('on', b.dataset.mode === mode); });
-            chips.hidden = mode === 'without';
-            Array.from(chips.children).forEach(function (b) { b.classList.toggle('on', b.dataset.day === pick); });
-            card.replaceChildren(hwChart(day));
-            table.replaceChildren();
-            day.rows.forEach(function (r) {
-                var tr = el('tr'), what = el('td');
-                if (r[1]) {
-                    var charge = day.charges[Number(r[1]) - 1];
-                    var badge = el('span', r[1], 'hwp-badge'); badge.style.background = charge[2] || day.color; what.appendChild(badge);
-                }
-                what.appendChild(document.createTextNode(a('hw_plan_' + r[2])));
-                tr.append(el('td', r[0], 'hwp-time'), what); table.appendChild(tr);
-            });
-        }
-        [['without', 'hw_plan_without'], ['with', 'hw_plan_with']].forEach(function (m) {
-            // hy-nostyle: Homey's stylesheet restyles every plain button (grey box, no selected state).
-            var b = el('button', a(m[1]), 'hwp-seg-option hy-nostyle'); b.type = 'button'; b.dataset.mode = m[0];
-            b.onclick = function () { mode = m[0]; draw(); }; seg.appendChild(b);
-        });
-        ['work', 'sun', 'dip', 'bath'].forEach(function (d) {
-            var b = el('button', a('hw_plan_day_' + d), 'hwp-chip hy-nostyle'); b.type = 'button'; b.dataset.day = d;
-            b.onclick = function () { pick = d; draw(); }; chips.appendChild(b);
-        });
-        shell.append(seg, chips, card, legend, table);
-        if (HOTWATER_HELP_URL) shell.appendChild(centred(smallAction(a('hw_plan_link') + ' ›', function () { Homey.openURL(HOTWATER_HELP_URL + '#how-it-picks'); })));
-        draw();
-        shell.appendChild(button(a('hw_plan_back'), smart, true));
-        back(smart);
-    }
-    /** Legionella: Autopilot heats the tank for legionella every interval (the pump's own, 66) in
-     *  the cheapest hours, while the pump's own periodic hot water is off. Three temperatures side
-     *  by side: the pump's own (61, when it reads), 65 °C, or the owner's own. */
-    /** A text action on its own line, centred under what it explains. */
-    function centred(node) { var line = el('div', undefined, 'hw-link-line'); line.appendChild(node); return line; }
-    var LEGIONELLA_MIN = 55, LEGIONELLA_MAX = 70, LEGIONELLA_RECOMMENDED = 65;
-    function hotwaterLegionellaStep() {
-        var st = ap.status;
-        var days = typeof st.legionellaDays === 'number' ? st.legionellaDays : 14;
-        clear(a('hw_legionella_title'), a('hw_legionella_intro', {days: days}));
-        var pumpC = typeof st.legionellaPumpC === 'number' ? st.legionellaPumpC : null;
-        // The pump's own at 65 °C is the recommended one: one card, not two the same.
-        if (pumpC === LEGIONELLA_RECOMMENDED) pumpC = null;
-        var kept = st.legionella || {choice: 'recommended', c: LEGIONELLA_RECOMMENDED};
-        var choice = kept.choice === 'pump' && pumpC === null ? 'recommended' : kept.choice;
-        var box = el('div', undefined, 'hwl-choices'); box.setAttribute('role', 'radiogroup');
-        box.setAttribute('aria-label', a('hw_legionella_title'));
-        var own = document.createElement('input'); own.type = 'number'; own.className = 'hy-nostyle'; own.min = String(LEGIONELLA_MIN); own.max = String(LEGIONELLA_MAX);
-        own.step = '1'; own.inputMode = 'numeric'; own.setAttribute('aria-label', a('hw_legionella_custom'));
-        own.value = String(kept.choice === 'custom' ? kept.c : LEGIONELLA_RECOMMENDED);
-        function mark() {
-            box.querySelectorAll('.hwl-card').forEach(function (c) {
-                var input = c.querySelector('input[type=radio]');
-                input.checked = input.value === choice; c.classList.toggle('is-selected', input.checked);
-            });
-        }
-        function card(id, big, small) {
-            // hy-nostyle: Homey's stylesheet turns every label into small capitals.
-            var c = el('label', undefined, 'hwl-card hy-nostyle');
-            var input = document.createElement('input'); input.type = 'radio'; input.name = 'hw-legionella'; input.value = id;
-            input.className = 'hy-nostyle';
-            input.onchange = function () { choice = id; mark(); };
-            // The radio and the temperature on one line, the label under them at the card's full width.
-            c.append(input, big, el('span', small, 'hwl-small'));
-            box.appendChild(c); return c;
-        }
-        if (pumpC !== null) card('pump', el('span', pumpC + ' °C', 'hwl-big'), a('hw_legionella_pump'));
-        card('recommended', el('span', LEGIONELLA_RECOMMENDED + ' °C', 'hwl-big'), a('hw_legionella_recommended'));
-        var field = el('span', undefined, 'hwl-big hwl-custom'); field.append(own, el('span', '°C'));
-        card('custom', field, a('hw_legionella_custom'));
-        own.onfocus = own.oninput = function () { choice = 'custom'; mark(); };
-        mark();
-        shell.append(box, el('p', a('hw_legionella_note'), 'register-desc hwl-note'));
-        if (HOTWATER_HELP_URL) shell.appendChild(centred(smallAction(a('hw_legionella_link') + ' ›', function () { Homey.openURL(HOTWATER_HELP_URL + '#legionella'); })));
-        var next = button(t('next'), function () {
-            var c = choice === 'pump' ? pumpC : choice === 'custom' ? Number(own.value) : LEGIONELLA_RECOMMENDED;
-            if (choice === 'custom' && (own.value === '' || !(c >= LEGIONELLA_MIN && c <= LEGIONELLA_MAX))) {
-                fail(new Error(a('hw_legionella_invalid'))); return;
-            }
-            var value = {choice: choice, c: c};
-            if (value.choice === kept.choice && value.c === kept.c) { hotwaterStep(); return; }
-            busy(next, async function () {
-                await emit('hotwater_legionella', value);
-                st.legionella = value;
-                hotwaterStep();
-            });
-        }, true);
-        shell.appendChild(next);
-        back(smart);
-    }
-    /** Autopilot hot water: the Flows that would fight it, and for a home with a short history
-     *  the household answers it starts from. */
-    function hotwaterStep() {
-        var st = ap.status;
-        clear(setupTitle(), a('hw_intro'));
-        // Autopilot plans in litres, so it needs the tank. The setup's own tank picker is moved in
-        // here when none is chosen yet: in this setup if it has one, else on the device.
-        var tank = sections.filter(function (s) { return s.role === 'hotwater' && s.content; })[0];
-        var tankSelect = tank && tank.content.querySelector('select');
-        var tankNeeded = tankSelect ? tankSelect.value === 'none' : !st.tank;
-        if (tankNeeded) {
-            var tankGroup = el('section', undefined, 'setup-task-group');
-            tankGroup.append(el('h3', a('hw_tank')), el('p', a('hw_tank_intro'), 'register-desc'));
-            if (tank) tankGroup.appendChild(tank.content);
-            shell.appendChild(tankGroup);
-        }
-        var list = el('ul', undefined, 'setup-checklist');
-        if (st.flows === null) list.appendChild(checkRow(null, a('hw_flows'), a('hw_flows_unknown')));
-        else if (!st.flows.length) list.appendChild(checkRow(true, a('hw_flows'), a('hw_flows_none')));
-        else {
-            var names = el('ul', undefined, 'setup-flow-list');
-            st.flows.forEach(function (f) { names.appendChild(el('li', f.name)); });
-            list.appendChild(checkRow(null, a('hw_flows'), a('hw_flows_found'), names));
-        }
-        // The day type picks the day's profile: weekends are days off unless the owner or a Flow says otherwise.
-        if (st.dayType) list.appendChild(checkRow(null, a('hw_daytype'),
-            a(st.dayType.set ? 'hw_daytype_set' : 'hw_daytype_calendar', {type: st.dayType.name})));
-        shell.appendChild(list);
-        // The household, asked every time (2026-11-21): Autopilot starts from these answers and its
-        // own measurements take over as they add up, so a relabelled or young day type never
-        // starts from the pooled day.
-        var saved = st.household;
-        var ask = true;
-        var answers = {people: saved ? saved.people : 2, morningHour: saved ? saved.morningHour : 7, freeDay: saved ? saved.freeDay : 'evening',
-            workShower: saved && saved.workShower ? saved.workShower : 'both', busyEvenings: saved && saved.busyEvenings ? saved.busyEvenings.slice() : []};
-        if (ask) {
-            var group = el('section', undefined, 'setup-task-group');
-            group.appendChild(el('h3', a('hw_household')));
-            group.appendChild(el('p', a('hw_household_learns'), 'register-desc'));
-            var field = function (label, values, current, onchange) {
-                var row = el('label', undefined, 'setup-field');
-                var select = document.createElement('select'); select.setAttribute('aria-label', label);
-                values.forEach(function (v) { select.add(new Option(v[1], String(v[0]))); });
-                select.value = String(current);
-                select.onchange = function () { onchange(Number(select.value)); };
-                row.append(el('span', label), select); return row;
-            };
-            var people = [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return [n, String(n)]; });
-            var hours = [4, 5, 6, 7, 8, 9, 10].map(function (h) { return [h, (h < 10 ? '0' : '') + h + ':00']; });
-            // What Autopilot learned, under each answer, once there is enough (hotwater-learner.ts
-            // `learnedHousehold`). An answer the owner never saved starts from it; a saved one wins.
-            var touched = {};
-            var note = function () { var p = el('p', '', 'register-desc hw-learned'); p.hidden = true; return p; };
-            var notes = {morning: note(), work: note(), busy: note(), free: note()};
-            group.appendChild(field(a('hw_people'), people, answers.people, function (v) { answers.people = v; }));
-            var morning = field(a('hw_morning'), hours, answers.morningHour, function (v) { answers.morningHour = v; touched.morning = true; });
-            group.append(morning, notes.morning);
-            group.appendChild(el('p', a('hw_work'), 'setup-tiles-title'));
-            var work = radios('hw-work', ['morning', 'evening', 'both', 'varies'].map(function (id) {
-                return {id: id, title: a('hw_work_' + id)};
-            }), answers.workShower, function (v) { answers.workShower = v; touched.work = true; });
-            group.append(work, notes.work);
-            group.appendChild(el('p', a('hw_busy'), 'setup-tiles-title'));
-            var busy = el('div', undefined, 'hwp-chips');
-            var showBusy = function () {
-                busy.querySelectorAll('.hwp-chip').forEach(function (chip) {
-                    var on = answers.busyEvenings.indexOf(Number(chip.dataset.day)) >= 0;
-                    chip.classList.toggle('on', on); chip.setAttribute('aria-pressed', String(on));
-                });
-            };
-            [1, 2, 3, 4, 5].forEach(function (d) {
-                var chip = el('button', a('hw_busy_day_' + d), 'hwp-chip hy-nostyle');
-                chip.type = 'button'; chip.dataset.day = String(d);
-                chip.onclick = function () {
-                    var k = answers.busyEvenings.indexOf(d);
-                    if (k >= 0) answers.busyEvenings.splice(k, 1); else answers.busyEvenings.push(d);
-                    touched.busy = true; showBusy();
-                };
-                busy.appendChild(chip);
-            });
-            showBusy();
-            var busyHint = el('p', a('hw_busy_hint'), 'register-desc');
-            group.append(busy, busyHint, notes.busy);
-            group.appendChild(el('p', a('hw_free'), 'setup-tiles-title'));
-            var free = radios('hw-free', ['morning', 'daytime', 'evening'].map(function (id) {
-                return {id: id, title: a('hw_free_' + id)};
-            }), answers.freeDay, function (v) { answers.freeDay = v; touched.free = true; });
-            group.append(free, notes.free);
-            if (options.mode !== 'pair') emit('hotwater_learned', {}).then(function (l) {
-                if (!l) return;
-                var hh = function (h) { return (h < 10 ? '0' : '') + h + ':00'; };
-                var tens = function (v) { return Math.max(10, Math.round(v / 10) * 10); };
-                var pick = function (box, id) {
-                    box.querySelectorAll('input').forEach(function (input) {
-                        input.checked = input.value === id;
-                        input.closest('.setup-choice').classList.toggle('is-selected', input.checked);
-                    });
-                };
-                var show = function (p, text) { p.textContent = text; p.hidden = false; };
-                var fresh = !saved;
-                if (l.work) {
-                    show(notes.morning, a('hw_learned_morning', {hour: hh(l.work.morningHour)}));
-                    show(notes.work, a('hw_learned_work', {days: l.work.days, morning: tens(l.work.morningL), evening: tens(l.work.eveningL)}));
-                    if (fresh && !touched.morning) { answers.morningHour = l.work.morningHour; morning.querySelector('select').value = String(l.work.morningHour); }
-                    if (fresh && !touched.work) { answers.workShower = l.work.workShower; pick(work, l.work.workShower); }
-                }
-                if (l.busy) {
-                    var names = l.busy.days.map(function (d) { return a('hw_busy_name_' + d); });
-                    var list = names.length < 2 ? names[0] : names.slice(0, -1).join(', ') + ' ' + a('hw_and') + ' ' + names[names.length - 1];
-                    show(notes.busy, names.length ? a('hw_learned_busy', {days: list, litres: tens(l.busy.moreL)})
-                        : a('hw_learned_busy_none'));
-                    busyHint.hidden = true;
-                    if (fresh && !touched.busy) { answers.busyEvenings = l.busy.days.slice(); showBusy(); }
-                }
-                if (l.free) {
-                    show(notes.free, a('hw_learned_free', {days: l.free.days, from: hh(l.free.from), to: hh(l.free.to)}));
-                    if (fresh && !touched.free) { answers.freeDay = l.free.freeDay; pick(free, l.free.freeDay); }
-                }
-            }).catch(function () {});
-            shell.appendChild(group);
-        }
-        shell.appendChild(button(t('next'), function () {
-            if (tankNeeded) {
-                var invalid = tank && tank.content.querySelector('input:invalid');
-                if (!tankSelect || tankSelect.value === 'none' || invalid) {
-                    if (invalid) invalid.reportValidity(); else fail(new Error(a('hw_tank_missing')));
-                    return;
-                }
-                ready[tank.id] = true;
-            }
-            hotwaterComfortStep(async function (choice) {
-                if (choice.reserve !== choice.keptReserve) await emit('hotwater_reserve', {litres: choice.reserve});
-                if (choice.comfort !== choice.keptComfort) await emit('hotwater_comfort', {value: choice.comfort});
-                // Saved: a later pass in this visit compares against what is stored now.
-                choice.keptReserve = choice.reserve; choice.keptComfort = choice.comfort;
-                if (ask) await emit('hotwater_household', answers);
-                if (ap.choice !== st.mode) await emit('smart_choose', {value: ap.choice});
-                done(ap.choice === 'test' ? a('saved_test') : a('saved'));
-            });
-        }, true));
-        back(hotwaterLegionellaStep);
-    }
-    /** Hot water comfort (lib/autopilot/hotwater-comfort.ts): what Autopilot does when hot water runs
-     *  low outside its plan, on an example day, with the minimum under the choices that have one.
-     *  The choice lives in `ap.hw` so Back and Next keep it. `finish` saves everything. */
-    var HW_COMFORT_DAYS = {
-        comfortable: {prices: 'dip', color: '#34c759', charges: [[3, 5], [13, 14.5], [22, 22.75, '#0a84ff']],
-            tank: [[0, 130], [3, 130], [5, 236], [6.5, 236], [7.5, 150], [13, 140], [14.5, 236], [19, 225], [21, 140], [21.5, 140], [21.75, 40], [22, 40], [22.75, 190], [24, 185]]},
-        // Balanced: after the late bath nothing more is expected before the night's planned heating, so it waits.
-        save_some: {prices: 'dip', color: '#34c759', charges: [[3, 4.5], [13, 14]],
-            tank: [[0, 100], [3, 100], [4.5, 225], [6.5, 225], [7.5, 110], [13, 100], [14, 205], [19, 195], [21, 85], [21.5, 85], [21.75, 15], [24, 15]]},
-        save_most: {prices: 'dip', color: '#34c759', noReserve: true, charges: [[3.25, 4.5], [13.25, 14]],
-            tank: [[0, 80], [3.25, 80], [4.5, 200], [6.5, 200], [7.5, 90], [13.25, 82], [14, 175], [19, 168], [21, 55], [21.5, 55], [21.75, 0], [24, 0]]}
-    };
-    function hotwaterComfortStep(finish) {
-        var st = ap.status || {};
-        // Pairing has no device to ask: the same list as OFFERED_HOTWATER_COMFORTS (hotwater-comfort.ts).
-        var offered = Array.isArray(st.comforts) && st.comforts.length ? st.comforts : ['comfortable', 'save_most'];
-        if (!ap.hw) {
-            var r = typeof st.reserve === 'number' ? st.reserve : 40;
-            // A stored comfort that isn't offered (Balanced, set for the live test) stays the kept
-            // value, so choosing an offered one is saved.
-            var c = offered.indexOf(st.comfort) >= 0 ? st.comfort : 'comfortable';
-            ap.hw = {reserve: r, keptReserve: r, comfort: c, keptComfort: st.comfort || c};
-        }
-        var choice = ap.hw;
-        clear(a('hw_comfort_title'), a('hw_comfort_intro'));
+    // COMFORT_RULES[..].minimum (hotwater-comfort.ts).
+    var COMFORT_MINIMUM = {comfortable: true, save_some: true, save_most: false};
+    /** Hot water comfort: what Autopilot does when you use more than usual, with an example day. */
+    function hwComfort(ret) {
+        var hw = hwDraft();
+        var current = hw.comfort;
+        hwScreen(a('hw_comfort_title'), a('hw_comfort_intro'), ret ? null : 'comfort');
         var pills = el('div', undefined, 'setup-segment setup-range-tabs');
-        var panel = el('div', undefined, 'setup-range');
-        shell.append(pills, panel);
-        // The minimum: Autopilot never plans below it. A value from the old setting that is not one
-        // of the choices is kept as one. No minimum is a comfort choice now, not a level.
-        var levels = [20, 40, 60];
-        if (choice.reserve > 0 && levels.indexOf(choice.reserve) < 0) levels.push(choice.reserve);
-        levels.sort(function (x, y) { return x - y; });
-        var safety = el('section', undefined, 'setup-task-group');
-        safety.appendChild(el('h3', a('hw_reserve')));
-        var pick = document.createElement('select'); pick.setAttribute('aria-label', a('hw_reserve'));
-        levels.forEach(function (l) {
-            pick.add(new Option(l === 20 || l === 40 || l === 60 ? a('hw_reserve_' + l) : l + ' L', String(l)));
-        });
-        // An old "off" (0) shows as the default; it is saved only if the owner keeps a minimum.
-        pick.value = String(choice.reserve > 0 ? choice.reserve : 40);
-        pick.onchange = function () { choice.reserve = Number(pick.value); };
-        safety.append(pick, el('p', a('hw_reserve_hint'), 'register-desc'));
-        var noMinimum = el('p', a('hw_comfort_no_minimum'), 'register-desc');
-        var use = button('', function () {
-            if (choice.comfort !== 'save_most' && !(choice.reserve > 0)) choice.reserve = Number(pick.value);
-            solarStep(function () { return finish(choice); }, function () { hotwaterComfortStep(finish); });
-        }, true);
+        var panel = el('div', undefined, 'hw-panel');
         function show(id) {
-            choice.comfort = id;
+            current = id;
             pills.querySelectorAll('button').forEach(function (b) { b.classList.toggle('is-on', b.dataset.comfort === id); });
-            var day = HW_COMFORT_DAYS[id];
-            var card = el('div', undefined, 'hwp-card');
-            card.appendChild(hwChart(day));
-            var legend = el('div', undefined, 'hwp-legend');
-            legend.append(el('span', a('hw_plan_tank'), 'hwp-key-tank'), el('span', a('hw_plan_price'), 'hwp-key-price'), el('span', a('hw_plan_madeup'), 'hwp-key-note'));
-            var list = el('ul', undefined, 'setup-range-facts');
-            [[a('hw_comfort_heats'), a('hw_comfort_heats_' + id)], [a('hw_comfort_low'), a('hw_comfort_low_' + id)]].forEach(function (f) {
-                var li = el('li'); li.append(el('span', f[0]), el('b', f[1])); list.appendChild(li);
-            });
-            var feel = el('div', undefined, 'setup-range-feel');
-            feel.append(el('strong', a('range_feel_title')), el('p', a('hw_comfort_feel_' + id)));
-            var details = el('div', undefined, 'setup-range-details');
-            details.append(el('p', a('hw_comfort_example'), 'setup-range-caption'), card, legend, list, feel);
-            // Before Autopilot has learned the household's use, its plan comes from the answers.
-            if (id === 'save_most' && typeof st.historyDays === 'number' && typeof st.starterDays === 'number' && st.historyDays < st.starterDays)
-                details.appendChild(el('p', a('hw_comfort_learning'), 'setup-segment-note'));
-            details.appendChild(id === 'save_most' ? noMinimum : safety);
-            panel.replaceChildren(details);
-            use.textContent = a('range_use', {name: rangeName(id)});
+            panel.replaceChildren(el('p', a('hw_comfort_line_' + id), 'hw-panel-line'), el('p', a('hw_comfort_example'), 'hw-panel-caption'), hwChart(id));
         }
-        offered.forEach(function (id) {
+        HW_COMFORTS.forEach(function (id) {
             var pill = el('button', rangeName(id), 'setup-segment-option hy-nostyle');
             pill.type = 'button'; pill.dataset.comfort = id;
-            pill.onclick = function () { show(id); };
+            pill.onclick = function (e) { e.preventDefault(); show(id); };
             pills.appendChild(pill);
         });
-        show(choice.comfort);
-        shell.appendChild(use);
-        back(hotwaterStep);
-    }
-    /** Solar: what a scan of the home found, then two switches: charge on live export, and plan
-     *  around the sun ahead. The answer is the home's, read by every function; hot water asks it
-     *  because surplus pays most there. `finish` saves the rest. */
-    function solarStep(finish, backTo) {
-        clear(setupTitle(), a('solar_intro'));
-        var loading = el('p', a('solar_scanning')); shell.appendChild(loading);
-        back(backTo || hotwaterStep);
-        emit('solar_scan').then(function (scan) { loading.remove(); drawSolar(scan, finish); })
-            .catch(function (err) { loading.remove(); fail(err); });
-    }
-    function kw(w) { return w === null || w === undefined ? '' : ' · ' + Math.round(Math.abs(w) / 100) / 10 + ' kW'; }
-    function drawSolar(scan, finish) {
-        var list = el('ul', undefined, 'setup-checklist');
-        var hasMeter = scan.meters.length > 0;
-        var meter = scan.meter;
-        if (scan.meters.length > 1) {
-            var pick = document.createElement('select'); pick.setAttribute('aria-label', a('solar_meter'));
-            scan.meters.forEach(function (m) { pick.add(new Option(m.name + kw(m.w), m.id)); });
-            pick.value = meter; pick.onchange = function () { meter = pick.value; };
-            list.appendChild(checkRow(true, a('solar_meter'), a('solar_meter_pick'), pick));
-        } else if (hasMeter) list.appendChild(checkRow(true, a('solar_meter'), scan.meters[0].name + kw(scan.meters[0].w)));
-        else list.appendChild(checkRow(null, a('solar_meter'), a('solar_meter_none')));
-        list.appendChild(scan.solar.length
-            ? checkRow(true, a('solar_panels'), scan.solar.map(function (d) { return d.name + kw(d.w); }).join(', '))
-            : checkRow(null, a('solar_panels'), a('solar_panels_none')));
-        shell.appendChild(list);
-        if (scan.followsSun) shell.appendChild(el('p', scan.peakKw ? a('solar_evidence', {kw: scan.peakKw}) : a('solar_evidence_plain'), 'register-desc'));
-        // Without a meter there is no export to read: say what is missing and save nothing.
-        if (!hasMeter) {
-            shell.appendChild(el('p', a(scan.solar.length ? 'solar_no_meter_found' : 'solar_need_meter'), 'register-desc'));
-            var on = button(ap.choice === 'test' ? a('start_test') : t('save_section'), function () { busy(on, finish); }, true);
-            shell.appendChild(on);
-            return;
-        }
-        var live = scan.live !== null ? scan.live : true;
-        var forecast = scan.forecast !== null ? scan.forecast : false;
-        var box = el('div', undefined, 'setup-choices');
-        box.append(toggle('solar-live', a('solar_live'), a('solar_live_hint'), live, function (v) { live = v; }),
-            toggle('solar-forecast', a('solar_forecast'), a('solar_forecast_hint'), forecast, function (v) { forecast = v; }));
-        shell.appendChild(box);
-        var go = button(ap.choice === 'test' ? a('start_test') : t('save_section'), function () { busy(go, async function () {
-            await emit('solar_save', meter ? {live: live, forecast: forecast, meter: meter} : {live: live, forecast: forecast});
-            await finish();
-        }); }, true);
+        shell.append(el('p', a('hw_comfort_label'), 'hw-question-label'), pills, panel);
+        show(current);
+        var go = button(ret ? a('done') : t('next'), function () {
+            hwSave(go, 'hotwater_comfort', {value: current}, ret, function () { hw.comfort = current; }, hwReview);
+        }, true);
         shell.appendChild(go);
+        back(ret || function () { hwHousehold(); });
+    }
+    /** Legionella: 65 °C, or the owner's own from 55 to 70, every interval the pump keeps. */
+    function hwLegionella(ret) {
+        var hw = hwDraft();
+        var choice = hw.legionella.choice === 'custom' ? 'custom' : 'recommended';
+        hwScreen(a('hw_legionella_title'), a('hw_legionella_intro', {days: hwLegionellaDays()}));
+        var own = document.createElement('select'); own.setAttribute('aria-label', a('hw_legionella_custom'));
+        for (var c = LEGIONELLA_MIN; c <= LEGIONELLA_MAX; c++) own.add(new Option(c + ' °C', String(c)));
+        own.value = String(choice === 'custom' ? Math.round(hw.legionella.c) : 60);
+        var box = radios('hw-legionella', [
+            {id: 'recommended', title: a('hw_legionella_recommended'), description: LEGIONELLA_RECOMMENDED + ' °C'},
+            {id: 'custom', title: a('hw_legionella_custom'), description: LEGIONELLA_MIN + '–' + LEGIONELLA_MAX + ' °C'}
+        ], choice, function (v) { choice = v; picker.hidden = v !== 'custom'; });
+        var picker = el('div', undefined, 'hw-inline'); picker.appendChild(own); picker.hidden = choice !== 'custom';
+        box.querySelector('input[value="custom"]').closest('.setup-choice').appendChild(picker);
+        shell.append(box, el('p', a('hw_legionella_note'), 'register-desc'));
+        var go = button(a('done'), function () {
+            var value = choice === 'custom' ? {choice: 'custom', c: Number(own.value)} : {choice: 'recommended', c: LEGIONELLA_RECOMMENDED};
+            hwSave(go, 'hotwater_legionella', value, ret, function () { hw.legionella = value; });
+        }, true);
+        shell.appendChild(go);
+        back(ret);
+    }
+    function hwLegionellaDays() { var st = ap.status || {}; return typeof st.legionellaDays === 'number' ? st.legionellaDays : 14; }
+    function kw(w) { return w === null || w === undefined ? '' : ' · ' + Math.round(Math.abs(w) / 100) / 10 + ' kW'; }
+    /** The home's energy meters, once a visit: Review shows Solar only where one is found, and
+     *  an owner who never answered gets the default, solar excess on and tomorrow's sun off. */
+    function hwScan() {
+        var hw = hwDraft();
+        if (hw.scan) return Promise.resolve(hw.scan);
+        return emit('solar_scan').catch(function () { return {meters: []}; }).then(function (scan) {
+            hw.scan = scan && scan.meters ? scan : {meters: []};
+            var never = hw.scan.live === null || hw.scan.live === undefined;
+            hw.solar = {live: never ? true : !!hw.scan.live, forecast: never ? false : !!hw.scan.forecast};
+            if (hw.scan.meter || hw.scan.meters.length) hw.solar.meter = hw.scan.meter || hw.scan.meters[0].id;
+            hw.solarDirty = never;
+            return hw.scan;
+        });
+    }
+    /** Solar: the meter where there are several, and the two switches. */
+    function hwSolar(ret) {
+        var hw = hwDraft();
+        var solar = {live: hw.solar.live, forecast: hw.solar.forecast, meter: hw.solar.meter};
+        hwScreen(a('hw_row_solar'), a('solar_intro'));
+        if (hw.scan.meters.length > 1) {
+            var pick = document.createElement('select'); pick.setAttribute('aria-label', a('solar_meter'));
+            hw.scan.meters.forEach(function (m) { pick.add(new Option(m.name + kw(m.w), m.id)); });
+            pick.value = solar.meter; pick.onchange = function () { solar.meter = pick.value; };
+            shell.appendChild(hwQuestion(a('solar_meter'), pick, a('solar_meter_pick')));
+        }
+        var box = el('div', undefined, 'setup-choices');
+        box.append(toggle('solar-live', a('solar_live'), a('solar_live_hint'), solar.live, function (v) { solar.live = v; }),
+            toggle('solar-forecast', a('solar_forecast'), a('solar_forecast_hint'), solar.forecast, function (v) { solar.forecast = v; }));
+        shell.appendChild(box);
+        var go = button(a('done'), function () {
+            hwSave(go, 'solar_save', solar, ret, function () { hw.solar = solar; hw.solarDirty = ret !== hwSummary || !hwRuns(); });
+        }, true);
+        shell.appendChild(go);
+        back(ret);
+    }
+    /** A setting with its value and Change, as Review and the summary list them. */
+    function hwRow(list, title, value, go) {
+        var row = el('div', undefined, 'hw-row');
+        var copy = el('div'); copy.append(el('strong', title), el('small', value));
+        row.append(copy, smallAction(a('change'), go));
+        list.appendChild(row);
+    }
+    function hwHouseholdText() {
+        var hw = hwDraft(), h = hw.household;
+        if (hwRuns() && hw.learned && hw.learned.work) return a('hw_row_learned', {time: hwHour(hw.learned.work.morningHour)});
+        var people = h.people === 1 ? a('hw_row_person') : a('hw_row_people', {n: h.people});
+        var when = h.workShower === 'morning' || h.workShower === 'both' ? a('hw_row_morning', {time: hwHour(h.morningHour)}) : a('hw_work_' + h.workShower);
+        return people + ' · ' + when;
+    }
+    function hwLegionellaText() {
+        var l = hwDraft().legionella;
+        return l.choice === 'custom' ? a('hw_row_legionella_own', {days: hwLegionellaDays(), c: l.c})
+            : a('hw_row_legionella', {days: hwLegionellaDays(), c: LEGIONELLA_RECOMMENDED});
+    }
+    /** Autopilot's own rows: comfort, household, legionella, and solar where there is a meter. */
+    function hwAutopilotRows(list, ret) {
+        var hw = hwDraft();
+        hwRow(list, a('hw_row_comfort'), rangeName(hw.comfort), function () { hwComfort(ret); });
+        hwRow(list, a('hw_household'), hwHouseholdText(), function () { hwHousehold(ret); });
+        hwRow(list, a('hw_legionella_title'), hwLegionellaText(), function () { hwLegionella(ret); });
+        if (hw.scan && hw.scan.meters.length)
+            hwRow(list, a('hw_row_solar'), a(hw.solar.live ? 'hw_row_solar_on' : 'hw_row_solar_off') + ' · ' + a(hw.solar.forecast ? 'hw_row_sun_on' : 'hw_row_sun_off'),
+                function () { hwSolar(ret); });
+    }
+    /** The last step: everything Autopilot will run with, and Turn on Autopilot to save it all. */
+    function hwReview() {
+        hwScreen(a('hw_review_title'), a('hw_review_lead'), 'review');
+        var list = el('div', undefined, 'hw-rows'); shell.appendChild(list);
+        var loading = el('p', t('checking')); list.appendChild(loading);
+        var go = button(a('hw_turn_on'), function () { busy(go, async function () {
+            var hw = hwDraft();
+            await emit('hotwater_household', hw.household);
+            await emit('hotwater_comfort', {value: hw.comfort});
+            await emit('hotwater_legionella', hw.legionella);
+            if (hw.scan && hw.scan.meters.length && hw.solarDirty) { await emit('solar_save', hw.solar); hw.solarDirty = false; }
+            await emit('smart_choose', {value: 'autopilot', tank: hwTankChoice()});
+            hw.fresh = false;
+            ap.status = await smartStatus(); ap.picked = false;
+            hwSummary();
+        }); }, true);
+        go.disabled = true;
+        shell.appendChild(go);
+        back(function () { hwComfort(); });
+        hwScan().then(function () {
+            if (!list.isConnected) return;
+            list.replaceChildren();
+            if (hwSection()) hwRow(list, a('hw_row_tank'), hwTankText(), function () { hwTank(hwReview); });
+            hwAutopilotRows(list, hwReview);
+            // A custom size left out of range on the Tank screen is no tank.
+            go.disabled = !hwTankPicked();
+        });
+    }
+    /** Later visits: how hot water runs now, with Change on each row; Done back to the hub. */
+    function hwSummary(note) {
+        var st = ap.status || {};
+        var mode = st.mode;
+        hwScreen(a('hw_title'), mode === 'autopilot' ? a('hw_review_lead') : mode === 'spa' ? a('hw_summary_spa') : a('choose_off_desc_hotwater'));
+        // A string only: Back and the buttons call it with their click.
+        if (typeof note === 'string' && note) shell.appendChild(el('p', note, 'hw-note'));
+        // Heating plans around hot water only when Autopilot runs both.
+        var heatingRuns = options.mode === 'pair' ? !!aps.heating && (aps.heating.choice === 'autopilot' || aps.heating.choice === 'test') : !!st.heatingAutopilot;
+        if (mode === 'spa' && heatingRuns) shell.appendChild(el('p', a('hw_spa_note'), 'hw-note'));
+        var list = el('div', undefined, 'hw-rows'); shell.appendChild(list);
+        hwRow(list, a('row_smart'), a(mode === 'autopilot' ? 'choose_on' : mode === 'spa' ? 'choose_spa' : 'choose_off'),
+            function () { ap.choice = mode; hwSmart(hwSummary); });
+        if (hwSection()) hwRow(list, a('hw_row_tank'), hwTankText(), function () { ap.choice = mode; hwTank(hwSummary); });
+        var done = button(a('done'), function () { ready[hwCurrent.id] = true; hub(); }, true);
+        shell.appendChild(done);
+        back(hub);
+        if (mode !== 'autopilot') return;
+        var more = el('div'); list.appendChild(more);
+        hwScan().then(function () { if (more.isConnected) hwAutopilotRows(more, hwSummary); });
+    }
+    /** How the Smart modes differ for hot water, as Heating setup's grid. */
+    function hwCompare(then) {
+        hwScreen(a('cmp_title'), '');
+        shell.appendChild(compareGrid([
+            ['cmp_hw_cheap', {auto: true, spa: true, off: false}],
+            ['cmp_hw_learns', {auto: true, spa: true, off: false}],
+            ['cmp_hw_price', {auto: 'cmp_price_homey', spa: 'cmp_price_spot', off: false}],
+            ['cmp_hw_heating', {auto: true, spa: false, off: false}],
+            ['row_solar', {auto: true, spa: false, off: false}],
+            ['row_homey_off', {auto: false, spa: true, off: true}],
+        ], false));
+        shell.appendChild(el('p', a('cmp_note'), 'register-desc'));
+        shell.appendChild(button(t('back'), then, true));
+        back(then);
     }
     /** A switch as a card, like `radios`' cards: title, one line under it. */
     function toggle(name, title, description, checked, onchange) {
@@ -1782,6 +1777,7 @@ function NibeSetup(options) {
         draw();
     }
     function open(section) {
+        if (fnOf(section) === 'hotwater') { hwOpen(section); return; }
         if (section.role === 'smart') { useAp(section.fn || options.role); smart(); return; }
         if (section.role === 'heating') {
             heating = section;
@@ -1793,12 +1789,10 @@ function NibeSetup(options) {
         }
         clear(section.title, section.description);
         shell.appendChild(section.content);
-        // Hot water: the tank, then its Smart mode, as Heating setup does.
-        shell.appendChild(button(section.smart ? t('next') : t('save_section'), function () {
+        shell.appendChild(button(t('save_section'), function () {
             var invalid = section.content.querySelector('input:invalid');
             if (invalid) { invalid.reportValidity(); return; }
-            ready[section.id] = true;
-            if (section.smart) { useAp(section.smart); smart(); } else hub();
+            ready[section.id] = true; hub();
         }, true)); back(hub);
     }
     /** The function whose Smart mode a section sets up, if any: heating's is part of Heating setup,
