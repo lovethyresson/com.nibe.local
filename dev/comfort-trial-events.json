@@ -134,5 +134,9 @@
   {
     "at": "2026-12-10T10:00:00Z",
     "text": "App restart: install 9a2e6f1 (hot water run length from the tank's heat, plan at start; run log; reason tile removed)"
+  },
+  {
+    "at": "2026-12-10T12:06:00Z",
+    "text": "App restart: install 87810f3 (hot water litres from a sharp border instead of a line; the learner and planner read it)"
   }
 ]
