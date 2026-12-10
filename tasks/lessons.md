@@ -773,3 +773,6 @@ theorising: this one was written down.
 - 2026-12-10: Mocking a screen that was already mocked and built (hot water comfort, `tasks/hw-profiles-mock.png`,
   7 Dec), I redrew it from scratch in a different style. Before a mock, `ls tasks/*mock*` and
   `grep -n mock tasks/*plan*.md`; start from the approved mock and change only what the request changes.
+- 2026-12-10: Inlining `pair.css` for a mock, I took its early red `--accent` rules and missed the later
+  setup overrides: setup uses blue (`--sel` #0a84ff) for selection and Change, and a gradient
+  Autopilot mark. Take a mock's colours from the rule that wins in the live view, not the first match.
