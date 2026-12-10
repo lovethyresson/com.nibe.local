@@ -769,3 +769,7 @@ never caught one in flight. Meanwhile I blamed mcr and the user's browser tabs.
 **Rule:** on any Athom 429, first run `launchctl list | grep -v com.apple` and read every user job's script,
 plus `crontab -l`; grep script contents for `homey`, not job names. Check memory for a past cause before
 theorising: this one was written down.
+
+- 2026-12-10: Mocking a screen that was already mocked and built (hot water comfort, `tasks/hw-profiles-mock.png`,
+  7 Dec), I redrew it from scratch in a different style. Before a mock, `ls tasks/*mock*` and
+  `grep -n mock tasks/*plan*.md`; start from the approved mock and change only what the request changes.
