@@ -126,5 +126,9 @@
   {
     "at": "2026-12-10T07:00:00Z",
     "text": "Store test 1.5.7 installed by hand (CLI still refused); it has no Autopilot, so nothing steers"
+  },
+  {
+    "at": "2026-12-10T07:45:00Z",
+    "text": "Autopilot back: dev build installed with homey app install (90cc186); off 22:45–08:45 local, indoor fell to 21.3"
   }
 ]
