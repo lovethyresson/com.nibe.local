@@ -39,7 +39,7 @@ function fixture(mode = 'pair', role = 'hotwater', zoneCount = 0, storedZone?: n
     for (const file of ['setup', 'tank', mode === 'pair' ? 'devices' : 'features'])
         win.eval(readFileSync('assets/pair/' + file + '.js', 'utf8'));
     const click = (text: string) => {
-        const b = [...win.document.querySelectorAll('button')].find((n: any) => n.textContent === text && !n.closest('[hidden]') && n.style.display !== 'none') as any;
+        const b = [...win.document.querySelectorAll('button')].find((n: any) => (n.textContent || n.getAttribute('aria-label')) === text && !n.closest('[hidden]') && n.style.display !== 'none') as any;
         assert.ok(b, 'Visible button: ' + text); assert.equal(b.disabled, false, text + ' should be enabled'); b.click();
     };
     const menu = (text: string) => {
@@ -75,7 +75,7 @@ test('Repair: the setup list says Review changes, and only What changes says Sav
     const f = fixture('repair', 'heating', 0, undefined, {context: {smart: true}});
     f.click('Continue'); f.menu('Hot water setup'); f.click('Save setup');
     const visible = (text: string) => [...f.win.document.querySelectorAll('button')]
-        .filter((b: any) => b.textContent === text && !b.closest('[hidden]')).length;
+        .filter((b: any) => (b.textContent || b.getAttribute('aria-label')) === text && !b.closest('[hidden]')).length;
     assert.ok(f.win.document.body.textContent.includes('Heating setup'));
     assert.equal(visible('Save changes'), 0, 'the setup list only leads on');
     f.click('Review changes');
@@ -246,7 +246,7 @@ const body = (f: any) => f.win.document.body.textContent as string;
 const heading = (f: any) => f.win.document.querySelector('#nibe-repair-setup .pair-hero-title, #nibe-pair-setup .pair-hero-title').textContent;
 const steps = (f: any) => { const bar = f.win.document.querySelector('.setup-steps'); return bar.hidden ? null : bar.textContent; };
 const sent = (f: any) => f.emitted.filter((e: any) => ['hotwater_household', 'hotwater_comfort', 'hotwater_legionella', 'solar_save', 'smart_choose'].includes(e.name));
-const button = (f: any, text: string) => [...f.win.document.querySelectorAll('button')].find((b: any) => b.textContent === text && !b.closest('[hidden]')) as any;
+const button = (f: any, text: string) => [...f.win.document.querySelectorAll('button')].find((b: any) => (b.textContent || b.getAttribute('aria-label')) === text && !b.closest('[hidden]')) as any;
 
 test('hot water has no Simulated: Autopilot, Smart Price Adaption and Off, and a step indicator only for Autopilot', async () => {
     const f = await hotwater();

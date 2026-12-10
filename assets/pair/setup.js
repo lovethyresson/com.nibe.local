@@ -112,7 +112,10 @@ function NibeSetup(options) {
         }).finally(function () { b.disabled = false; b.textContent = caption; });
     }
     function back(fn) {
-        var b = button(t('back'), fn); b.classList.add('setup-back'); navigation.appendChild(b);
+        // A round chevron, top left, in the look of Homey's close button top right.
+        var b = button('', fn); b.classList.add('setup-back'); b.setAttribute('aria-label', t('back')); b.title = t('back');
+        b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>';
+        navigation.appendChild(b);
     }
     function draft() { return {sensors: selected.slice(), state: 'pending'}; }
     function key(s) { return s.deviceId + ':' + s.capabilityId; }
