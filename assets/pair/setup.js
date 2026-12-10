@@ -481,7 +481,7 @@ function NibeSetup(options) {
         if (ap.status && ap.status.spa) cols.push(['spa', 'col_spa']);
         cols.push(['off', 'col_off']);
         var grid = el('div', undefined, 'setup-compare-grid');
-        grid.style.gridTemplateColumns = 'minmax(0, 1fr) repeat(' + cols.length + ', 4.6em)';
+        grid.style.gridTemplateColumns = 'minmax(0, 1fr) repeat(' + cols.length + ', 4.8em)';
         grid.appendChild(el('span'));
         cols.forEach(function (c) {
             var head = el('strong', a(c[1]), 'setup-compare-head');
