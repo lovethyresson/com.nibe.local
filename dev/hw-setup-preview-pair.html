@@ -527,10 +527,19 @@ body {
 .setup-navigation + .pair-hero.setup-hero .pair-hero-title { line-height: 32px; }
 .setup-navigation + .pair-hero.setup-hero .pair-hero-title:empty + .pair-hero-sub { display: flow-root; padding-top: calc((32px - 1.45em) / 2); }
 :is(#nibe-pair-setup, #nibe-repair-setup) > form { clear: both; }
-/* In Homey's 48 px title row: the circle's centre 32 px from the left edge, as the close X's is
-   from the right. */
+/* In Homey's 48 px title row, as the iPhone's own "‹ Back": blue text, no circle. Homey draws its
+   close X above the page, so a circle here read as a second X at the wrong height. setup.js
+   (fitHeader) keeps the title clear of it; a title still too long ends in an ellipsis. */
 #hy-header { position: relative; }
-.setup-navigation.in-header { position: absolute; left: 16px; top: 8px; float: none; margin: 0; z-index: 1; }
+.setup-navigation.in-header { position: absolute; left: 6px; top: 8px; float: none; margin: 0; z-index: 1; }
+.setup-navigation.in-header button.setup-back { width: auto; height: 32px; padding: 0 6px 0 0; gap: 1px; border-radius: 0;
+    background: none; color: var(--sel); font: inherit; font-size: 17px; font-weight: 400; line-height: 32px; }
+.setup-navigation.in-header button.setup-back svg { width: 22px; height: 22px; stroke-width: 2.4; }
+.setup-navigation.in-header button.setup-back::after { content: attr(aria-label); }
+html.is-dark .setup-navigation.in-header button.setup-back { background: none; color: var(--sel); }
+.setup-navigation.in-header.is-short button.setup-back::after { content: none; }
+#hy-header:has(.setup-navigation.in-header:not([hidden])) #hy-header-title {
+    display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Back: a grey circle with a chevron, in the look of Homey's close button opposite it. */
 .setup-navigation button.setup-back { display: flex; align-items: center; justify-content: center; box-sizing: border-box;
     width: 32px; height: 32px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 50%;
@@ -1372,7 +1381,12 @@ function NibeSetup(options) {
     // Homey draws above the page. Without that header (a browser preview) it leads the intro.
     function placeNavigation() {
         var header = document.getElementById('hy-header');
-        if (header && navigation.parentNode !== header) { header.appendChild(navigation); navigation.classList.add('in-header'); }
+        if (header && navigation.parentNode !== header) {
+            header.appendChild(navigation); navigation.classList.add('in-header');
+            // Homey sets the title after us, and Back comes and goes: fit again on either.
+            new MutationObserver(fitHeader).observe(header, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden']});
+            window.addEventListener('resize', fitHeader);
+        }
         else if (!header && !navigation.parentNode) view.querySelector('.pair-hero').before(navigation);
     }
     placeNavigation();
@@ -1478,12 +1492,29 @@ function NibeSetup(options) {
         }).finally(function () { b.disabled = false; b.textContent = caption; });
     }
     function back(fn) {
-        // A round chevron, top left, in the look of Homey's close button top right.
-        // Not Homey's button class: its secondary style greyed the circle out on the Homey.
+        // "‹ Back" in Homey's title row (the label is CSS, from aria-label). Not Homey's button
+        // class: its secondary style greyed the control out on the Homey.
         var b = el('button', undefined, 'setup-back hy-nostyle'); b.type = 'button'; b.onclick = fn;
         b.setAttribute('aria-label', t('back')); b.title = t('back');
         b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>';
         navigation.appendChild(b);
+        fitHeader();
+    }
+    // The title stays centred and clear of Back on both sides. When it would not fit beside
+    // "‹ Back", Back keeps only its chevron, as on the iPhone; a title still too long shortens.
+    function fitHeader() {
+        var header = navigation.parentNode;
+        var h1 = header && header.querySelector && header.querySelector('.homey-title');
+        var span = document.getElementById('hy-header-title');
+        if (!navigation.classList.contains('in-header') || !h1 || !span) return;
+        navigation.classList.remove('is-short');
+        for (var pass = 0; pass < 2; pass++) {
+            var side = navigation.hidden || !navigation.firstChild ? '' : (navigation.offsetLeft + navigation.offsetWidth + 8) + 'px';
+            h1.style.setProperty('padding-left', side, side ? 'important' : '');
+            h1.style.setProperty('padding-right', side, side ? 'important' : '');
+            if (!side || span.scrollWidth <= span.clientWidth || pass) break;
+            navigation.classList.add('is-short');
+        }
     }
     function draft() { return {sensors: selected.slice(), state: 'pending'}; }
     function key(s) { return s.deviceId + ':' + s.capabilityId; }

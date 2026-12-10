@@ -13,7 +13,12 @@ function NibeSetup(options) {
     // Homey draws above the page. Without that header (a browser preview) it leads the intro.
     function placeNavigation() {
         var header = document.getElementById('hy-header');
-        if (header && navigation.parentNode !== header) { header.appendChild(navigation); navigation.classList.add('in-header'); }
+        if (header && navigation.parentNode !== header) {
+            header.appendChild(navigation); navigation.classList.add('in-header');
+            // Homey sets the title after us, and Back comes and goes: fit again on either.
+            new MutationObserver(fitHeader).observe(header, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden']});
+            window.addEventListener('resize', fitHeader);
+        }
         else if (!header && !navigation.parentNode) view.querySelector('.pair-hero').before(navigation);
     }
     placeNavigation();
@@ -119,12 +124,29 @@ function NibeSetup(options) {
         }).finally(function () { b.disabled = false; b.textContent = caption; });
     }
     function back(fn) {
-        // A round chevron, top left, in the look of Homey's close button top right.
-        // Not Homey's button class: its secondary style greyed the circle out on the Homey.
+        // "‹ Back" in Homey's title row (the label is CSS, from aria-label). Not Homey's button
+        // class: its secondary style greyed the control out on the Homey.
         var b = el('button', undefined, 'setup-back hy-nostyle'); b.type = 'button'; b.onclick = fn;
         b.setAttribute('aria-label', t('back')); b.title = t('back');
         b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>';
         navigation.appendChild(b);
+        fitHeader();
+    }
+    // The title stays centred and clear of Back on both sides. When it would not fit beside
+    // "‹ Back", Back keeps only its chevron, as on the iPhone; a title still too long shortens.
+    function fitHeader() {
+        var header = navigation.parentNode;
+        var h1 = header && header.querySelector && header.querySelector('.homey-title');
+        var span = document.getElementById('hy-header-title');
+        if (!navigation.classList.contains('in-header') || !h1 || !span) return;
+        navigation.classList.remove('is-short');
+        for (var pass = 0; pass < 2; pass++) {
+            var side = navigation.hidden || !navigation.firstChild ? '' : (navigation.offsetLeft + navigation.offsetWidth + 8) + 'px';
+            h1.style.setProperty('padding-left', side, side ? 'important' : '');
+            h1.style.setProperty('padding-right', side, side ? 'important' : '');
+            if (!side || span.scrollWidth <= span.clientWidth || pass) break;
+            navigation.classList.add('is-short');
+        }
     }
     function draft() { return {sensors: selected.slice(), state: 'pending'}; }
     function key(s) { return s.deviceId + ':' + s.capabilityId; }

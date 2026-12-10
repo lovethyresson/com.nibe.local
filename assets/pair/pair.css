@@ -519,10 +519,19 @@ body {
 .setup-navigation + .pair-hero.setup-hero .pair-hero-title { line-height: 32px; }
 .setup-navigation + .pair-hero.setup-hero .pair-hero-title:empty + .pair-hero-sub { display: flow-root; padding-top: calc((32px - 1.45em) / 2); }
 :is(#nibe-pair-setup, #nibe-repair-setup) > form { clear: both; }
-/* In Homey's 48 px title row: the circle's centre 32 px from the left edge, as the close X's is
-   from the right. */
+/* In Homey's 48 px title row, as the iPhone's own "‹ Back": blue text, no circle. Homey draws its
+   close X above the page, so a circle here read as a second X at the wrong height. setup.js
+   (fitHeader) keeps the title clear of it; a title still too long ends in an ellipsis. */
 #hy-header { position: relative; }
-.setup-navigation.in-header { position: absolute; left: 16px; top: 8px; float: none; margin: 0; z-index: 1; }
+.setup-navigation.in-header { position: absolute; left: 6px; top: 8px; float: none; margin: 0; z-index: 1; }
+.setup-navigation.in-header button.setup-back { width: auto; height: 32px; padding: 0 6px 0 0; gap: 1px; border-radius: 0;
+    background: none; color: var(--sel); font: inherit; font-size: 17px; font-weight: 400; line-height: 32px; }
+.setup-navigation.in-header button.setup-back svg { width: 22px; height: 22px; stroke-width: 2.4; }
+.setup-navigation.in-header button.setup-back::after { content: attr(aria-label); }
+html.is-dark .setup-navigation.in-header button.setup-back { background: none; color: var(--sel); }
+.setup-navigation.in-header.is-short button.setup-back::after { content: none; }
+#hy-header:has(.setup-navigation.in-header:not([hidden])) #hy-header-title {
+    display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Back: a grey circle with a chevron, in the look of Homey's close button opposite it. */
 .setup-navigation button.setup-back { display: flex; align-items: center; justify-content: center; box-sizing: border-box;
     width: 32px; height: 32px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 50%;
