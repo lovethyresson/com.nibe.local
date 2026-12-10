@@ -1010,11 +1010,11 @@ body {
 .setup-shell .hw-panel-caption { margin: 0; font-size: .8em; opacity: .7; }
 .hw-chart { display: block; width: 100%; height: auto; margin: .2em 0 0; }
 .hw-chart-band { fill: #f6dcc9; }
-.hw-chart-heats { font-size: 9px; fill: #8a5a3a; }
+.hw-chart-heats { font-size: 11px; fill: #8a5a3a; }
 .hw-chart-min { stroke: #8a8f96; stroke-dasharray: 3 3; }
-.hw-chart-line { fill: none; stroke: #2f6fd6; stroke-width: 2; }
+.hw-chart-line { fill: none; stroke: #2f6fd6; stroke-width: 2.5; stroke-linejoin: round; }
 .hw-chart-axis { stroke: rgba(128, 128, 128, .35); }
-.hw-chart-tick { font-size: 9px; fill: currentColor; opacity: .6; }
+.hw-chart-tick { font-size: 11px; fill: currentColor; opacity: .6; }
 @media (prefers-color-scheme: dark) {
   .hw-chart-band { fill: rgba(232, 131, 58, .24); }
   .hw-chart-heats { fill: #f0b48a; }

@@ -1456,23 +1456,25 @@ function NibeSetup(options) {
             if (text !== undefined) n.textContent = text;
             return n;
         }
-        var svg = node('svg', {viewBox: '0 0 330 116', class: 'hw-chart', role: 'img', 'aria-label': a('hw_comfort_example')});
+        // Drawn on an 88-high plot (y 14 to 102), stretched to PLOT_H so the day fills the panel.
+        var PLOT_H = 160, Y = function (y) { return 14 + (y - 14) * PLOT_H / 88; }, BASE = Y(102);
+        var svg = node('svg', {viewBox: '0 0 330 ' + (BASE + 16), class: 'hw-chart', role: 'img', 'aria-label': a('hw_comfort_example')});
         var bands = [[40, 24], [180, 20]];
         if (id === 'comfortable') bands.push([284, 14]);
         bands.forEach(function (b) {
-            svg.appendChild(node('rect', {x: b[0], y: 14, width: b[1], height: 88, class: 'hw-chart-band'}));
-            svg.appendChild(node('text', {x: b[0] + b[1] / 2, y: 11, 'text-anchor': 'middle', class: 'hw-chart-heats'}, a('hw_chart_heats')));
+            svg.appendChild(node('rect', {x: b[0], y: 14, width: b[1], height: PLOT_H, class: 'hw-chart-band'}));
+            svg.appendChild(node('text', {x: b[0] + b[1] / 2, y: 10, 'text-anchor': 'middle', class: 'hw-chart-heats'}, a('hw_chart_heats')));
         });
         if (COMFORT_MINIMUM[id]) {
-            svg.appendChild(node('line', {x1: 0, y1: 88, x2: 330, y2: 88, class: 'hw-chart-min'}));
-            svg.appendChild(node('text', {x: 328, y: 84, 'text-anchor': 'end', class: 'hw-chart-tick'}, '40 L'));
+            svg.appendChild(node('line', {x1: 0, y1: Y(88), x2: 330, y2: Y(88), class: 'hw-chart-min'}));
+            svg.appendChild(node('text', {x: 328, y: Y(88) - 4, 'text-anchor': 'end', class: 'hw-chart-tick'}, '40 L'));
         }
-        svg.appendChild(node('polyline', {points: HW_LINES[id], class: 'hw-chart-line'}));
-        svg.appendChild(node('line', {x1: 0, y1: 102, x2: 330, y2: 102, class: 'hw-chart-axis'}));
+        svg.appendChild(node('polyline', {points: HW_LINES[id].split(' ').map(function (p) { var xy = p.split(','); return xy[0] + ',' + Y(Number(xy[1])); }).join(' '), class: 'hw-chart-line'}));
+        svg.appendChild(node('line', {x1: 0, y1: BASE, x2: 330, y2: BASE, class: 'hw-chart-axis'}));
         // Each label centred on its hour; the ends held inside the chart.
         [0, 6, 12, 18, 24].forEach(function (h) {
             var anchor = h === 0 ? 'start' : h === 24 ? 'end' : 'middle';
-            svg.appendChild(node('text', {x: h / 24 * 330, y: 114, 'text-anchor': anchor, class: 'hw-chart-tick'}, (h < 10 ? '0' : '') + h));
+            svg.appendChild(node('text', {x: h / 24 * 330, y: BASE + 13, 'text-anchor': anchor, class: 'hw-chart-tick'}, (h < 10 ? '0' : '') + h));
         });
         return svg;
     }
