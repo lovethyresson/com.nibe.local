@@ -150,7 +150,9 @@ Notes:
   which is what (c) tried, and (c) lost.
 - **Draws that never reach BT6** are invisible to any two-sensor model until they do. Not scored:
   the meter cannot separate their hot and cold water.
-- **Drop during a run.** BT6 dips as the coil starts. (B) drops 17 L there, today's model 33 L.
+- **Drop during a run.** The column is the largest one-minute fall during a run while the meter
+  stood still for 5 min. For (B) that 17 L is a shower: 30 L were metered in the 15 min before, and
+  the meter had stalled. On runs with no water used, (B) never dips more than 4 L (pass 3).
 - **Last step to zero (37 L)** is an artifact of the 1-minute trace: one case, a 19 L/min bath on
   2 Dec 17:43 took BT7 from 41.6 to 38.3 °C in one sample. The model is continuous in BT7, and the
   app polls every 10 s, so the step it shows is about a sixth of that.
@@ -220,6 +222,59 @@ Before wiring it in:
   on the S1155 probed) or a flow figure could do better.
 - **Counter gain 1.6.** Measured, not explained. It is only a calibration input here.
 
+## Pass 3: 10 Dec, trace to 10 Dec 11:07
+
+Same script, 13.5 days (18,850 rows, 34 runs, 6 crossing draws, 15 before-run points). (B) scores
+13.9 L across draws and 21.8 L before runs, against 15 L on the shorter trace. Today's model:
+72.5 and 64.6.
+
+**Where the before-run error comes from.** Every large miss is a run that started with BT6 cold,
+where the border the energy reference implies ranges 0.28 to 0.69. Four of the five runs added since
+2 Dec imply 0.28–0.37, so (B) reads them 17–36 L low; 30 Nov 18:30 (0.69) reads 52 L high. The
+misses go both ways and do not follow BT6's settled temperature.
+
+Variants tested, all leave-one-day-out:
+
+| Variant | Across draws | Before runs | Step to empty | Verdict |
+|---|---|---|---|---|
+| (B) one value, 0.45 | 13.9 | 21.8 | 37.1 | kept |
+| (F) BT6 height and hidden border fitted apart, border allowed below BT6 | 16.5 | 21.4 | 37.1 | no gain |
+| (G) hidden border learned from the house's own runs, no lower clamp | 13.6 | 22.2 | 29.7 | no gain |
+| (c) gradual border placed by BT6's settled value | 14.5 | 24.9 | 38.4 | worse, as on the short trace |
+| (H) no BT7-fall term | 16.0 | 19.8 | 101.2 | the litres no longer reach zero gradually |
+| (I) (B) plus a hold: litres never fall during a run | 13.9 | 21.8 | 37.1 | removes nothing real, hides showers during runs (below) |
+
+So the before-run error is the limit of two sensors, not a wrong value: with BT6 cold nothing in the
+readings says how far past it the last draws went, and no fixed or learned border does better. The
+37 L step to empty is still the one 2 Dec bath seen at 1-minute resolution (see above).
+
+**The hold in (I) is rejected** (`--hold` prints the per-run table). The 17 L drop it removes was a
+shower, not the coil: 30 L were metered in the 15 min before that step, and the meter had stalled
+for the last 5. On the 18 runs with no water used, (B) never dips more than 4 L (median 0). What
+the hold does do: on 4 of 34 runs, all with 87–112 L of water used, it kept the litres 37–69 L too
+high for 15–36 minutes, until the run ended.
+
+## BT6 position on other NIBE tanks (10 Dec, from drawings)
+
+No NIBE document gives pocket heights in mm. These are read off the installer manuals' component
+drawings, so each is ±0.05. B (drawing) is the share of the volume below BT6; B (expected setting)
+adds the +0.15 the VPB 200 shows between its drawing and its fitted 0.45 (the mixed layer and
+reading error), which is an assumption until another tank is measured.
+
+| Tank | Volume | BT6, share from the bottom (drawing) | Expected setting | Versus 0.45 |
+|---|---|---|---|---|
+| VPB 200 | 176–178 L | ~0.30 | 0.45 (fitted) | – |
+| VPB 300 / VPBS 300 | 270–282 L | ~0.30 | ~0.45 | fits |
+| VVM S320 (built-in) | 176–178 L | ~0.33, pocket hidden, low confidence | ~0.48 | fits |
+| VPB 500 | 486 L | ~0.44, in the coil zone | ~0.59 | **at the limit**: 0.45 may no longer beat today's model |
+| VVM S325, S1255/S1256 | – | not found | – | unknown |
+
+Sources: VPB/VPBS installer manual pp. 8–9, 15–16; VPB 500/750/1000 sheet p. 4; VVM S320 installer
+manual p. 11 (assetstore.nibe.se). A boards.ie owner of a VPB 300 puts BT6 about two thirds of the
+way down, consistent with ~0.3. Notes with links: side-session notes, `nibe-tank-sensor-heights.md`.
+The earlier reading above that BT6 sits lower on the S300 than on the S200 is not borne out here.
+So the first reports worth asking for are from VPB 500 owners, then the S1255 and VVM S325.
+
 ## Calibrating other tanks
 
 The energy reference needs only the pump's own data, so any owner's runs can calibrate B for their
@@ -237,3 +292,21 @@ left out, as the benchmark did with the meter. A run already going at an app res
 (since app start HH:MM)", so a restart loses only a run that was going at that moment.
 The line stays on the Homey; nothing is sent to analytics, because the consent text promises that
 readings are never included.
+
+**Each run's own calibration (10 Dec).** The line now ends each run with up to two numbers, worked
+out by `runCalibration()` the way this benchmark does and used for nothing else:
+
+- `counter ratio 1.70`: on a run that started with no water above 40 °C, how much more the pump's
+  counter booked than the tank took. 1.6 here (1.70 and 1.90 from the app's own recorder on this
+  trace; the hand calibration above gave 1.64 and 1.72).
+- `implies B 0.37`: on a run that started with BT6 cold and BT7 hot, where the border sat, at ratio 1.6.
+
+How to read a report. Showers during a run push `implies B` up, and with BT6 already cold the app
+cannot see them: on this trace the runs with 17–112 L metered during them read 0.56–1.0, the clean
+ones 0.26–0.59 (median 0.37). So read the lower half of a tank's runs, not the mean. On this tank
+that lower half sits about 0.08 under the B = 0.45 the benchmark fits, so another tank's B is its
+clean median plus about 0.08. A tank whose clean runs centre near 0.50 or above (B near 0.58) is the
+case where the current setting stops beating today's model.
+
+The recorder takes "after" as the last sample within 3 minutes of the stop, as the benchmark does:
+the tank kept warming 0.7 K over the first 4 minutes, and later samples catch the next draw.

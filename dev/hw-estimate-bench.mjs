@@ -2,7 +2,8 @@
 // Benchmark hot water (V40 litres) estimate models against a house water meter and run energy.
 //
 //   node dev/hw-estimate-bench.mjs <trace.jsonl> [--tank 175] [--mix 39] [--gain 1.6] [--front 33]
-//        [--events] [--series out.csv] [--refs out.csv] [--falls out.csv] [--pre out.csv] [--scores out.csv]
+//        [--events] [--hold] [--series out.csv] [--refs out.csv] [--falls out.csv] [--pre out.csv] [--scores out.csv]
+//        [--variants out.csv]
 //
 // The trace is the 1-minute logger format: {t, bt6, bt7, heat, prio, hz, litres, water, flow}, t in UTC.
 // The meter (water) counts ALL house water, hot and cold, and the heat counter is the pump's own.
@@ -140,7 +141,7 @@ function linear() {
 //   p ~ 0 jumps straight to bh (plain sharp border); p > 0 lets BT6's settled value place the border.
 //   BT7 falling off its plateau with BT6 cold: the border reaches the top, ending at 0 at BT7 = 40.
 //   bh may be a function (learned per house).
-function sharp({h6, bh, p = 0.001, ratchet = false, d0: d0Max = 0.5}) {
+function sharp({h6, bh, p = 0.001, ratchet = false, d0: d0Max = 0.5, noDrop = false}) {
     let top = NaN, held = Infinity, wasCharging = false;
     return (r, i) => {
         const tin = r.tin, charging = inCharge[i] === 1;
@@ -154,7 +155,7 @@ function sharp({h6, bh, p = 0.001, ratchet = false, d0: d0Max = 0.5}) {
         let b = th6 >= 0.5 ? 2 * h6 * (1 - th6) : h6 + (bHidden - h6) * Math.pow((0.5 - th6) / 0.5, p);
         // margin before a BT7 fall counts, halved for a tank topped barely above 40 so it cannot jump
         const d0 = Math.min(d0Max, Math.max(0, (top - MIX) / 2));
-        const drop = th6 < 0.5 && top - MIX - d0 > 0
+        const drop = !noDrop && th6 < 0.5 && top - MIX - d0 > 0
             ? Math.min(1, Math.max(0, (top - r.bt7 - d0) / (top - MIX - d0))) : 0;
         b = b + (1 - b) * drop;
         let v = V * ((1 - b) * f40(hotT, tin) + (th6 >= 0.5 ? 0 : b * f40(r.bt6, tin)));
@@ -250,7 +251,35 @@ for (let B = 0.30; B <= 0.651; B += 0.025) gridB.push({B: +B.toFixed(3)});
 const gridE = [];
 for (let h6 = 0.20; h6 <= 0.551; h6 += 0.025) gridE.push({h6: +h6.toFixed(3)});
 
-const FAM = {
+const gridF = [];
+for (let h6 = 0.20; h6 <= 0.551; h6 += 0.025)
+    for (let bh = 0.20; bh <= 0.801; bh += 0.025) gridF.push({h6: +h6.toFixed(3), bh: +bh.toFixed(3)});
+function learnedFree(start, minRuns = 3) {
+    const at = new Float64Array(N).fill(start); const seen = []; let p = 0;
+    const sorted = PRE.slice().sort((x, y) => x.i - y.i);
+    for (let i = 0; i < N; i++) {
+        while (p < sorted.length && charges[sorted[p].ci].end + 3 <= i) {
+            const x = sorted[p++]; const r = rows[x.i];
+            if (!x.empty && x.th6 < 0.5) { const b = 1 - x.ref / (V * f40(r.bt7, r.tin)); if (Number.isFinite(b)) seen.push(b); }
+        }
+        if (seen.length >= minRuns) { const s = seen.slice().sort((a, b) => a - b); at[i] = Math.min(0.9, Math.max(0.2, s[Math.floor(s.length / 2)])); }
+    }
+    return (i) => at[i];
+}
+function holdUp(inner) {
+    // During a run the shown litres never go down: the tank is being heated. Pump data only.
+    let last = NaN;
+    return (r, i) => {
+        let v = inner(r, i);
+        if (inCharge[i] && Number.isFinite(last)) v = Math.max(v, last);
+        last = v; return v;
+    };
+}
+const FAM = { // F, G, H, I: pass 3 (10 Dec), all rejected, see the doc
+    'I one value + run hold': family(gridB, (prm) => holdUp(sharp({h6: prm.B, bh: prm.B}))),
+    'H one value, no BT7 fall': family(gridB, (prm) => sharp({h6: prm.B, bh: prm.B, noDrop: true})),
+    'F h6 + bh free': family(gridF, (prm) => sharp(prm)),
+    'G bh learned free': family(gridE, (prm) => sharp({h6: prm.h6, bh: learnedFree(0.45)})),
     'a linear (today)': family([{}], () => linear()),
     'B sharp, one value': family(gridB, (prm) => sharp({h6: prm.B, bh: prm.B})),
     'b sharp, h6 + border': family(grid, (prm) => sharp(prm)),
@@ -296,6 +325,46 @@ for (const [name, fam] of Object.entries(FAM)) {
     console.log(name.padEnd(24) + `${f1(mae(ce))} / ${f1(mean(ce))}`.padEnd(16) + f1(fl.slope).padEnd(7) + fl.r.toFixed(2).padEnd(6) +
         `${f1(mae(pe))} / ${f1(mean(pe))}`.padEnd(18) + f1(mae(h.empty.map((x) => x.model - x.truth))).padEnd(11) +
         f1(s.chargeDrop).padEnd(13) + f1(s.emptyJump).padEnd(12) + f1(s.idleRise).padEnd(13) + spread);
+}
+
+if (args.includes('--hold')) {
+    // What the run hold (I) costs: per run, the metered water used during it, the most the held
+    // litres stood above the unheld (B), how long they stood more than 10 L above, and whether
+    // they agree again once the run ends.
+    const b = RESULT['B sharp, one value'].member.series, h = RESULT['I one value + run hold'].member.series;
+    console.log('\n== run hold vs none, per run (local). over = held minus unheld litres');
+    console.log('start             min  water L  max over  min >10 L over  over 3 min after  dip unheld');
+    let n = 0, hidden = 0;
+    const dips = [];
+    for (const c of charges) {
+        const water = rows[c.end].water - rows[c.start].water;
+        let maxOver = 0, minutes = 0;
+        for (let i = c.start; i <= c.end; i++) {
+            const over = h[i] - b[i];
+            maxOver = Math.max(maxOver, over);
+            if (over > 10) minutes++;
+        }
+        const after = Math.min(N - 1, c.end + 3);
+        n++; if (maxOver > 10) hidden++;
+        // the dip the hold removes: how far the unheld litres fell below the run's start, no water used
+        const start = b[Math.max(0, c.start - 1)];
+        let dip = 0;
+        for (let i = c.start; i <= c.end; i++) dip = Math.max(dip, start - b[i]);
+        if (water <= 5) dips.push(dip);
+        console.log(`${rows[c.start].local}  ${String(c.end - c.start + 1).padStart(3)}  ${String(water).padStart(7)}  ${f1(maxOver).padStart(8)}  ${String(minutes).padStart(14)}  ${f1(h[after] - b[after]).padStart(16)}  ${water <= 5 ? f1(dip).padStart(10) : '         -'}`);
+    }
+    const d = dips.slice().sort((x, y) => x - y);
+    console.log(`runs with no water used: ${d.length}; unheld dip median ${f1(d[Math.floor(d.length / 2)])} L, ${d.filter((x) => x > 5).length} over 5 L, max ${f1(d[d.length - 1])} L`);
+    let worst = {fall: 0};
+    for (const c of charges) for (let i = c.start + 1; i <= c.end; i++)
+        if (rows[i].water === rows[Math.max(0, i - 5)].water && b[i - 1] - b[i] > worst.fall)
+            worst = {fall: b[i - 1] - b[i], i, c};
+    if (worst.i) {
+        const c = worst.c;
+        console.log(`largest one-step fall in a run with the meter still 5 min (the "charge drop" column): ${f1(worst.fall)} L at ${rows[worst.i].local}, `
+            + `run ${rows[c.start].local}, water in the run ${rows[c.end].water - rows[c.start].water} L, in the 15 min before this step ${rows[worst.i].water - rows[Math.max(0, worst.i - 15)].water} L`);
+    }
+    console.log(`${hidden} of ${n} runs held the litres more than 10 L above the unheld value at some point`);
 }
 
 if (args.includes('--events')) {
@@ -345,6 +414,26 @@ if (scoresCsv) {
         lines.push([label, f1(mae(h.cross.map((x) => x.model - x.truth))), f1(mae(h.pre.map((x) => x.model - x.truth)))].join(','));
     }
     fs.writeFileSync(scoresCsv, lines.join('\n'));
+}
+const variantsCsv = opt('variants', null);
+if (variantsCsv) {
+    // held-out scores of every variant, with the verdict the doc gives it (pass 3)
+    const rowsOut = [
+        ['Today (linear)', 'a linear (today)', 'the app today'],
+        ['Sharp border (B)', 'B sharp, one value', 'kept'],
+        ['(F) BT6 height and hidden border apart', 'F h6 + bh free', 'no gain'],
+        ['(G) hidden border learned per house', 'G bh learned free', 'no gain'],
+        ['(c) gradual border from BT6', 'c sharp + BT6 settle', 'worse before a run'],
+        ['(H) no BT7-fall part', 'H one value, no BT7 fall', 'no gradual empty'],
+        ['(I) hold during runs', 'I one value + run hold', 'hides showers during runs'],
+    ];
+    const lines = ['model,crossing_fall_mae,pre_run_mae,empty_step,verdict'];
+    for (const [label, key, verdict] of rowsOut) {
+        const {h, member} = RESULT[key];
+        lines.push([label, f1(mae(h.cross.map((x) => x.model - x.truth))), f1(mae(h.pre.map((x) => x.model - x.truth))),
+            f1(sanity(member.series).emptyJump), verdict].join(','));
+    }
+    fs.writeFileSync(variantsCsv, lines.join('\n'));
 }
 const preCsv = opt('pre', null);
 if (preCsv) {
