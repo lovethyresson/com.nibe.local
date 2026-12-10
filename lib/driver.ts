@@ -22,10 +22,10 @@ import {
 } from './roles';
 import type {ModelProfile} from './profile';
 import {DAY_TYPE_SETTING, DayTypeState, awayOn, dayTypeAt, isDayType, readDayType, recordAway, recordDayType, typeSet} from './autopilot/day-type';
-import {DayTypeSource, analyticsSmartMode, reserveBucket} from './autopilot/analytics';
+import {DayTypeSource, analyticsSmartMode} from './autopilot/analytics';
 import {AWAY_UNTIL_SETTING, awayEnded, awayUntilLabel, localDateTime, readAwayUntil} from './autopilot/away';
 import {PeriodTrigger, periodDue} from './autopilot/heating-flows';
-import {STARTER_DAYS, localClock} from './autopilot/hotwater-learner';
+import {localClock} from './autopilot/hotwater-learner';
 import {VerifyError, readRoomControl, undoOnPump, verifyOnPump, withPump} from './pairing-pump';
 import {
     AllOnesResponseError, DetectionResult, PROBE_PASSES, Recommendations, RegisterSample, SourceChoices,
@@ -253,7 +253,6 @@ export abstract class NibePumpDriver extends Driver {
         return {
             ...heating?.smartMode ? {smartModeHeating: analyticsSmartMode(heating.smartMode())} : {},
             ...hotwater?.smartMode ? {smartModeHotwater: analyticsSmartMode(hotwater.smartMode())} : {},
-            ...hotwater?.reserveLitres && this.profile.autopilotHotwater ? {reserve: reserveBucket(hotwater.reserveLitres())} : {},
             ...solar ? {solarLive: solar.live, solarForecast: solar.forecast} : {},
             ...this.profile.autopilotHotwater && hotwater
                 ? {dayTypeSource: typeSet(this.dayTypeState()) ? 'set' as const : 'calendar' as const} : {},
@@ -973,6 +972,20 @@ export abstract class NibePumpDriver extends Driver {
         return catalogue ? cleanTankChoice(raw, catalogue.tanks) : undefined;
     }
 
+    /** Hot water setup's tank, stored ahead of Save changes when Autopilot is turned on with it.
+     *  Into the stored selection as Save changes would put it (a stored inlet override kept); a
+     *  device with no stored selection gets its role's, everything on, which is what it had. */
+    private async storeTank(device: any, raw: any) {
+        const tank = this.cleanTankChoice(raw);
+        // No usable size (none, or a custom one out of range) never replaces the stored tank.
+        if (!tank || tank.litres === null) return;
+        const stored = device.getStoreValue('selection') as Selection | null;
+        const before = stored?.hotwater;
+        if (before?.tankId === tank.tankId && before?.litres === tank.litres) return;
+        if (before?.inletC !== undefined) tank.inletC = before.inletC;
+        await device.applySelection({...stored ?? NibePumpDriver.roleSelection(device.role, {}), hotwater: tank});
+    }
+
     private static roleSelection(role: Role, recommendations: Recommendations): Selection {
         const groups: Selection["groups"] = {};
         for (const id of groupIds)
@@ -1382,12 +1395,14 @@ export abstract class NibePumpDriver extends Driver {
         });
         session.setHandler('smart_choose', async (data: any) => {
             const value = data?.value;
+            // Hot water setup turns Autopilot on before Save changes stores the tank it needs: the
+            // tank picked in this visit goes with it, stored the way Save changes stores it.
+            if (device.role === 'hotwater' && value === 'autopilot' && data?.tank) await this.storeTank(device, data.tank);
             await device.chooseSmartMode(value === 'spa' || value === 'test' || value === 'autopilot' ? value : 'off');
             return true;
         });
         if (device.role === 'hotwater') {
             session.setHandler('hotwater_household', async (data: any) => { await device.setHousehold(data ?? null); return true; });
-            session.setHandler('hotwater_reserve', async (data: any) => { await device.setReserve(data?.litres); return true; });
             session.setHandler('hotwater_comfort', async (data: any) => { await device.setHotwaterComfort(data?.value); return true; });
             session.setHandler('hotwater_legionella', async (data: any) => { await device.setLegionella(data); return true; });
             session.setHandler('hotwater_learned', async () => device.hotwaterLearned());
@@ -1502,18 +1517,13 @@ export abstract class NibePumpDriver extends Driver {
         const spaIsOn = !!spa && on(spa.master) === true && on(spa[fn]) === true;
         const base = {role: fn, mode: (spaIsOn ? 'spa' : 'off') as SmartMode, spa: !!spa, spaOn: spaIsOn, autopilot: true};
         if (fn === 'hotwater') {
-            const state = readDayType(this.homey.settings.get(DAY_TYPE_SETTING));
-            const type = dayTypeAt(state, Date.now(), localClock(this.homey.clock.getTimezone()));
-            // A new pump has no hot water history, and no Flow can target devices that do not exist yet.
-            // The legionella step shows the pump's own periodic stop (61) and interval (66) as detection read them.
+            // The legionella step shows the pump's own interval (66) as detection read it.
             const takeover = this.profile.autopilotHotwater?.takeover;
             const sample = (name?: string) => {
                 const v = name ? detection?.samples[name]?.value : undefined;
                 return typeof v === 'number' && Number.isFinite(v) ? v : null;
             };
-            return {...base, tank: true, flows: [], historyDays: null, starterDays: STARTER_DAYS, household: null,
-                dayType: {name: this.homey.__(`autopilot.hotwater_use.${type}`), set: typeSet(state)}, reserve: 40,
-                legionella: null, legionellaPumpC: sample(takeover?.periodicStop), legionellaDays: sample(takeover?.interval) ?? DEFAULT_INTERVAL_DAYS};
+            return {...base, tank: true, household: null, comfort: null, legionella: null, legionellaDays: sample(takeover?.interval) ?? DEFAULT_INTERVAL_DAYS};
         }
         const room = await withPump(this.profile, host, this.pairingTransport(transport),
             (pump) => readRoomControl(pump, this.profile)).catch(() => undefined);

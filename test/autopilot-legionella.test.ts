@@ -52,7 +52,7 @@ test('the setting: recommended 65 °C by default, a temperature of their own fro
     assert.deepEqual(readSetting(undefined), {choice: 'recommended', c: 65});
     assert.deepEqual(validSetting({choice: 'custom', c: 70}), {choice: 'custom', c: 70});
     assert.equal(validSetting({choice: 'custom', c: 71}), undefined);
-    assert.equal(validSetting({choice: 'pump', c: 50}), undefined);
+    assert.equal(validSetting({choice: 'pump', c: 60}), undefined, "the heat pump's own is no longer a choice");
     assert.deepEqual(validSetting({choice: 'recommended', c: 12}), {choice: 'recommended', c: 65});
 });
 

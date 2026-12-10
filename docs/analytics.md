@@ -276,18 +276,20 @@ what Autopilot *would* have done.
 | Event | Fires when | Properties | Call site |
 | --- | --- | --- | --- |
 | `Changed Smart Mode` | A function's stored Smart mode changes: Repair, Verify, or SPA switched on at the pump taking over | `role`, `smart_mode`, `from_smart_mode` | [`lib/device.ts`](../lib/device.ts) `storeSmartMode()` |
-| `Changed Autopilot Setting` | An Autopilot setting changes value | `role`, `setting`; `setting_value`¹ | `setReserve()`, `setHousehold()`, the Comfort range and Away temperature listeners and `setAutopilotProfile()` in [`lib/device.ts`](../lib/device.ts); `solar_save`, `set_outdoor_sensor` and `setAway()` in [`lib/driver.ts`](../lib/driver.ts) |
+| `Changed Autopilot Setting` | An Autopilot setting changes value | `role`, `setting`; `setting_value`¹ | `setHousehold()`, the Comfort range and Away temperature listeners and `setAutopilotProfile()` in [`lib/device.ts`](../lib/device.ts); `solar_save`, `set_outdoor_sensor` and `setAway()` in [`lib/driver.ts`](../lib/driver.ts) |
 | `Changed Day Type` | A day-type change is logged — not a nightly Flow setting what is already set | `day_type`, `source` | [`lib/driver.ts`](../lib/driver.ts) `storeDayType()` |
 | `Started Hot Water Charge` | A charge starts: one Autopilot started (in a simulation, would have), or one your device started itself | `started_by`, `simulation`; `charge_reason`² | [`lib/autopilot/hotwater-shadow.ts`](../lib/autopilot/hotwater-shadow.ts) `chargeStarted()` |
 | `Blocked Autopilot` | Something outside Autopilot stops it acting, once per reason | `role`, `blocked_by`, `simulation` | hot water: `startCharge()` (the lever) and `step()` (no prices) in `hotwater-shadow.ts`; heating: `trackHeating()` in [`lib/device.ts`](../lib/device.ts) |
 | `Changed Autopilot State` | Heating's status changes | `role`, `state`, `simulation` | [`lib/device.ts`](../lib/device.ts) `trackHeating()`, from `showHeatingStatus()` |
 | `Scored Autopilot Day` | Once a day per function: see below | see below | hot water: `scoreDay()` with the morning message; heating: `scoreHeatingSlot()` when a new local day starts |
 
-¹ `setting` → `setting_value`: `reserve` → `off`/`20`/`40`/`60`/`other`; `solar_live`, `solar_forecast`,
+¹ `setting` → `setting_value`: `solar_live`, `solar_forecast`,
 `household` (answered or cleared), `outdoor_sensor` (a sensor chosen or cleared), `away` (the home's Away, `role: 'main'`) → `on`/`off`;
 `comfort_range` → the profile id (`off`, `comfortable`, `save_some`, `save_most`). `away_temperature`
 carries **no** `setting_value`: it is a setpoint, so only the fact that it changed is sent. The
-household's answers and which sensor was picked are never sent.
+household's answers and which sensor was picked are never sent. `reserve` and the user property `autopilot_reserve` are no
+longer sent since 2026-12-10: the hot water minimum follows the comfort and is not the owner's to set.
+Both names stay in the shared taxonomy with their meaning, and Amplitude keeps the last value it got.
 ² `charge_reason` (`cheap`, `before_use`, `reserve`, `surplus`) only with `started_by: 'autopilot'`. A
 charge your device started has no Autopilot reason to give. The owner-facing reasons `room` (tank too full
 for the cheaper hours before) and `loss` (heat would have waited too long) are sent as `before_use`:
@@ -320,7 +322,7 @@ reports nothing rather than part of a day.
 | Function | Property | Values | Meaning |
 | --- | --- | --- | --- |
 | hot water | `use_vs_expected` | `<0.5`, `0.5-0.8`, `0.8-1.25`, `1.25-2`, `>2` | Yesterday's learned draw over what its day type's profile expected |
-| hot water | `fell_below_net` | boolean | The tank went under "Always keep at least" |
+| hot water | `fell_below_net` | boolean | The tank went under the comfort's minimum (40 L; never under Prioritize savings) |
 | hot water | `ran_cold` | boolean | The tank top went under 40 °C |
 | hot water | `charges_autopilot`, `charges_device` | count | Charges started by Autopilot / by your device since the last morning message |
 | hot water | `price_vs_day_mean` | ratio buckets as above | Mean price at the charges over the window's mean price |
@@ -358,7 +360,6 @@ produce one identify rather than six.
 | `language` | `"sv"` | Which of the six shipped languages are actually used |
 | `units` | `"metric"` | Whether an imperial user would ever hit unit bugs |
 | `smart_mode_heating`, `smart_mode_hotwater` | `"autopilot"` | Each function's Smart mode, same values as `smart_mode`. Only where the install has that device |
-| `autopilot_reserve` | `"40"` | Hot water's "Always keep at least", bucketed as `setting_value` |
 | `solar_live`, `solar_forecast` | `true` | The home's two solar switches, once answered in setup |
 | `day_type_source` | `"calendar"` | `set` when the owner or a Flow set a day type, `calendar` when weekends decide |
 | `widgets` | `["autopilot","hotwater_use","savings"]` | Which of the app's dashboard widgets this Homey shows. Each widget's endpoint notes its id when asked (only with consent; stored as id → last shown, saved at most daily); one not shown for 14 days drops out; sent only when the set changed. Homey gives an app no read of the dashboards themselves (Missing Scopes). Widget ids only: never a dashboard's name, layout or the device a card shows |
@@ -392,7 +393,7 @@ These are user properties rather than event properties on purpose. The questions
 event properties they would only describe whichever event happened to carry them.
 
 Re-sent whenever the shape may have changed: a device added or deleted, a Repair applied, a
-Smart mode, safety net, solar switch or day type changed, or
+Smart mode, solar switch or day type changed, or
 `updatePumpInfo()` finally getting an answer from the pump (which is when the model code first becomes
 known — at `onInit` there is no model yet).
 

@@ -125,16 +125,15 @@ test('day: a date has 96 slots, 92 or 100 when the clocks change', () => {
     assert.equal(slotsOfDate('2026-10-25', (ms) => localDate(ms, tz)).length, 100);
 });
 
-const limits = {setpoint: {min: 5, max: 30}, reserveMax: 500};
+const limits = {setpoint: {min: 5, max: 30}};
 const invalid = (fn: () => unknown, field: string) => assert.throws(fn, (e: any) => e instanceof CarnotError && e.code === 'invalid' && e.field === field);
 
 test('settings: each field checked, unknown ones rejected', () => {
-    assert.deepEqual(readSettingsPatch({heating: {range: 'save_some'}, hotwater: {reserve: 60}}, limits),
-        {heating: {range: 'save_some'}, hotwater: {reserve: 60}});
+    assert.deepEqual(readSettingsPatch({heating: {range: 'save_some'}, away: {defaultTemperature: 16}}, limits),
+        {heating: {range: 'save_some'}, away: {defaultTemperature: 16}});
     invalid(() => readSettingsPatch({heating: {range: 'custom'}}, limits), 'heating.range');
     invalid(() => readSettingsPatch({heating: {setpoint: 40}}, limits), 'heating.setpoint');
-    invalid(() => readSettingsPatch({hotwater: {reserve: 55}}, limits), 'hotwater.reserve');
-    invalid(() => readSettingsPatch({hotwater: {maxC: 60}}, limits), 'hotwater.maxC');
+    invalid(() => readSettingsPatch({hotwater: {reserve: 40}}, limits), 'hotwater');
     invalid(() => readSettingsPatch({away: {defaultTemperature: 17.5}}, limits), 'away.defaultTemperature');
     invalid(() => readSettingsPatch({theme: 'dark'}, limits), 'theme');
     invalid(() => readSettingsPatch([], limits), 'body');

@@ -217,11 +217,9 @@ export const AWAY_MIN_C = 10;
 export const AWAY_MAX_C = 20;
 /** The furthest return time Away accepts: a typo'd year would otherwise hold the house cool for one. */
 export const AWAY_MAX_DAYS = 90;
-export const RESERVE_STEP = 10;
 
 export interface SettingsPatch {
     heating?: {range?: Range; setpoint?: number};
-    hotwater?: {reserve?: number};
     away?: {defaultTemperature?: number};
 }
 
@@ -242,10 +240,11 @@ function awayTemperature(v: unknown, field: string): number {
 }
 
 /** POST `settings`: any subset of the writable fields, each checked; unknown fields rejected.
- *  The setpoint's and the reserve's limits come from the pump and the device. */
-export function readSettingsPatch(body: unknown, limits: {setpoint: {min: number; max: number}; reserveMax: number}): SettingsPatch {
+ *  The setpoint's limits come from the pump. Hot water's minimum follows its comfort since
+ *  2026-12-10, so `hotwater` has nothing writable: `settings` still reads it. */
+export function readSettingsPatch(body: unknown, limits: {setpoint: {min: number; max: number}}): SettingsPatch {
     const o = object(body, 'body');
-    only(o, ['heating', 'hotwater', 'away'], '');
+    only(o, ['heating', 'away'], '');
     const out: SettingsPatch = {};
     if (o.heating !== undefined) {
         const h = object(o.heating, 'heating');
@@ -259,17 +258,6 @@ export function readSettingsPatch(body: unknown, limits: {setpoint: {min: number
             const {min, max} = limits.setpoint;
             if (!finite(h.setpoint) || h.setpoint < min || h.setpoint > max) throw new CarnotError('invalid', `°C from ${min} to ${max}`, 'heating.setpoint');
             out.heating.setpoint = h.setpoint;
-        }
-    }
-    if (o.hotwater !== undefined) {
-        const w = object(o.hotwater, 'hotwater');
-        only(w, ['reserve'], 'hotwater');
-        out.hotwater = {};
-        if (w.reserve !== undefined) {
-            const r = w.reserve;
-            if (!Number.isInteger(r) || (r as number) < 0 || (r as number) > limits.reserveMax || (r as number) % RESERVE_STEP !== 0)
-                throw new CarnotError('invalid', `litres from 0 to ${limits.reserveMax}, in steps of ${RESERVE_STEP}`, 'hotwater.reserve');
-            out.hotwater.reserve = r as number;
         }
     }
     if (o.away !== undefined) {

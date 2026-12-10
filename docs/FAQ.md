@@ -194,8 +194,8 @@ Open **Hot water → Repair → Hot water setup**. The tank list, automatic esti
 no-estimate choices are all still there. **Save changes** saves straight away.
 
 The incoming cold water temperature is now **Incoming water** on the Hot water device. Autopilot's
-**Always enough for a shower** is in **Hot water → Repair → Hot water setup**, under Smart mode
-after the tank, next to the other Autopilot hot water choices. Your earlier value carries over.
+hot water comfort is in **Hot water → Repair → Hot water setup**. There is no separate minimum to
+set: Prioritize comfort and Balanced always keep 40 L, Prioritize savings keeps none.
 
 ## Numbers that don't match myUplink or your heat pump
 

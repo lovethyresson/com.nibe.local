@@ -158,12 +158,11 @@ export interface InstallProfile {
     // e.g. {main: ['diagnostics', 'ventilation'], heating: ['heating', 'energy'], hotwater: ['hotwater']}
     featuresByFunction: Record<string, string[]>;
     // How Autopilot is set up, each only where the install has it. Bounded values only: Smart
-    // modes as `off`/`spa`/`simulation`/`autopilot`, the safety net as a bucket, solar as two
+    // modes as `off`/`spa`/`simulation`/`autopilot`, solar as two
     // switches, and whether the day type is set (by the owner or a Flow) or the calendar's.
     autopilot?: {
         smartModeHeating?: string;
         smartModeHotwater?: string;
-        reserve?: string;
         solarLive?: boolean;
         solarForecast?: boolean;
         dayTypeSource?: 'calendar' | 'set';
@@ -226,7 +225,6 @@ export function reportInstallProfile(profile: InstallProfile): void {
                 units: snapshot.units,
                 smart_mode_heating: snapshot.autopilot?.smartModeHeating,
                 smart_mode_hotwater: snapshot.autopilot?.smartModeHotwater,
-                autopilot_reserve: snapshot.autopilot?.reserve,
                 solar_live: snapshot.autopilot?.solarLive,
                 solar_forecast: snapshot.autopilot?.solarForecast,
                 day_type_source: snapshot.autopilot?.dayTypeSource

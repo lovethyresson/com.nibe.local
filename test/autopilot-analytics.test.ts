@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert';
 import {
     COLD_TOP_C, Edge, FORECAST_SLOTS, HeatingDay, analyticsSmartMode, heatingBlock, hotwaterDayScore, kelvinBucket,
-    TankDay, leverBlock, ratioBucket, reserveBucket, solarShareBucket, tankDayUpdate,
+    TankDay, leverBlock, ratioBucket, solarShareBucket, tankDayUpdate,
 } from '../lib/autopilot/analytics';
 import {resumePlan} from '../lib/autopilot/hotwater-shadow';
 
@@ -12,10 +12,6 @@ const HOUR = 3_600_000;
 test('Smart mode: the internal test run is "simulation"; the rest keep their names', () => {
     assert.strictEqual(analyticsSmartMode('test'), 'simulation');
     for (const m of ['off', 'spa', 'autopilot'] as const) assert.strictEqual(analyticsSmartMode(m), m);
-});
-
-test('reserve bucket: off, the three offered values, anything else is other', () => {
-    assert.deepStrictEqual([0, 20, 40, 60, 10, 80, 500].map(reserveBucket), ['off', '20', '40', '60', 'other', 'other', 'other']);
 });
 
 test('ratio bucket: edges fall where the taxonomy says', () => {

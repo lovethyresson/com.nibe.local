@@ -402,7 +402,8 @@
         "hotwater": "Smart Price Adaption ble slått på for varmtvann, så Autopilot for varmtvann stoppet."
       },
       "soon": "Autopilot for dette kommer snart.",
-      "paired_failed": "Kunne ikke bruke Smartmodus fra oppsettet. Fullfør det under Reparer. __reason__"
+      "paired_failed": "Kunne ikke bruke Smartmodus fra oppsettet. Fullfør det under Reparer. __reason__",
+      "no_simulated": "Varmtvann har ikke modusen Simulert. Velg Autopilot, Smart Price Adaption eller Av."
     },
     "widget": {
       "price": "Pris",

@@ -402,7 +402,8 @@
         "hotwater": "Smart Price Adaption slogs på för varmvatten, så Autopilot för varmvatten stängdes av."
       },
       "soon": "Autopilot för detta kommer snart.",
-      "paired_failed": "Det gick inte att tillämpa Smart läge från installationen. Slutför det under Reparera. __reason__"
+      "paired_failed": "Det gick inte att tillämpa Smart läge från installationen. Slutför det under Reparera. __reason__",
+      "no_simulated": "Varmvatten har inget läge Simulerad. Välj Autopilot, Smart Price Adaption eller Av."
     },
     "widget": {
       "price": "Pris",

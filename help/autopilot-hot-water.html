@@ -72,13 +72,12 @@
       </div>
 
       <div class="tile s6 reveal">
-        <h3>Always enough for a shower</h3>
-        <p>Pick how much hot water Autopilot always keeps. A bigger minimum means heating in more expensive hours now and then. A smaller one waits for cheap hours more often.</p>
+        <h3>Hot water comfort</h3>
+        <p>Choose what happens when you use more than usual.</p>
         <div class="tanks">
-          <div class="tk"><div class="glass"><b style="height:0"></b></div><div class="v">Off</div><div class="w">Up to your heat pump</div></div>
-          <div class="tk"><div class="glass"><b style="height:20%"></b></div><div class="v">20 L</div><div class="w">A rinse or the dishes</div></div>
-          <div class="tk def"><div class="glass"><b style="height:40%"></b></div><div class="v">40 L</div><div class="w">One quick shower · default</div></div>
-          <div class="tk"><div class="glass"><b style="height:60%"></b></div><div class="v">60 L</div><div class="w">A longer shower</div></div>
+          <div class="tk"><div class="glass"><b style="height:40%"></b></div><div class="v">Prioritize comfort</div><div class="w">Heats right away when hot water runs low, so it never runs out</div></div>
+          <div class="tk def"><div class="glass"><b style="height:40%"></b></div><div class="v">Balanced</div><div class="w">Heats more only if you're expected to use more before the next planned heating</div></div>
+          <div class="tk"><div class="glass"><b style="height:0"></b></div><div class="v">Prioritize savings</div><div class="w">Always assumes your plan is correct. May require manual hot water top-ups</div></div>
         </div>
       </div>
 
@@ -139,7 +138,7 @@
     <div class="reasons">
       <div class="pill reveal" style="--c:var(--green)"><b>Cheapest hours</b><p>The best price before you'll need the water.</p></div>
       <div class="pill reveal" style="--c:var(--water)"><b>In time for use</b><p>Cheaper hours come later, but you'll want hot water first.</p></div>
-      <div class="pill reveal" style="--c:var(--red)"><b>Below minimum</b><p>Hot water dipped below your minimum, so it heats now.</p></div>
+      <div class="pill reveal" style="--c:var(--red)"><b>Below minimum</b><p>Hot water dipped below the minimum, so it heats now.</p></div>
       <div class="pill reveal" style="--c:var(--warm)"><b>Solar surplus</b><p>Heated with power you'd otherwise have sold.</p></div>
       <div class="pill reveal" style="--c:var(--sub)"><b>Started by your heat pump</b><p>Your heat pump started heating itself.</p></div>
     </div>
@@ -148,12 +147,12 @@
 
 <section class="center">
   <div class="wrap">
-    <h2 class="display reveal">Trying Autopilot first</h2>
-    <p class="lead reveal">Pick Autopilot, then <b>Simulated</b>. Simulated previews the plan without making changes to your heat pump. When you agree with the plan, switch to <b>Live</b>.</p>
+    <h2 class="display reveal">Turning Autopilot on</h2>
+    <p class="lead reveal">Pick Autopilot, then your tank, your household and your comfort. Review shows it all before <b>Turn on Autopilot</b>.</p>
     <div class="crumbs reveal"><span>Hot water</span><i>›</i><span>Repair</span><i>›</i><span>Hot water setup</span></div>
     <div class="steps">
       <div class="tile reveal"><div class="k">Before you start</div><h3>Hourly prices</h3><p>Set up in Homey Energy. With a fixed price, there's nothing to plan around.</p></div>
-      <div class="tile reveal"><div class="k">Before you start</div><h3>Your tank</h3><p>Hot water setup asks for it first, then Smart mode, so Autopilot knows how many litres you have.</p></div>
+      <div class="tile reveal"><div class="k">Before you start</div><h3>Your tank</h3><p>Hot water setup asks for it after Smart mode, so Autopilot knows how many litres you have.</p></div>
       <div class="tile reveal"><div class="k">Before you start</div><h3>One planner</h3><p>Choosing Autopilot turns Smart Price Adaption off for hot water, so only one plans hot water.</p></div>
     </div>
   </div>
@@ -167,7 +166,7 @@
       <details><summary>Can I stop heating halfway?</summary><p>Not really. Once heating starts, it runs to the planned temperature.</p></details>
       <details><summary>How often does it start heating?</summary><p>At most four times a day, so the compressor doesn't start more than it needs to.</p></details>
       <details><summary>Going on holiday?</summary><p>Away is for a week or more. Set the day type to Away before you leave. Autopilot stops planning for showers and only keeps the minimum warm until you're back.</p></details>
-      <details><summary>I have Flows that turn on More hot water.</summary><p>They'll heat hot water outside Autopilot's plan. Setup lists any it finds, so you can turn them off or keep them for notifications.</p></details>
+      <details><summary>I have Flows that turn on More hot water.</summary><p>They'll heat hot water outside Autopilot's plan. Turn them off, or keep them for notifications.</p></details>
       <details><summary>How are savings counted?</summary><p>Hot water has no learning phase, so savings count from Autopilot's first whole day. The starting point is how your heat pump heated hot water before Autopilot, from up to two weeks of earlier readings in Homey: the electricity per litre and how it paid compared with each day's average price. If Homey has none, for example right after pairing, the day's average price stands in. Each day, the hot water you used is priced that way, and the saving is that minus what Autopilot actually paid. Whole days only. The widget shows this year so far, and the rest of the year at the same pace. More in <a href="autopilot-heating.html#savings">How savings are counted</a>.</p></details>
       <details><summary>Where's the plan for today?</summary><p>In your Homey Timeline each morning, and in the Autopilot widget, which shows prices and planned heating at a glance.</p></details>
     </div>

@@ -1025,7 +1025,20 @@ test('Smart mode for hot water lives on the Hot water device; Main follows it fo
     assert.equal(p.main.capabilitySmartMode(), 'autopilot');
     assert.equal(p.heating.capabilitySmartMode(), 'off', 'heating keeps its own');
     p.hotwater.tankConfig = () => ({litres: null, inletC: 10});
-    await assert.rejects(p.hotwater.chooseSmartMode('test'), /no_tank/);
+    await assert.rejects(p.hotwater.chooseSmartMode('autopilot'), /no_tank/);
+});
+
+test('hot water has no Simulated mode: refused when chosen, and a stored one reads as Off', async () => {
+    const p = smartPump();
+    await assert.rejects(p.hotwater.chooseSmartMode('test'), /autopilot.smart.no_simulated/);
+    assert.equal(p.hotwaterStore.get('smartMode'), undefined, 'nothing stored');
+    assert.deepEqual(p.written, [], 'nothing written');
+    p.hotwaterStore.set('smartMode', 'test');
+    assert.equal(p.hotwater.smartMode(), 'off');
+    assert.equal(p.main.autopilotMode(), 'off');
+    // Heating keeps it.
+    p.store.set('smartMode', 'test');
+    assert.equal(p.heating.smartMode(), 'test');
 });
 
 test('leaving live Autopilot heating for Off clears Verify, so it is proved again next time', async () => {

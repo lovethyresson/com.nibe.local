@@ -28,8 +28,8 @@ export const LEGIONELLA_WHEN_PERIODIC_OFF = true;
 /** Store writes for a reached top at most this often. */
 export const NOTE_EVERY_MS = HOUR;
 
-export type LegionellaChoice = 'pump' | 'recommended' | 'custom';
-/** The owner's choice in setup: the heat pump's own temperature (61, as read then), 65 °C, or their own. */
+export type LegionellaChoice = 'recommended' | 'custom';
+/** The owner's choice in setup: 65 °C, or their own. */
 export interface LegionellaSetting {
     choice: LegionellaChoice;
     c: number;
@@ -53,7 +53,7 @@ const inRange = (c: number) => Number.isFinite(c) && c >= MIN_C && c <= MAX_C;
 export function validSetting(raw: any): LegionellaSetting | undefined {
     const choice = raw?.choice, c = Number(raw?.c);
     if (choice === 'recommended') return DEFAULT_SETTING;
-    if ((choice === 'pump' || choice === 'custom') && inRange(c)) return {choice, c: Math.round(c * 10) / 10};
+    if (choice === 'custom' && inRange(c)) return {choice, c: Math.round(c * 10) / 10};
     return undefined;
 }
 

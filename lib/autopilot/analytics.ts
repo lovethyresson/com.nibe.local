@@ -13,12 +13,6 @@ export function analyticsSmartMode(mode: SmartMode): AnalyticsSmartMode {
     return mode === 'test' ? 'simulation' : mode;
 }
 
-/** "Always keep at least", litres → `off` / `20` / `40` / `60` / `other`. */
-export function reserveBucket(litres: number): string {
-    if (litres === 0) return 'off';
-    return litres === 20 || litres === 40 || litres === 60 ? String(litres) : 'other';
-}
-
 /** A ratio against the home's own expectation (1 = as expected). Undefined for no ratio. */
 export function ratioBucket(ratio: number): string | undefined {
     if (!Number.isFinite(ratio) || ratio < 0) return undefined;

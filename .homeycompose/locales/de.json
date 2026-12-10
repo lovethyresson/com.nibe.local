@@ -402,7 +402,8 @@
         "hotwater": "Smart Price Adaption wurde für Brauchwasser eingeschaltet, daher hat Autopilot Brauchwasser gestoppt."
       },
       "soon": "Autopilot dafür kommt bald.",
-      "paired_failed": "Smart-Modus aus der Einrichtung konnte nicht übernommen werden. Schließen Sie ihn unter Reparieren ab. __reason__"
+      "paired_failed": "Smart-Modus aus der Einrichtung konnte nicht übernommen werden. Schließen Sie ihn unter Reparieren ab. __reason__",
+      "no_simulated": "Für Brauchwasser gibt es den Modus Simuliert nicht. Wählen Sie Autopilot, Smart Price Adaption oder Aus."
     },
     "widget": {
       "price": "Preis",

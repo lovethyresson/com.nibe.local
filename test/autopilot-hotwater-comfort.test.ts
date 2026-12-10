@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert';
 import {HotwaterModel, localClock, weekdayEvening} from '../lib/autopilot/hotwater-learner';
 import {autopilotCharge, comfortInputs, hotwaterShadowStep, MIN_C, balancedRescueC, planFrom, rescueForUseC, rescueOutlook, rescueWait, usedWhileLow} from '../lib/autopilot/hotwater-shadow';
-import {COMFORT_RULES, DEFAULT_HOTWATER_COMFORT, HOTWATER_COMFORTS, OFFERED_HOTWATER_COMFORTS, hotwaterComfort, isOfferedComfort} from '../lib/autopilot/hotwater-comfort';
+import {COMFORT_RULES, DEFAULT_HOTWATER_COMFORT, HOTWATER_COMFORTS, hotwaterComfort, isHotwaterComfort} from '../lib/autopilot/hotwater-comfort';
 import {SLOT_MS, slotOf} from '../lib/autopilot/prices';
 import {heatAt, reserveKwh} from '../lib/autopilot/hotwater-planner';
 
@@ -25,13 +25,12 @@ const prices = new Map(Array.from({length: 96}, (_, k) => {
 const at = (slot: number, litres: number, top: number, comfort = DEFAULT_HOTWATER_COMFORT) =>
     ({slot, prices, model, tank, clock, now: {litres, top}, ...comfortInputs(comfort, 40)});
 
-test('an unknown or missing comfort is Prioritize comfort; Balanced is built but not offered yet', () => {
+test('an unknown or missing comfort is Prioritize comfort; all three are offered', () => {
     assert.strictEqual(hotwaterComfort(undefined), 'comfortable');
     assert.strictEqual(hotwaterComfort('nonsense'), 'comfortable');
     assert.strictEqual(hotwaterComfort('save_most'), 'save_most');
     assert.deepStrictEqual(HOTWATER_COMFORTS, ['comfortable', 'save_some', 'save_most']);
-    assert.ok(!OFFERED_HOTWATER_COMFORTS.includes('save_some'));
-    assert.ok(isOfferedComfort('save_most') && !isOfferedComfort('save_some') && !isOfferedComfort('x'));
+    assert.ok(isHotwaterComfort('save_most') && isHotwaterComfort('save_some') && !isHotwaterComfort('x'));
 });
 
 test('Prioritize comfort is today\'s plan exactly: the owner\'s minimum and nothing else', () => {

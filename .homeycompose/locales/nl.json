@@ -402,7 +402,8 @@
         "hotwater": "Smart Price Adaption is aangezet voor warm water, dus Autopilot voor warm water is gestopt."
       },
       "soon": "Autopilot hiervoor komt binnenkort.",
-      "paired_failed": "Kan Slimme modus uit de installatie niet toepassen. Rond het af via Repareren. __reason__"
+      "paired_failed": "Kan Slimme modus uit de installatie niet toepassen. Rond het af via Repareren. __reason__",
+      "no_simulated": "Warm water heeft geen modus Gesimuleerd. Kies Autopilot, Smart price adaption of Uit."
     },
     "widget": {
       "price": "Prijs",

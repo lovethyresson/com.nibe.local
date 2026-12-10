@@ -352,7 +352,7 @@ class NibeApp extends Homey.App {
       // `ranges`: how far indoor may move under each range (°C), the live limits themselves, so
       // Carnot never carries its own copy of them.
       heating: heating ? {range: heating.heatingRange(), ranges: rangeBands(), setpoint: Number(heating.getCapabilityValue('target_temperature')), sensors: []} : null,
-      hotwater: hotwater ? {reserve: hotwater.reserveLitres(), maxC: null} : null,
+      hotwater: hotwater ? {reserve: hotwater.minimumLitres(), maxC: null} : null,
       away: {defaultTemperature: heating ? heating.carnotAwayTemperature() : AWAY_DEFAULT_C},
     };
   }
@@ -424,11 +424,9 @@ class NibeApp extends Homey.App {
       case 'settings':
         return this.carnotSettings(heating, hotwater);
       case 'settings/write': {
-        const patch = readSettingsPatch(body, {setpoint: heating?.carnotSetpointLimits() ?? {min: 5, max: 30},
-          reserveMax: hotwater?.carnotReserveMax() ?? 0});
+        const patch = readSettingsPatch(body, {setpoint: heating?.carnotSetpointLimits() ?? {min: 5, max: 30}});
         // Every device a field needs, before anything is written.
         if (patch.heating || patch.away) this.carnotNeed(heating, 'Heating');
-        if (patch.hotwater) this.carnotNeed(hotwater, 'Hot water');
         if (patch.away?.defaultTemperature !== undefined && !heating.carnotHasAwayTemperature())
           throw new CarnotError('unavailable', 'the Away temperature needs Autopilot heating');
         // While Away holds the thermostat at the Away temperature, a setpoint written now would
@@ -437,7 +435,6 @@ class NibeApp extends Homey.App {
           throw new CarnotError('unavailable', 'Away holds the thermostat until you are back.', 'heating.setpoint');
         if (patch.heating?.range !== undefined) await heating.setAutopilotProfile(patch.heating.range);
         if (patch.heating?.setpoint !== undefined) await heating.carnotSetSetpoint(patch.heating.setpoint);
-        if (patch.hotwater?.reserve !== undefined) await hotwater.setReserve(patch.hotwater.reserve);
         if (patch.away?.defaultTemperature !== undefined) await heating.carnotSetAwayTemperature(patch.away.defaultTemperature);
         return this.carnotSettings(heating, hotwater);
       }

@@ -2508,6 +2508,17 @@
                 }
               },
               {
+                "id": "save_some",
+                "label": {
+                  "en": "Balanced",
+                  "sv": "Balanserat",
+                  "de": "Ausgewogen",
+                  "nl": "Gebalanceerd",
+                  "no": "Balansert",
+                  "da": "Balanceret"
+                }
+              },
+              {
                 "id": "save_most",
                 "label": {
                   "en": "Prioritize savings",
@@ -5847,14 +5858,6 @@
           "no": "Still inn varmtvannskomfort for Autopilot til [[comfort]]",
           "da": "Indstil Autopilots varmtvandskomfort til [[comfort]]"
         },
-        "hint": {
-          "en": "With Prioritize savings, Always enough for a shower doesn't apply.",
-          "sv": "Med Prioritera besparing gäller inte Alltid nog för en dusch.",
-          "de": "Mit Sparen priorisieren gilt Immer genug für eine Dusche nicht.",
-          "nl": "Met Besparen voorop geldt Altijd genoeg voor een douche niet.",
-          "no": "Med Prioriter sparing gjelder ikke Alltid nok til en dusj.",
-          "da": "Med Prioritér besparelse gælder Altid nok til et bad ikke."
-        },
         "args": [
           {
             "type": "device",
@@ -5874,6 +5877,17 @@
                   "nl": "Comfort voorop",
                   "no": "Prioriter komfort",
                   "da": "Prioritér komfort"
+                }
+              },
+              {
+                "id": "save_some",
+                "label": {
+                  "en": "Balanced",
+                  "sv": "Balanserat",
+                  "de": "Ausgewogen",
+                  "nl": "Gebalanceerd",
+                  "no": "Balansert",
+                  "da": "Balanceret"
                 }
               },
               {

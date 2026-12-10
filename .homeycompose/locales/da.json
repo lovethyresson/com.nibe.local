@@ -402,7 +402,8 @@
         "hotwater": "Smart Price Adaption blev slået til for varmt vand, så Autopilot for varmt vand stoppede."
       },
       "soon": "Autopilot til dette kommer snart.",
-      "paired_failed": "Kunne ikke anvende Smart tilstand fra opsætningen. Gør det færdigt under Reparer. __reason__"
+      "paired_failed": "Kunne ikke anvende Smart tilstand fra opsætningen. Gør det færdigt under Reparer. __reason__",
+      "no_simulated": "Varmt vand har ikke tilstanden Simuleret. Vælg Autopilot, Smart Price Adaption eller Fra."
     },
     "widget": {
       "price": "Pris",
