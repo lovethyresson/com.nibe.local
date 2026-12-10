@@ -29,7 +29,7 @@
         var scrolled = document.body.scrollTop + (document.scrollingElement || document.documentElement).scrollTop;
         var bottom = 0;
         Array.prototype.forEach.call(document.body.children, function (n) {
-            if (n.tagName === 'SCRIPT' || !n.getClientRects().length) return;
+            if (n.tagName === 'SCRIPT' || !n.getClientRects().length || getComputedStyle(n).position === 'fixed') return;
             bottom = Math.max(bottom, n.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(n).marginBottom) || 0));
         });
         var used = bottom + scrolled + parseFloat(body.paddingBottom) + parseFloat(body.borderBottomWidth) + parseFloat(body.marginBottom);
@@ -45,4 +45,24 @@
     if (window.ResizeObserver) new ResizeObserver(later).observe(document.body);
     window.addEventListener('resize', later);
     later();
+}());
+// TEMP(pin-debug): what the phone's webview reports, shown on screen; remove once pinned.
+(function () {
+    var box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:99999;font:10px/1.25 monospace;background:rgba(255,255,0,.9);color:#000;padding:3px 5px;max-width:95vw;white-space:pre-wrap;pointer-events:none';
+    function op(n) { var o = 1; for (; n && n.nodeType === 1; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity) || 1; return o; }
+    function show() {
+        var b = [].slice.call(document.querySelectorAll('.homey-button-primary-full')).filter(function (x) { return x.offsetParent; })[0];
+        var back = document.querySelector('.setup-back');
+        var cs = back && getComputedStyle(back);
+        var path = back && back.querySelector('path');
+        var bs = getComputedStyle(document.body), hs = getComputedStyle(document.documentElement);
+        box.textContent = 'ih ' + innerHeight + ' vv ' + (window.visualViewport ? Math.round(visualViewport.height) : '-') +
+            ' html ' + document.documentElement.offsetHeight + '/' + document.documentElement.scrollHeight + ' ' + hs.overflowY + ' h' + hs.height +
+            '\nbody ' + document.body.offsetHeight + '/' + document.body.scrollHeight + ' ' + bs.overflowY + ' h' + bs.height + ' pad ' + bs.padding + ' mar ' + bs.margin +
+            '\nbtn ' + (b ? Math.round(b.getBoundingClientRect().bottom) + ' mt ' + b.style.marginTop + ' cmt ' + getComputedStyle(b).marginTop : 'none') +
+            '\nback ' + (cs ? 'op ' + op(back) + ' col ' + cs.color + ' bg ' + cs.backgroundColor + ' cls ' + back.className + ' dis ' + back.disabled + ' stroke ' + (path && getComputedStyle(path).stroke) + ' fil ' + cs.filter : 'none');
+    }
+    document.body.appendChild(box);
+    setInterval(show, 1000); show();
 }());
