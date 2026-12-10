@@ -24,6 +24,7 @@ const body = (path) => read(path).match(/<body>([\s\S]*)<\/body>/)[1].replace(/<
 const sources = {
     setup: read('assets/pair/setup.js'), tank: read('assets/pair/tank.js'),
     devices: read('assets/pair/devices.js'), features: read('assets/pair/features.js'),
+    pin: read('assets/pair/pin.js'),
 };
 const html = `<!DOCTYPE html>
 <html>
@@ -120,6 +121,7 @@ document.querySelectorAll('[data-i18n]').forEach(function (n) { n.textContent = 
 </script>
 <script>${inline(sources.setup)}</script>
 <script>${inline(sources.tank)}</script>
+<script>${inline(sources.pin)}</script>
 <script>
 // The view's own script: devices.js for pairing, features.js for Repair.
 (function () {
