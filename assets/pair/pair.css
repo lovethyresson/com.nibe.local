@@ -432,7 +432,8 @@ body {
 .tank-select:focus,
 .tank-field:focus {
     outline: none;
-    border-color: var(--accent);
+    /* Selection is blue, never Homey's red accent. */
+    border-color: var(--sel, #0a84ff);
 }
 
 /* Label left, small field right — only ever shown for "Other tank". */

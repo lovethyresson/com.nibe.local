@@ -4,7 +4,7 @@
 // from file://, where fetch() is blocked. Everything is inlined; nothing talks to a Homey or a pump.
 //
 //   node dev/hw-setup-preview.mjs
-//   open "dev/hw-setup-preview.html?mode=pair"     pairing: Hot water starts Off
+//   open "dev/hw-setup-preview.html?mode=pair"     (or #pair) pairing: Hot water starts Off
 //   open "dev/hw-setup-preview.html?mode=repair"   Repair: Autopilot already on, opens on the summary
 //
 // Rebuild after changing setup.js, tank.js, devices.js, features.js, pair.css, the views or locales/en.json.
@@ -47,14 +47,15 @@ body { max-width: 420px; margin: 0 auto; padding: 0 16px 40px; font: 15px/1.45 -
 </style>
 </head>
 <body>
-<div class="preview-bar"><b id="preview-title"></b><span><a href="?mode=pair">Pairing</a> · <a href="?mode=repair">Repair</a></span></div>
+<div class="preview-bar"><b id="preview-title"></b><span><a href="#pair" onclick="location.hash='pair';location.reload();return false">Pairing</a> · <a href="#repair" onclick="location.hash='repair';location.reload();return false">Repair</a></span></div>
 <template id="view-pair">${body('drivers/nibe_s/pair/devices.html')}</template>
 <template id="view-repair">${body('drivers/nibe_s/repair/features.html')}</template>
 <div id="preview-view"></div>
 <div id="preview-log"></div>
 <script>
 var EN = ${JSON.stringify(JSON.parse(read('locales/en.json')))};
-var MODE = new URLSearchParams(location.search).get('mode') === 'pair' ? 'pair' : 'repair';
+// ?mode= from a file:// URL; #pair or #repair where the page is opened without its query.
+var MODE = (window.PREVIEW_MODE || new URLSearchParams(location.search).get('mode') || location.hash.slice(1)) === 'pair' ? 'pair' : 'repair';
 var TANKS = {minLitres: 20, maxLitres: 1000, tanks: [
     {id: 'integrated', litres: 178, name: 'Built-in tank (S1255, S1256, S735)'},
     {id: 'vpb200', litres: 175, name: 'Nibe VPB 200 / VPB S200'}, {id: 'vpb300', litres: 276, name: 'Nibe VPB 300 / VPB S300'},
@@ -133,4 +134,6 @@ document.querySelectorAll('[data-i18n]').forEach(function (n) { n.textContent = 
 </html>
 `;
 writeFileSync(join(root, 'dev/hw-setup-preview.html'), html);
+// The same page fixed to pairing, for viewers that drop the URL's query and hash.
+writeFileSync(join(root, 'dev/hw-setup-preview-pair.html'), html.replace('<script>', "<script>window.PREVIEW_MODE = 'pair';</script>\n<script>"));
 console.log('wrote dev/hw-setup-preview.html');
