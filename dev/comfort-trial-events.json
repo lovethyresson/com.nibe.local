@@ -146,5 +146,9 @@
   {
     "at": "2026-12-10T16:55:59Z",
     "text": "Install 755acfe (hot water setup rebuilt: no Simulated, no minimum setting; minimum fixed at 40 L)"
+  },
+  {
+    "at": "2026-12-10T20:24:09Z",
+    "text": "Install 757fc81 (setup screen layout only; app restart)"
   }
 ]
