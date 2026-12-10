@@ -783,3 +783,10 @@ theorising: this one was written down.
   after the user calls the design done.
 - 2026-12-10: I wrote "NIBE SPA" from the brand-names rule; the user: "Not NIBE, Nibe". The rule covers
   feature names (Smart price adaption, myUplink); the company name is written "Nibe" in owner text.
+
+## Copy describes the mechanism, checked in the code (2026-12-10)
+The solar forecast hint said "Skips heating at night when sun is forecast" — a side effect, and
+the wrong one: the switch adds the expected solar export to the plan for hot water *and* heating.
+Before writing or rewording a hint, read what the setting feeds in the code and name that, plus
+the one condition that decides whether to turn it on. Internal safeguards (the forecast pausing
+itself) stay in docs.

@@ -309,7 +309,7 @@
         "solar_live": "Heat with solar excess",
         "solar_live_hint": "While your home exports power",
         "solar_forecast": "Plan around tomorrow's sun",
-        "solar_forecast_hint": "Skips heating at night when sun is forecast, and pauses itself if the forecast keeps missing. Leave it off if a battery or car charger uses your solar first.",
+        "solar_forecast_hint": "Plans hot water and heating with your expected solar export. Turn off if a home battery or EV charger uses your solar first.",
         "mode_live": "Live",
         "mode_simulated": "Simulated",
         "mode_note": "Live steers your heat pump. Simulated previews the plan without making changes.",

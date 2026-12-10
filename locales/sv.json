@@ -309,7 +309,7 @@
         "solar_live": "Värm med solöverskott",
         "solar_live_hint": "Medan ditt hem säljer el",
         "solar_forecast": "Planera efter morgondagens sol",
-        "solar_forecast_hint": "Hoppar över nattens uppvärmning när sol är utlovad, och pausar sig själv om prognosen slår fel gång på gång. Låt den vara av om ett batteri eller en elbilsladdare tar din solel först.",
+        "solar_forecast_hint": "Planerar varmvatten och värme efter din väntade solexport. Stäng av om ett hembatteri eller en elbilsladdare tar din solel först.",
         "mode_live": "Live",
         "mode_simulated": "Simulerad",
         "mode_note": "Live styr din värmepump. Simulerad visar planen utan att göra några ändringar.",

@@ -309,7 +309,7 @@
         "solar_live": "Opvarm med soloverskud",
         "solar_live_hint": "Mens dit hjem sælger strøm",
         "solar_forecast": "Planlæg efter morgendagens sol",
-        "solar_forecast_hint": "Springer en natopvarmning over, når der er meldt sol, og sætter sig selv på pause, hvis prognosen bliver ved med at ramme forkert. Lad den være slået fra, hvis et batteri eller en elbillader bruger din solstrøm først.",
+        "solar_forecast_hint": "Planlægger varmt vand og opvarmning efter din forventede eksport af solstrøm. Slå fra, hvis et hjemmebatteri eller en elbillader bruger din solstrøm først.",
         "mode_live": "Live",
         "mode_simulated": "Simuleret",
         "mode_note": "Live styrer din varmepumpe. Simuleret viser planen uden at foretage ændringer.",
