@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert';
-import {DEFAULT_RESERVE_LITRES, DUE_SLOTS, PlanInput, PlanSlot, SLOT_H, drawsFor, heatAt, plan, plannedHours, reserveKwh, tempOf} from '../lib/autopilot/hotwater-planner';
-import {DayProfile} from '../lib/autopilot/hotwater-learner';
+import {DEFAULT_RESERVE_LITRES, DUE_SLOTS, PlanInput, PlanSlot, SLOT_H, drawsFor, heatAt, plan, plannedHours, reserveKwh, tankHeat, tempOf} from '../lib/autopilot/hotwater-planner';
+import {DayProfile, RUN_FLOOR_SHARE, chargeMinutes, runRate} from '../lib/autopilot/hotwater-learner';
 
 const near = (actual: number, expected: number, tolerance: number, what: string) =>
     assert.ok(Math.abs(actual - expected) <= tolerance, `${what}: expected ${expected} ± ${tolerance}, got ${actual}`);
@@ -292,4 +292,36 @@ test('risk: off by default and with zero chance', () => {
     const slots = day(price, evening);
     const a = plan(input(slots)), b = plan({...input(slots), risk: {overrun: 0}});
     assert.deepStrictEqual(b.charges.map((c) => [c.start, c.end]), a.charges.map((c) => [c.start, c.end]));
+});
+
+test('a lukewarm tank plans a shorter, cheaper run: its heat above the inlet counts once the run starts', () => {
+    // 2026-12-10, 08:00: BT6 35 °C, top 40 °C, 6 L usable. The litres alone planned the run as from cold.
+    const slots = day(() => 2, (h) => h === 7 ? 1 : 0);
+    const cold = {...input(slots), stored: 6 * 30 * 4.186 / 3600, reserve: reserveKwh(40), minC: 47, maxC: 56};
+    const warm = {...cold, heat: tankHeat(tank, 40, 35)};
+    const a = plan(cold), b = plan(warm);
+    assert.ok(a.startNow && b.startNow, 'under the reserve, both heat now');
+    const [ca, cb] = [a.charges[0], b.charges[0]];
+    assert.ok(cb.end - cb.start < ca.end - ca.start, `lukewarm run ${cb.end - cb.start} slots, from cold ${ca.end - ca.start}`);
+    assert.ok(cb.electricity < ca.electricity && cb.heat < ca.heat);
+    // The draw before the run is met from the usable litres only: the hidden heat waits for a run.
+    assert.equal(b.stored[0], cold.stored);
+});
+
+test('without both sensors, or with the litres already above them, the plan is as before', () => {
+    const slots = day(price, evening);
+    const base = plan(input(slots));
+    assert.deepEqual(plan(input(slots, {heat: undefined})), base);
+    assert.deepEqual(plan(input(slots, {heat: heatAt(tank, 30)})).charges, base.charges);
+    assert.equal(tankHeat(tank, 40, undefined), undefined);
+});
+
+test('a run near full still goes at a share of the compressor rate, not toward zero', () => {
+    // The learned line on the house, 2026-12-10: 0.3 kWh/h at 9.5 kWh, so 56 °C took four hours.
+    const learned = {heatPerHour: 5.25, perKwh: -1.65, atStored: 6.42, producedPerHour: 5.64, cop: 2.6, copPerK: 0, atTop: 46, samples: 24};
+    assert.ok(Math.abs(runRate(learned, 9.5) - RUN_FLOOR_SHARE * 5.64) < 1e-9);
+    assert.equal(runRate(learned, 4), 5.64);
+    const t = {litres: 175, inletC: 8};
+    const minutes = chargeMinutes(learned, tankHeat(t, 40, 35)!, heatAt(t, 56));
+    assert.ok(minutes >= 60 && minutes <= 110, `lukewarm to 56 °C: ${minutes} min, measured about 80`);
 });

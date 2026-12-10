@@ -1782,7 +1782,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             const mode = number(spec.demandMode);
             const {litres, inletC} = this.tankConfig();
             return {
-                now: {litres: number(spec.tank.litres), top: number(spec.tank.top), powerW: number(spec.power),
+                now: {litres: number(spec.tank.litres), top: number(spec.tank.top), charge: number(spec.tank.charge), powerW: number(spec.power),
                     more: this.hasCapability(spec.more) ? this.getCapabilityValue(spec.more) === true : undefined,
                     stopC: mode === undefined ? undefined : number(spec.stops[mode]), largeStopC: number(spec.largeStop), produced: number(spec.tank.produced)},
                 tank: litres === null ? undefined : {litres, inletC},

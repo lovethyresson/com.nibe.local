@@ -71,6 +71,25 @@ Removed before release with the other TEMP( code.
 
 `npm test`, typecheck, validate and a code review per step; install only on the user's word.
 
+### Result (built 2026-12-10, steps 3 and 2; step 1 not built)
+Step 1 was dropped after review: BT6 goes cold after every big shower while the top stays hot, so
+a start floor high enough to have heated during the outage would also start the pump after normal
+evening showers. It is open only if a trace replay shows a floor that does both.
+
+- [x] **3. Run length.** Two errors, both scored on the 16 trace runs without draws
+  (`dev/run-length-score.mts`, the app's own `chargeMinutes` and the learned model):
+  the start counted usable litres, not the tank's heat above the inlet (`tankHeat`, mean of BT6
+  and BT7); and the learned rate falls toward zero near full (0.3 kWh/h at 9.5 kWh), so the last
+  degrees to 56 °C took hours. Now `runRate` never goes under 0.3 × the pump's learned compressor
+  rate (`RUN_FLOOR_SHARE`), and the planner counts the lukewarm heat once a run starts (`heat`,
+  a third DP layer until the first run). Mean error 43 → 9 min (worst 137 → 24); today's case
+  237 → 88 min. Draws still use usable litres; the use learner keeps `chargeRate` unfloored.
+- [x] **2. Step at start.** `stepAtStart()`: once the model, this slot's price and the readings are
+  in, and a minute after start (the device's old power value survives a restart), one step in the
+  current slot, unless the slot was planned already (`STEP_KEY`, stored each step) or the next slot
+  is under 2 min away. A run the last start began is held by `wouldRunUntil`, as before.
+
+
 ## Room sensor devices (build, 2026-12-09)
 
 Spec: `docs/room-sensor-devices-plan.md`. Hardware tests in its "Order of work" are still open.

@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import {HotwaterModel, KWH_PER_LITRE, localClock} from '../lib/autopilot/hotwater-learner';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {COAST_HOURS, DAILY_HOUR, EXTEND_MIN_K, extendTarget, chargedSlots, nextCharge, trackedReason, DailyPlan, MIN_HORIZON, ShadowEntry, coastLitres, againstPlan, movedFrom, offPlanCharge, planChanges, planUpdateText, autopilotCharge, chargeLine, chargeText, chargeTokens, dailyPlan, dailyPlanText, hotwaterShadowStep, ownDeviceId, resumePlan, pumpCharge, recapLines, summary} from '../lib/autopilot/hotwater-shadow';
+import {COAST_HOURS, DAILY_HOUR, EXTEND_MIN_K, extendTarget, chargedSlots, nextCharge, trackedReason, DailyPlan, MIN_HORIZON, ShadowEntry, coastLitres, againstPlan, movedFrom, offPlanCharge, planChanges, planUpdateText, autopilotCharge, chargeLine, chargeText, chargeTokens, dailyPlan, dailyPlanText, hotwaterShadowStep, ownDeviceId, resumePlan, pumpCharge, recapLines, summary, START_STEP_MARGIN_MS, START_STEP_SETTLE_MS, startStep} from '../lib/autopilot/hotwater-shadow';
 import {SLOT_MS, slotOf} from '../lib/autopilot/prices';
 
 const clock = localClock('UTC');
@@ -540,4 +540,16 @@ test('chargeTokens gives the trigger its target and price, the slot price for a 
     assert.deepStrictEqual([pump.autopilot, pump.target_temperature, pump.price], [false, 50, 1.2]);
     const unknown = chargeTokens({at: 0, by: 'pump', reason: 'pump', reserveLitres: 60}, text);
     assert.deepStrictEqual([unknown.target_temperature, unknown.price], [null, null]);
+});
+
+test('the step at start: once its inputs are in, never in a slot already planned, nor just before the next', () => {
+    const base = {slot: 100, msToNext: 10 * 60_000, sinceStart: START_STEP_SETTLE_MS, ready: true};
+    assert.strictEqual(startStep(base), 'step');
+    assert.strictEqual(startStep({...base, ready: false}), 'wait');
+    // The device's last values outlive a restart: the pump's readings get a minute to come in.
+    assert.strictEqual(startStep({...base, sinceStart: START_STEP_SETTLE_MS - 1}), 'wait');
+    // A restart mid-slot after that slot was planned: nothing twice.
+    assert.strictEqual(startStep({...base, stepped: 100}), 'skip');
+    assert.strictEqual(startStep({...base, stepped: 99}), 'step');
+    assert.strictEqual(startStep({...base, msToNext: START_STEP_MARGIN_MS - 1}), 'skip');
 });

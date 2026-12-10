@@ -231,6 +231,13 @@ prices (to midnight, or the next midnight after about 13:00):
   under it.
 - **Result:** the next charge slot and its target temperature. A new plan replaces the old one;
   only the next action is ever taken.
+- **Run length** (2026-12-10): a run heats from the tank's heat above the inlet (`tankHeat`, the
+  mean of BT6 and the top over the whole volume), not from the usable litres, which call a
+  lukewarm tank empty. In the plan that heat counts once a run starts; draws before it still use
+  the litres. Near full the run's rate never goes under 0.3 × the pump's learned compressor rate
+  (`runRate`): the learned line falls toward zero there and booked the last degrees to 56 °C at
+  hours. On the 16 trace runs without draws (`dev/run-length-score.mts`) the mean error went from
+  43 min, always too long, to 9.
 - **Rescue:** if stored heat drops below the reserve anyway, charge now at any price. This
   replaces the owner's rescue branch. A rescue has its own start cap, 6 a day instead of 4 (5 and 3 until 2026-11-30)
   (`MAX_RESCUE_STARTS_PER_DAY`, 2026-11-21), so a day of planned charges and a legionella run never
@@ -562,6 +569,9 @@ Asked of the owner:
   store `autopilotHotwaterPlan`, `resumePlan()`): the plan in force, the charges since the last
   morning for its recap, and that the morning message went out, so it is not sent twice. With
   no current plan saved, the plan from now becomes the one in force, without a message.
+  At start the first plan comes as soon as the model, the slot's price and the pump's readings
+  are in (a minute at least, so the power reading is fresh), not at the next quarter-hour; a slot
+  already planned before the restart (`autopilotHotwaterStep`) is not planned again.
 - Pump alarms, a blocked 195, or a register the model lacks turn the feature off with a reason on
   the device. No silent failure.
 

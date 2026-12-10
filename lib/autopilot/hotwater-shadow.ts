@@ -13,7 +13,7 @@ import {pricesFor} from '../gateway-prices';
 import {PRIORITY} from '../gateway';
 import {DayDraw, DayProfile, DayType, EVENING_FROM, EVENING_TO, HotwaterModel, Household, KWH_PER_LITRE, LocalClock, MORNING_FROM, MORNING_TO, TankPoint, chargeMinutes, chargeRate, drawsByHour, intervals, learn, localClock, lossAt, morningEvening, profileFor, similarEvening, weekdayEvening, weekdayOf} from './hotwater-learner';
 import {TankCapabilities, fetchTankInsights, pointsFromInsights} from './hotwater-insights';
-import {DEFAULT_RESERVE_LITRES, MIN_CHARGE_KWH, Plan, SLOT_H, TankSpec, drawsFor, heatAt, plan, plannedHours, reserveKwh} from './hotwater-planner';
+import {DEFAULT_RESERVE_LITRES, MIN_CHARGE_KWH, Plan, SLOT_H, TankSpec, drawsFor, heatAt, plan, plannedHours, reserveKwh, tankHeat} from './hotwater-planner';
 import {preheatAdders} from './orchestrator';
 import {COMFORT_RULES, DEFAULT_HOTWATER_COMFORT, HotwaterComfort} from './hotwater-comfort';
 import {NightTopUpsCharge, TRIAL_SETTING, nightTopUpsPlan, trialArm} from './hotwater-trial'; // TEMP(hw trial)
@@ -55,6 +55,8 @@ const MODEL_KEEP_MS = 2 * 24 * HOUR;
 export interface TankNow {
     litres?: number;
     top?: number;
+    /** The charge sensor (BT6), °C: with the top, the tank's heat above the inlet (`tankHeat`). */
+    charge?: number;
     /** Electricity the allocator gives hot water now, W: above 0 while the pump charges the tank. */
     powerW?: number;
     /** More hot water (697) is on: the charge ends at the Large stop. */
@@ -274,7 +276,7 @@ export function planFrom(input: ShadowStepInput, weekday = false): Planned | {sk
             return {price: price.price, draw: draws[j], surplusKw: input.surplus?.get(k), exportPrice: price.spot ?? 0,
                 adder: adders[j] || undefined, ...input.noStartBefore !== undefined && k * SLOT_MS < input.noStartBefore ? {reserved: true} : {}};
         }),
-        stored: now.litres! * KWH_PER_LITRE, charging, runningTargetC: now.more ? now.largeStopC : now.stopC,
+        stored: now.litres! * KWH_PER_LITRE, heat: tankHeat(input.tank, now.top, now.charge), charging, runningTargetC: now.more ? now.largeStopC : now.stopC,
         topC: now.top, tank: input.tank, charge: model.charge, loss: model.loss,
         reserve: reserveKwh(floor), minC: MIN_C, maxC: input.maxC ?? MAX_C,
         due: input.dueAt !== undefined && input.dueAt <= slot * SLOT_MS,
@@ -651,8 +653,8 @@ export function autopilotCharge(input: ShadowStepInput, morning?: DailyPlan, ran
     // Only the start is capped: a raise while it runs (extendTarget) still follows the plan. To settle
     // before Balanced is offered (tasks/hotwater-modes-plan.md).
     const small = input.smallRescue === true && c.reason === 'reserve' && c.targetC > MIN_C;
-    const minutes = small ? Math.max(15, Math.ceil(chargeMinutes(input.model!.charge!, input.now.litres! * KWH_PER_LITRE,
-        heatAt(input.tank, MIN_C)) / 15) * 15) : c.minutes;
+    const from = Math.max(input.now.litres! * KWH_PER_LITRE, tankHeat(input.tank, input.now.top, input.now.charge) ?? 0);
+    const minutes = small ? Math.max(15, Math.ceil(chargeMinutes(input.model!.charge!, from, heatAt(input.tank, MIN_C)) / 15) * 15) : c.minutes;
     return {at, by: 'autopilot', reason: c.reason, targetC: small ? MIN_C : c.targetC, minutes, price: c.price, meanPrice,
         surplusShare: c.surplusShare, litres: round(input.now.litres!, 0), top: input.now.top,
         reserveLitres: input.reserveLitres ?? DEFAULT_RESERVE_LITRES, ...againstPlan(at, morning, c.reason !== 'reserve', ran)};
@@ -887,6 +889,23 @@ export const WRITES_KEY = 'autopilotHotwaterWrites';
  *  since, so a restart neither loses them (no plan to compare a charge with, an empty widget and
  *  recap until the next morning) nor sends the morning message twice. */
 export const PLAN_KEY = 'autopilotHotwaterPlan';
+/** Device store key: the last slot planned, so a restart mid-slot does not plan that slot twice. */
+export const STEP_KEY = 'autopilotHotwaterStep';
+/** At start, the first step waits this long for the pump's readings: the device's last values
+ *  survive a restart, so the power reads as it was before it until the first polls are in. */
+export const START_STEP_SETTLE_MS = 60_000;
+/** With the next slot this close, the step at start leaves it to that slot's step. */
+export const START_STEP_MARGIN_MS = 2 * 60_000;
+
+/** Whether the step at start runs now (`step`), waits for its inputs (`wait`), or is left to the
+ *  next slot's step (`skip`): that slot was planned already (a restart mid-slot), or the next
+ *  slot is too close to be worth it. Pure. */
+export function startStep(o: {slot: number; stepped?: unknown; msToNext: number; sinceStart: number; ready: boolean}):
+    'step' | 'wait' | 'skip' {
+    if (o.stepped === o.slot || o.msToNext < START_STEP_MARGIN_MS) return 'skip';
+    return o.ready && o.sinceStart >= START_STEP_SETTLE_MS ? 'step' : 'wait';
+}
+
 /** Device store key: what taught the compressor ceiling (hotwater-ceiling.ts). */
 export const CEILING_KEY = 'autopilotHotwaterCeiling';
 /** Device store key: the legionella state (legionella.ts), set when Autopilot takes over. */
@@ -1092,6 +1111,31 @@ export class HotwaterAutopilot {
         }, 60_000);
         this.loop(async () => { this.report(); return HOUR; }, 10 * 60_000);
         this.scheduleStep();
+        this.stepAtStart();
+    }
+
+    /** One step as soon as the prices, the model and the pump's readings are in, rather than at the
+     *  next slot: after a stop, a low tank is planned for at once (2026-12-10: back at 08:45 with
+     *  6 L, the first plan came at 09:00). Not in a slot already planned, so a restart mid-slot
+     *  neither logs it twice nor starts again; a run the last start began is held by
+     *  `wouldRunUntil` as for any step. */
+    private stepAtStart() {
+        const started = Date.now(), slot = slotOf(started);
+        const check = () => {
+            if (this.stopped) return;
+            const now = Date.now();
+            if (slotOf(now) !== slot) return;
+            const {now: tank, tank: spec} = this.read();
+            const decision = startStep({slot, stepped: this.hooks.store.get(STEP_KEY), msToNext: (slot + 1) * SLOT_MS - now,
+                sinceStart: now - started,
+                ready: !!this.model && this.prices.has(slot) && !!spec && Number.isFinite(tank.litres) && tank.powerW !== undefined});
+            if (decision === 'wait') return this.later(check, 15_000);
+            if (decision === 'step') {
+                this.log('Autopilot hot water: planning at start, not waiting for the next slot.');
+                this.step();
+            }
+        };
+        this.later(check, START_STEP_SETTLE_MS);
     }
 
     stop() {
@@ -1425,6 +1469,7 @@ export class HotwaterAutopilot {
         const {now, tank} = this.read();
         if (!tank) return this.skip('no tank size');
         const at = slotOf(Date.now()) * SLOT_MS;
+        this.hooks.store.set(STEP_KEY, slotOf(at)).catch((error: any) => this.log('Autopilot hot water: step not stored:', error?.message ?? error));
         const input = this.input(at, now, tank);
         if (input.noStartBefore !== this.resumeLogged) {
             if (input.noStartBefore !== undefined)

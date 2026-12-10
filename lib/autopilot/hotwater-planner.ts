@@ -14,7 +14,7 @@
  *  forecast error into many short charges at peak prices. Only the next
  *  action is ever taken; the plan is redone every slot. */
 
-import {ChargeModel, DayProfile, KWH_PER_LITRE, StandingLoss, chargeRate, copAt, lossAt} from './hotwater-learner';
+import {ChargeModel, DayProfile, KWH_PER_LITRE, StandingLoss, copAt, lossAt, runRate} from './hotwater-learner';
 
 export const SLOT_H = 0.25;
 /** kWh of resolution in stored heat. */
@@ -56,8 +56,12 @@ export interface PlanSlot {
 
 export interface PlanInput {
     slots: PlanSlot[];
-    /** Heat stored now, kWh (litres of 40 °C water × KWH_PER_LITRE). */
+    /** Heat stored now, kWh (litres of 40 °C water × KWH_PER_LITRE): what the draws can use. */
     stored: number;
+    /** The tank's heat above the inlet now, kWh (`tankHeat`), when both sensors read. A lukewarm
+     *  tank holds more than its usable litres say; a run heats that water too, so the share above
+     *  `stored` counts as soon as a run starts, and the run is as short as the pump's. */
+    heat?: number;
     /** A charge is running now (it will run on until it reaches the Large stop). */
     charging: boolean;
     /** The Large stop in force now, °C: where a running charge ends. */
@@ -137,6 +141,13 @@ export function heatAt(tank: TankSpec, c: number): number {
     return tank.litres * Math.max(0, c - tank.inletC) * 4.186 / 3600;
 }
 
+/** The tank's heat above the inlet from its two sensors, kWh: the mean of the charge sensor (BT6)
+ *  and the top (BT7) over the whole volume. Undefined without both. */
+export function tankHeat(tank: TankSpec, top: number | undefined, charge: number | undefined): number | undefined {
+    if (top === undefined || charge === undefined || !Number.isFinite(top) || !Number.isFinite(charge)) return undefined;
+    return heatAt(tank, (top + charge) / 2);
+}
+
 /** Tank temperature that holds `kwh` evenly. */
 export function tempOf(tank: TankSpec, kwh: number): number {
     return tank.inletC + kwh * 3600 / 4.186 / tank.litres;
@@ -198,12 +209,15 @@ export function plan(input: PlanInput): Plan {
     const vouched = input.topC !== undefined && input.topC >= input.minC;
     const rescue = !input.charging && input.stored < reserve && !vouched;
     const n = slots.length;
+    // Heat in the tank the litres do not show (`heat`): it counts once a run starts. A running
+    // charge has it already.
+    const hidden = Math.max(0, (input.heat ?? 0) - input.stored);
     const top = heatAt(tank, input.maxC);
     const levels = Math.max(2, Math.round(top / STEP_KWH) + 1);
     /** Heat a slot of charging adds from `kwh` stored, and the electricity it takes: at the tank's
      *  own rate, which falls as it fills, so a plan runs as long as a real charge does. */
     const step = (kwh: number, cap: number) => {
-        const full = chargeRate(charge, kwh) * SLOT_H;
+        const full = runRate(charge, kwh) * SLOT_H;
         const q = Math.max(0, Math.min(full, cap - kwh));
         const el = charge.kw !== undefined ? charge.kw * SLOT_H * (full > 0 ? q / full : 0)
             : q / copAt(charge, tempOf(tank, kwh + q));
@@ -234,13 +248,15 @@ export function plan(input: PlanInput): Plan {
     const meanPrice = slots.reduce((s, x) => s + x.price, 0) / Math.max(1, n) + (input.endAdder ?? 0);
     const terminal = (kwh: number) => -kwh * meanPrice / Math.max(1, charge.cop) * 0.9;
 
-    // V[k][c][s]: cost from slot k on, c = charging (0/1), s = stored level. Read between levels
+    // V[k][c][s]: cost from slot k on, c = charging (0/1), s = stored level; layer 2 is not charging
+    // with the `hidden` heat still to count (only until the first run starts). Read between levels
     // by interpolation, so a slot's standing loss (a few hundredths of a kWh) is not rounded away
     // and the forward pass, which follows the real stored heat, sees the same values.
     const INF = Number.POSITIVE_INFINITY;
     const values: Float64Array[] = new Array(n + 1);
-    values[n] = new Float64Array(2 * levels);
-    for (let s = 0; s < levels; s++) values[n][s] = values[n][levels + s] = terminal(s * STEP_KWH);
+    const LAYERS = 3;
+    values[n] = new Float64Array(LAYERS * levels);
+    for (let s = 0; s < levels; s++) values[n][s] = values[n][levels + s] = values[n][2 * levels + s] = terminal(s * STEP_KWH);
     const value = (v: Float64Array, c: number, kwh: number) => {
         const x = Math.max(0, Math.min(levels - 1, kwh / STEP_KWH)), lo = Math.floor(x), hi = Math.min(levels - 1, lo + 1);
         return v[c * levels + lo] + (v[c * levels + hi] - v[c * levels + lo]) * (x - lo);
@@ -250,39 +266,43 @@ export function plan(input: PlanInput): Plan {
      *  loss is left out: a tank resting at the floor is not worth a charge at any price to
      *  replace a few hundredths of a kWh, and the rescue handles one that is really under it. */
     const below = (kwh: number, draw: number) => Math.max(0, Math.min(kwh, floor) - (kwh - draw));
-    /** Cost of each choice in slot k from stored heat `kwh`, with or without a charge running. */
-    const choices = (k: number, c: number, kwh: number, cap = top) => {
+    /** Cost of each choice in slot k from stored heat `kwh`, with or without a charge running.
+     *  `h`: the `hidden` heat is still to count; a run started now heats from `kwh + hidden`. */
+    const choices = (k: number, c: number, kwh: number, cap = top, h = false) => {
         const slot = slots[k], v = values[k + 1];
         const lost = lossAt(loss, kwh) * SLOT_H;
         const idleAfter = Math.max(0, kwh - slot.draw - lost);
-        const idle = below(kwh, slot.draw) * shortPrice + overrunCost(k, kwh) + value(v, 0, idleAfter);
+        const idle = below(kwh, slot.draw) * shortPrice + overrunCost(k, kwh) + value(v, h ? 2 : 0, idleAfter);
+        const from = h ? Math.min(cap, kwh + hidden) : kwh;
         let heat = INF, q = 0, el = 0;
-        if ((c === 1 || !slot.reserved || (k === 0 && rescue)) && kwh < cap - 1e-9) {
-            ({q, el} = step(kwh, cap));
-            const after = Math.max(0, kwh + q - slot.draw - lost);
+        if ((c === 1 || !slot.reserved || (k === 0 && rescue)) && from < cap - 1e-9) {
+            ({q, el} = step(from, cap));
+            const after = Math.max(0, from + q - slot.draw - lost);
             // A charge that reaches the top has reached its stop: the pump ends it there. Without
             // this a plan could hold a full tank "charging" for hours, topping up its standing
             // loss for öre, to skip the price of a new start (2026-11-15: a 17 h 45 min charge).
-            const ends = kwh + q >= cap - STEP_KWH;
+            const ends = from + q >= cap - STEP_KWH;
             heat = el * (effective(slot, kw).price + (slot.adder ?? 0)) + (c === 0 ? START_KR : 0)
-                + below(kwh + q, slot.draw) * shortPrice + overrunCost(k, kwh + q) + value(v, ends ? 0 : 1, after);
+                + below(from + q, slot.draw) * shortPrice + overrunCost(k, from + q) + value(v, ends ? 0 : 1, after);
         }
         // A running charge stops only at its target, which is at least the lowest allowed one.
-        const mayStop = c === 0 || kwh >= minRunHeat - 1e-9 || heat === INF;
-        return {idle: mayStop ? idle : INF, heat, q, el};
+        const mayStop = c === 0 || from >= minRunHeat - 1e-9 || heat === INF;
+        return {idle: mayStop ? idle : INF, heat, q, el, from};
     };
     for (let k = n - 1; k >= 0; k--) {
-        const now = values[k] = new Float64Array(2 * levels);
-        for (let c = 0; c < 2; c++) for (let s = 0; s < levels; s++) {
-            const {idle, heat} = choices(k, c, s * STEP_KWH);
-            now[c * levels + s] = Math.min(idle, heat);
+        const now = values[k] = new Float64Array(LAYERS * levels);
+        for (let layer = 0; layer < LAYERS; layer++) for (let s = 0; s < levels; s++) {
+            if (layer === 2 && !(hidden > 0)) { now[2 * levels + s] = now[s]; continue; }
+            const {idle, heat} = choices(k, layer === 1 ? 1 : 0, s * STEP_KWH, top, layer === 2);
+            now[layer * levels + s] = Math.min(idle, heat);
         }
     }
 
     // Forward: follow the decisions from the real state.
     const stored: number[] = [];
     const charges: PlannedCharge[] = [];
-    let kwh = Math.max(0, input.stored), c = input.charging ? 1 : 0, cost = 0, shortfall = 0;
+    let kwh = Math.max(0, input.charging ? Math.max(input.stored, input.heat ?? 0) : input.stored);
+    let c = input.charging ? 1 : 0, cost = 0, shortfall = 0, h = !input.charging && hidden > 0;
     let open: PlannedCharge | undefined;
     // A charge already running ends at the Large stop in force, whatever the plan would prefer.
     let runningTop = input.charging && input.runningTargetC !== undefined ? heatAt(tank, input.runningTargetC) : undefined;
@@ -290,7 +310,7 @@ export function plan(input: PlanInput): Plan {
         stored.push(kwh);
         const slot = slots[k];
         const lost = lossAt(loss, kwh) * SLOT_H;
-        const choice = choices(k, c, kwh, runningTop ?? top);
+        const choice = choices(k, c, kwh, runningTop ?? top, h);
         const heat = choice.heat < INF
             && (runningTop !== undefined || (k === 0 && rescue) || choice.heat <= choice.idle);
         if (heat) {
@@ -306,7 +326,8 @@ export function plan(input: PlanInput): Plan {
             open.electricity += el;
             open.cost += el * price;
             cost += el * price + (c === 0 ? START_KR : 0);
-            kwh += q;
+            kwh = choice.from + q;
+            h = false;
             open.targetC = tempOf(tank, kwh);
             c = 1;
             // The pump ends a running charge at its stop; it does not hold the tank there, topping
@@ -332,7 +353,7 @@ export function plan(input: PlanInput): Plan {
     // the lever drops as "tank hot enough" (2026-11-15 13:15: due at 14:15 to 47 °C after a
     // forecast draw, started at 13:15 with the tank at 55 °C).
     const dueNow = input.due === true && first !== undefined && first.start <= DUE_SLOTS
-        && heatAt(tank, first.targetC) > input.stored + STEP_KWH;
+        && heatAt(tank, first.targetC) > Math.max(input.stored, input.heat ?? 0) + STEP_KWH;
     // A top-up smaller than this waits for the next round, which plans a proper charge: replanning
     // every slot otherwise turns forecast error into many short, mostly expensive, charges.
     const startNow = !input.charging && first !== undefined

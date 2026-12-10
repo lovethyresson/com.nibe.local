@@ -313,16 +313,33 @@ export function chargeRate(charge: ChargeModel, storedKwh: number): number {
     return Math.max(MIN_TANK_RATE, Math.min(charge.producedPerHour ?? Infinity, rate));
 }
 
-/** Minutes a charge takes from `fromKwh` stored to `toKwh` at the learned rate (`chargeRate`), with
- *  no water drawn meanwhile: how long the compressor is on hot water. A run counted as the slots
- *  the tank stays under its target, with the forecast draws taken off, never ends near full where
- *  the net gain is below the use: Night + top-ups' runs to 56 °C were booked at 10–17 h, and heating planned a
- *  day without heat around them. This rate matches the pump: 177 L → 56 °C in 1 h 10 (measured
- *  1 h 30, 6 Dec), 57 L → 56 °C in 1 h 55 (measured 1 h 45, 4 Dec). */
+/** Share of the compressor's own rate (`producedPerHour`) a run still puts into the tank near
+ *  full. The learned line falls toward zero there, because the litres estimate it is learned on
+ *  stops rising near full while the tank still takes heat: it booked the last few degrees to
+ *  56 °C at two hours (2026-12-10: "about 4 h", measured 80 min). Scored on the 16 runs without
+ *  draws in the tank trace, 26 Nov–9 Dec, from the tank's heat above the inlet (`tankHeat`):
+ *  mean error 43 min without it (always too long), 9 min with it, worst 24; 0.4 scored a minute
+ *  better, 0.3 keeps the error on the long side. */
+export const RUN_FLOOR_SHARE = 0.3;
+
+/** kWh/h a run puts into the tank with `kwh` in it, for how long a run takes: the learned rate,
+ *  never under RUN_FLOOR_SHARE of the compressor's. Not for working out draws: there the learned
+ *  rate is what the use learner was fitted with. */
+export function runRate(charge: ChargeModel, kwh: number): number {
+    const rate = chargeRate(charge, kwh);
+    return charge.producedPerHour ? Math.max(rate, RUN_FLOOR_SHARE * charge.producedPerHour) : rate;
+}
+
+/** Minutes a run takes from `fromKwh` in the tank to `toKwh` (`runRate`), with no water drawn
+ *  meanwhile: how long the compressor is on hot water. Start from the tank's heat above the inlet
+ *  (`tankHeat`), not the litres estimate: a lukewarm tank has few usable litres but most of its
+ *  heat. A run counted as the slots the tank stays under its target, with the forecast draws taken
+ *  off, never ends near full where the net gain is below the use: Night + top-ups' runs to 56 °C
+ *  were booked at 10–17 h, and heating planned a day without heat around them. */
 export function chargeMinutes(charge: ChargeModel, fromKwh: number, toKwh: number): number {
     let stored = fromKwh, minutes = 0;
     while (stored < toKwh - 1e-6 && minutes < 24 * 60) {
-        stored += chargeRate(charge, stored) / 60;
+        stored += runRate(charge, stored) / 60;
         minutes++;
     }
     return minutes;
