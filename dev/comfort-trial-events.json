@@ -138,5 +138,9 @@
   {
     "at": "2026-12-10T12:06:00Z",
     "text": "App restart: install 87810f3 (hot water litres from a sharp border instead of a line; the learner and planner read it)"
+  },
+  {
+    "at": "2026-12-10T12:53:00Z",
+    "text": "App restart: install ca2fe90 (hot water mode trial with shadows; Night + top-ups arm ended, Prioritize comfort in control; Balanced heats for expected use)"
   }
 ]
