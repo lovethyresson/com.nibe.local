@@ -512,7 +512,13 @@ body {
 .setup-native-detail .register-sources { margin: 0; padding: 0; border: 0; }
 .setup-native-detail .register-desc { margin: 0; }
 
-.setup-navigation { display: flex; justify-content: flex-start; margin: 0 0 .5em; }
+/* Back shares the first row (the steps bar, or the heading) instead of a row of its own. */
+.setup-navigation { display: flex; float: left; margin: 0 .7em 0 0; }
+.setup-navigation[hidden] { display: none; }
+.setup-navigation + .pair-hero.setup-hero .setup-steps { min-height: 32px; margin-bottom: .4em; }
+.setup-navigation + .pair-hero.setup-hero .pair-hero-title { line-height: 32px; }
+.setup-navigation + .pair-hero.setup-hero .pair-hero-title:empty + .pair-hero-sub { padding-top: 2px; }
+:is(#nibe-pair-setup, #nibe-repair-setup) > form { clear: both; }
 /* Back: a grey circle with a chevron, in the look of Homey's close button opposite it. */
 .setup-navigation button.setup-back { display: flex; align-items: center; justify-content: center; box-sizing: border-box;
     width: 32px; height: 32px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 50%;

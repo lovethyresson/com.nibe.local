@@ -113,7 +113,9 @@ function NibeSetup(options) {
     }
     function back(fn) {
         // A round chevron, top left, in the look of Homey's close button top right.
-        var b = button('', fn); b.classList.add('setup-back'); b.setAttribute('aria-label', t('back')); b.title = t('back');
+        // Not Homey's button class: its secondary style greyed the circle out on the Homey.
+        var b = el('button', undefined, 'setup-back hy-nostyle'); b.type = 'button'; b.onclick = fn;
+        b.setAttribute('aria-label', t('back')); b.title = t('back');
         b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>';
         navigation.appendChild(b);
     }
