@@ -25,8 +25,8 @@ So each job gets its own device, with its own controls, its own energy meter, an
 
 | Device | What it's for |
 | --- | --- |
-| **Main** | The pump itself — what it's doing right now, operating mode, alarms in plain language, diagnostics and runtime stats. Carries the pump's total energy, **Total COP**, and the master switch for price adaption. |
-| **Heating** | A proper thermostat: room temperature and setpoint on one tile, in Homey's Climate view. Heat curve, supply temperatures, the outdoor cut-offs. Ventilation and night cooling fold in here if fitted. |
+| **Main** | The pump itself — what it's doing right now, operating mode, alarms in plain language, diagnostics and runtime stats. Ventilation, if fitted: air temperatures, fan speed, fan mode and night cooling. Carries the pump's total energy, **Total COP**, and the master switch for price adaption. |
+| **Heating** | A proper thermostat: room temperature and setpoint on one tile, in Homey's Climate view. Heat curve, supply temperatures, the outdoor cut-offs. |
 | **Hot Water** | Demand mode, the temperatures behind it, one-time boosts, periodic (anti-legionella) charging. |
 | **Pool** | A thermostat for pool water, if you have the POOL 40 accessory. |
 | **Cooling** | Cooling permit and the outdoor temperature that starts it. |
@@ -68,7 +68,7 @@ must remain available with valid readings; unchanged temperatures are resent eve
 for permissions, missing readings and returning to your native sensor.
 
 **Heating Setup** and **Hot Water Setup** now group configuration separately from feature selection.
-Hot Water Setup retains the tank catalogue, automatic estimate and custom capacity options.
+Hot Water Setup has the tank catalogue, a custom tank size, and the choice not to estimate.
 Repair saves directly with **Save changes**.
 
 ### Wireless room sensors and zones
@@ -175,9 +175,10 @@ reports the one that fired.
 **Then**
 
 1. Add device → **Nibe S-Series**
-2. **Find your pump** — it sweeps your network for you, or type the IP yourself
-3. **Detection** watches the pump for ~30 seconds to see which functions and accessories are really there
-4. **Choose your devices** — pre-ticked where data was found; expand any to fine-tune what it carries
+2. **Update your heat pump first** — the app asks you to install the latest heat pump software
+3. **Find your pump** — it sweeps your network for you, or type the IP yourself
+4. **Detection** watches the pump for ~30 seconds to see which functions and accessories are really there
+5. **Choose your devices** — pre-ticked where data was found; expand any to fine-tune what it carries
 
 Run pairing again any time to add more devices for the same pump. **[docs/pairing.md](docs/pairing.md)** has
 the flow as a diagram and explains what detection decides.
@@ -187,7 +188,7 @@ the flow as a diagram and explains what detection decides.
 Every writable setting has its own Flow card: every switch an on/off action, every dropdown setting a
 card to set it and most a card to check it. Settings you change on the pump or in myUplink have triggers too
 (heat curve displacement, operating mode, fan mode), and so do alarms and the pump switching what it
-produces. Generic cards remain for flipping or comparing any switch or reading.
+produces. Generic cards remain for comparing any reading and for reacting to any switch turning on or off.
 
 **Each device's on/off is a real control**: switching the Hot Water device off turns off hot water on the
 pump. Main is always on, because the pump has no whole-unit off switch — its equivalent is the operating
@@ -263,8 +264,8 @@ guessing — including which register each capability was mapped to. Turn on **D
 - Register definitions cross-checked against [yozik04/nibe](https://github.com/yozik04/nibe)
   (GPL-3.0), a per-model Modbus register library for Nibe heat pumps — used as a reference
   to verify addresses, scales and ranges across the S-series; no code is bundled from it.
-- Alarm-code descriptions transcribed from NIBE's own published alarm list ("Alarm overzicht", nibe.eu,
-  November 2018), which is the only source that maps the alarm register's numbers to text.
+- Alarm-code descriptions generated from NIBE's own alarm-code database (nibe.eu/sv-se/support/larmkoder),
+  which is the only source that maps the alarm register's numbers to text.
 
 Not affiliated with or endorsed by NIBE Energy Systems.
 

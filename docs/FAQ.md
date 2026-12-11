@@ -7,7 +7,7 @@ Mostly "why doesn't this match?" questions. The mechanism behind the energy answ
 
 ### What does the F-series beta support?
 
-Choose **Nibe F-series (beta)** when pairing through a compatible Modbus gateway. Available
+Choose **Nibe F-series (experimental)** when pairing through a compatible Modbus gateway. Available
 readings and controls depend on the pump, accessories and gateway write support. Testing can
 start with gateway writes disabled. LOG.SET should include frequently used energy inputs;
 other readings update more slowly. See the [F-series guide](f-series.md).
@@ -93,7 +93,7 @@ is how you tell them apart. To give a sensor its own device, with humidity, see 
 
 ### Can a room sensor be its own device, in the room where it is?
 
-Yes, since 1.5.7 on S-series: **Add device → Nibe Live → Room sensor**, after your heat pump is
+Yes, since 1.6.0 on S-series: **Add device → Nibe Live → Room sensor**, after your heat pump is
 added. Each room unit or wireless room sensor that reports humidity is listed with its reading, and
 each becomes a device with temperature and humidity that you place in its room. Sensors you picked to
 show on the Heating device move to their new devices when the app restarts. Their history up to then
@@ -106,6 +106,15 @@ On the Heating device, as External supply (BT25) and External return (BT71), on 
 have those sensors fitted. BT25 exists on the S1155/S1255, S1156/S1256 and SMO S40, and BT71 on the
 S1155/S1255 and SMO S40. Most pumps have neither, so they are off until detection finds them: open
 **Heating → Repair** and let it detect the pump. Each is ticked when its sensor reads a temperature.
+
+### Can I see the supply air and outdoor air temperatures of my ERS (BT22, BT23)?
+
+Yes, since 1.6.0, on the Main device as Supply air (BT22) and Outdoor air (BT23), next to Extract air
+(BT20) and Exhaust air (BT21). They exist only with an ERS heat recovery unit, so they are off until
+detection finds them: open **Main → Repair** and let it detect the pump. With all four you can work
+out the heat recovery in a Flow or in Insights: (BT22 − BT23) / (BT20 − BT23). Confirmed on an S1155
+with an ERS S10. The S735 keeps these sensors at other addresses and does not show them yet; a
+diagnostic report from an S735 with Debug logging on tells us which.
 
 ### My pump has two zones. Which one does the thermostat set?
 
@@ -124,8 +133,8 @@ behaviour are not verified; do not assume stopping a Flow restores the physical 
 
 ### Where did the hot-water tank settings move?
 
-Open **Hot Water → Repair → Hot Water Setup**. The existing tank catalogue, automatic estimate,
-custom capacity and no-estimate choices remain available. **Save changes** saves directly.
+Open **Hot Water → Repair → Hot Water Setup**. Pick your tank from the catalogue, enter a custom
+tank size, or choose not to estimate hot water. **Save changes** saves directly.
 
 ## Numbers that don't match myUplink or the pump
 
@@ -141,6 +150,13 @@ Energy and COP are a different story; see below.
 To the **Nibe Main** device, since 1.4.7. Ventilation serves heating and hot water alike, so it sits on Main next to
 the other whole-pump settings. Your on/off choice for ventilation moved with it. Flows that used these cards on the
 heating or cooling device need the Main device picked again; history from before the update stays on the old device.
+
+### Can I change the fan mode from Homey?
+
+Yes, since 1.6.0, on the S1155/S1255, S1156/S1256, S320/S325 and S735 with ventilation. The **Nibe
+Main** device has a **Fan mode** control, and the **Set fan mode** Flow card does the same from a
+Flow: Normal or Speed 1–4. Speed 1–4 goes back to Normal after the return time set on your heat
+pump, as it does when you pick a speed on the pump itself.
 
 ### Do I need to update my heat pump's software?
 
@@ -175,9 +191,7 @@ Because Main is the **remainder**, not the whole pump. It carries standby draw p
 paired a device for. The pump's true total is the sum across all your Nibe devices, which is exactly what
 Homey's Energy tab adds up.
 
-The capability is titled "Total energy consumed" on every device, which is misleading on Main specifically —
-Homey applies capability titles per capability, not per device, and renaming it would orphan the Insights
-history. It's a known wart, not a miscalculation.
+On Main the meter is titled **Idle energy**; on the other devices it is **Energy used**.
 
 ### How does the app work out how much electricity heating, hot water and cooling each used?
 
@@ -240,7 +254,7 @@ A single 0.1 kWh tick can represent several hours of quiet accumulation.
 
 ### The app and myUplink show different power right now.
 
-Both are probably right. This app polls the pump directly every 5 seconds; myUplink goes via Nibe's cloud
+Both are probably right. This app reads the pump directly every 10 seconds (5–60, set on the Main device); myUplink goes via Nibe's cloud
 and can lag by minutes. They won't be in step moment to moment.
 
 ### Can I see this hour's energy, like menu 3.1 on the pump?
@@ -302,7 +316,7 @@ bigger tank. Charges usually start because someone is using hot water, so this i
 
 **Treat it as a good guide, not a gauge.** Two sensors is not many for a whole tank. Once a shower
 has cooled the bottom sensor, the app cannot see exactly how much hot water is left above it, so the
-figure can be 20 L or so out until your heat pump next heats hot water. Since 1.5.8 it is three to five
+figure can be 20 L or so out until your heat pump next heats hot water. Since 1.6.0 it is three to five
 times closer to what a water meter measured than before.
 
 ### It went to zero but the tank is not empty.
@@ -339,11 +353,11 @@ tank on the compressor alone, less when the source is cold. Above that the immer
 to make up the difference, and there are two common reasons it does not:
 
 - **Operating mode is Auto.** The immersion tick box in the pump's menu 4.1 — the app's **Allow
-  additional heat** — only applies in mode **Manual**. In Auto the pump decides for itself, and
+  immersion heater** — only applies in mode **Manual**. In Auto the pump decides for itself, and
   the setting is ignored. You can switch mode from the Main device.
 - **A schedule is blocking it.** Each schedule mode has a **"Block additional heat"** switch
   covering heating and hot water alike. It is not readable over Modbus, so the app cannot show
-  you it — see the schedules question above.
+  you it.
 
 Measured on an S1155: five boosts in a row stopped at 53–59 °C with the immersion drawing 0 W,
 first because a schedule had blocked it for a year and then because Auto mode ignored the permit.
@@ -367,10 +381,10 @@ silently and routinely on your behalf.
 
 ### Where did night cooling go?
 
-Since 1.4.4 it is on the **Heating** device, next to the other ventilation controls. It only runs
-the exhaust air fan, so pumps that cannot cool never had a Cooling device to find it on. A Flow
-that switched it on the Cooling device needs the Heating device picked again. If it is missing,
-run **Repair** on the Heating device and tick ventilation.
+Since 1.4.7 it is on the **Nibe Main** device, with fan speed and fan mode. It only runs the
+exhaust air fan, so pumps that cannot cool never had a Cooling device to find it on. A Flow that
+switched it on the Heating or Cooling device needs the Main device picked again. If it is missing,
+run **Repair** on the Main device and tick ventilation.
 
 ### Can I run this and myUplink at the same time?
 
@@ -405,8 +419,8 @@ address turned out to be.
 
 ### A capability sits blank forever.
 
-Your model probably doesn't implement that register. Turn on **Debug logging** in the app's advanced
-settings: it names every register that has failed, with its address, and restates them after you enable it —
+Your model probably doesn't implement that register. Turn on **Debug logging** in the device's settings,
+under **Advanced**: it names every register that has failed, with its address, and restates them after you enable it —
 so a log you send for support contains the cause even though the failure happened hours earlier.
 
 ### Why did a Flow action fail with a Modbus error?
@@ -440,7 +454,8 @@ effort goes.
 
 ### How do I turn it off?
 
-**More → Apps → Nibe Live → Configure**, then untick it under **Privacy**. It takes effect immediately, and
+Open the settings of any of your heat pump's devices and untick **Share anonymous usage data** under
+**Privacy**. It takes effect immediately, and
 you do not need to delete or repair anything. It is off unless you switched it on — the box during pairing
 starts unticked.
 

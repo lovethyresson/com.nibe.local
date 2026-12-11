@@ -710,6 +710,21 @@ test('recommendGroups: a plausible in-range pool temp is recommended', () => {
     assert.equal(recs.pool?.evidence, 'plausible');
 });
 
+test('recommendGroups: an opt-in sensor alone never recommends its group', () => {
+    // BT22/BT23 at input 42/107: a model that does not list them may still answer there.
+    const optional = probes({
+        'measure_temperature.i42_ers_supply_air': {last: 21.3, moved: true},
+        'measure_temperature.i107_ers_outdoor_air': {last: 4.1, moved: true}
+    });
+    assert.equal(recommendGroups(sProfile, optional).ventilation?.evidence, 'unsupported');
+    // With the group's own sensor in range the group is recommended as before.
+    const fitted = probes({
+        'measure_temperature.i19_return_air': {last: 21.5},
+        'measure_temperature.i42_ers_supply_air': {last: 21.3, moved: true}
+    });
+    assert.equal(recommendGroups(sProfile, fitted).ventilation?.recommended, true);
+});
+
 test('recommendGroups: groups whose registers never read are unsupported', () => {
     const recs = recommendGroups(sProfile, probes({})); // nothing read
     // heating always plausible-true, but groundsource has no reads => unsupported
@@ -1428,6 +1443,29 @@ for (const name of ['measure_temperature.i39_external_supply', 'measure_temperat
         assert.equal(isRegisterEnabled(register, {groups, overrides: {[name]: true}}, sProfile.pickerPrimary), true);
     });
 }
+
+// BT22 and BT23 exist only with an ERS heat recovery unit. Same rule as BT25/BT71, on Main.
+test('the ERS supply and outdoor air sensors are opt-in on Main', () => {
+    const supply = 'measure_temperature.i42_ers_supply_air';
+    const outdoor = 'measure_temperature.i107_ers_outdoor_air';
+    const sampled = (name: string, p: {last?: number; reads?: number}) =>
+        buildDetectionResult(sProfile, probes({[name]: p})).samples[name].read;
+    assert.equal(sampled(supply, {reads: 0}), false, 'no ERS: exception 1, never read');
+    assert.equal(sampled(supply, {last: 0}), false, 'a flat 0 is not supply air');
+    assert.equal(sampled(supply, {last: 20.8}), true);
+    assert.equal(sampled(outdoor, {reads: 0}), false);
+    assert.equal(sampled(outdoor, {last: -12.3}), true, 'outdoor air goes below zero');
+    assert.equal(sampled(outdoor, {last: -3276.8}), false, 'the not-available sentinel');
+    const carried = new Set(roleRegisters(sProfile, 'main').map((r) => r.name));
+    const groups = {ventilation: true} as Selection['groups'];
+    for (const name of [supply, outdoor]) {
+        const register = sProfile.registerByName[name];
+        assert.ok(carried.has(name), 'ventilation lives on Main');
+        assert.equal(isRegisterEnabled(register, null, sProfile.pickerPrimary), false);
+        assert.equal(isRegisterEnabled(register, {groups, overrides: {}}, sProfile.pickerPrimary), false);
+        assert.equal(isRegisterEnabled(register, {groups, overrides: {[name]: true}}, sProfile.pickerPrimary), true);
+    }
+});
 
 test('every name in displayOrder is a real register the role actually carries', () => {
     // The order lives in the profile rather than in the register table, so it can drift: a

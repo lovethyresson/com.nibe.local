@@ -367,3 +367,23 @@ series is experimental and not core focus."
 
 **Rule:** a review says up front how serious the findings are as a whole, ranks them by what an
 S-series owner meets, and puts F-only findings in a parked group.
+
+## A consolidated live changelog is as short as any other
+
+**2026-12-11.** For 1.6.0 (live, folding in test-only 1.5.2–1.5.9) I joined the eight test entries
+into one 859-character entry. The user: "Changelog is far too long. Be crisp." Covering every
+change since the last live version sets what the entry mentions. It does not set its length.
+
+**Rule:** a live entry names each feature in one short sentence plus the step the owner takes, and
+ends with one Tweaks line; fixes are "Bug fixes." No model lists, no mechanism, no sentence carried
+over whole from a test entry. Aim for about 400 characters in English.
+
+## Translate what it means
+
+**2026-12-11.** The first five translations of the 1.6.0 changelog followed the English word for
+word ("tar ett tal", "nemen een getal"). The user: "your translations suck. Translate what it
+means, not what it says."
+
+**Rule:** write each language from the meaning, the way a native owner would say it ("kan ställas
+in med ett tal eller en variabel"), and keep only product, card and capability names fixed. Reusing
+an older entry's wording is no check: the older entry may be literal too.

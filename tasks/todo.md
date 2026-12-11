@@ -1,7 +1,7 @@
 # Working plan
 
-Three things are live. Everything else that used to be here has shipped — the history is in the
-commits and in the **Releases** table in [`README.md`](../README.md), the durable rules are in
+Everything else that used to be here has shipped — the history is in the
+commits and in [`docs/releases.md`](../docs/releases.md), the durable rules are in
 [`CLAUDE.md`](../CLAUDE.md), and the design write-ups are under [`docs/`](../docs).
 
 
@@ -21,10 +21,10 @@ Spec: `docs/room-sensor-devices-plan.md`. Hardware tests in its "Order of work" 
 - [x] typecheck, tests, `homey app validate --level publish`; code review
 - Not in this build: Heating's indoor-temperature sources stay at 8 slots (plan says 40)
 
-## 0.9.15 — pre-1.0 audit, staged and not yet published
+## 0.9.15 — pre-1.0 audit (published)
 
-A full audit of the codebase and architecture ahead of 1.0. Everything below is committed and
-stamped; what remains is the publish itself.
+A full audit of the codebase and architecture ahead of 1.0. Everything below shipped in 0.9.15;
+1.0.0 followed. One recommendation is still open, at the end.
 
 **Four runtime defects fixed.** In rough order of how badly they would have read on the forum:
 
@@ -77,10 +77,9 @@ refactors ago, including a `staticRegisters`/`updateStaticSettings()` feature th
 
 Still open:
 
-- [ ] `homey app publish`
-- [ ] decide whether 1.0 is next. The audit's remaining recommendation — splitting the 1,341-line
-      `PumpConnection`, whose seams are clear (`energy/diagnostics`, `energy/allocator`,
-      `modbus/transport`) — is deliberately **after** 1.0: it touches the comments that encode
+- [x] `homey app publish`
+- [ ] The audit's remaining recommendation — splitting `PumpConnection` (1,716 lines at 1.6.0), whose seams are clear (`energy/diagnostics`, `energy/allocator`,
+      `modbus/transport`) — was deliberately left until **after** 1.0: it touches the comments that encode
       irreplaceable live measurements and buys nothing a user can see.
 
 ## 0.9.14 and 0.9.13 — published, running with other users
@@ -128,16 +127,15 @@ Done:
 
 Still open, and now with an audience:
 
-- [ ] watch it. Stability on other people's pumps is what decides 1.0 vs 0.9.14
 - [ ] reply to [issue #4](https://github.com/lovethyresson/com.nibe.local/issues/4) — halderex's
       myUplink cross-check measured the energy log against parameter 25138 on the same pump in the
       same hour, 0.930 against 0.93, which is what justified moving the meters to 2305
 - [ ] ask Erik (S2125) for a debug log once published — the hourly attribution check will show
       how the split behaves on a pump where 2305 is the only power source
 
-## F-series — experimental driver in progress
+## F-series — experimental driver, shipped (1.3.2 test, 1.4.0 live)
 
-The `codex/f-series-diagnostics` branch adds a shared-engine F-series driver with automatic
+The F-series driver is a shared-engine driver with automatic
 feature detection, a curated register superset from seven model exports, gateway address
 selection, and improved remote diagnostics. See [F-series support](../docs/f-series.md).
 
@@ -163,7 +161,7 @@ to 192.168.1.29 — the pump was not on the LAN at that address (DHCP move or Wi
 
 - [x] 7. One reconnect path: every attempt goes through `openSocket()` (fresh socket + client).
 - [x] 4. Connect timeout (10 s) on the live socket; a silently dropped SYN no longer takes ~2 min.
-- [x] 5. Backoff 5 → 10 → 30 → 60 s; log the first failure and any change of error, then one
+- [x] 5. Backoff 5 → 10 → 20 → 30 → 60 s; log the first failure and any change of error, then one
       summary every 10 min; log the reconnect with attempts + duration.
 - [x] 6. Fan out `onConnectionDown` only on up→down (or when the problem kind changes), not per attempt.
 - [x] 3. `setUnavailable(message)` explaining why (unreachable / refused / silent / searching), 6 languages.
@@ -186,8 +184,19 @@ discovery code, which is.
 
 Plan: [`docs/room-sensor-devices-plan.md`](../docs/room-sensor-devices-plan.md).
 
-- [ ] **Release B is a future problem, not planned.** Once sensor devices ship, Heating's per-slot
+- [ ] **Release B is a future problem, not planned.** Sensor devices shipped in 1.5.7 (live 1.6.0); Heating's per-slot
   `measure_temperature.i28xx_wireless_n` capabilities stay in the table for owners who never
   migrate. Removing them breaks those owners' Flows; revisit only with a reason to remove.
-- [ ] Gate before building: slot stability with two units (add, remove, pump restart).
+- [ ] Still untested after shipping (1.5.7, live 1.6.0): slot stability with two units (add, remove, pump restart).
 - [ ] Confirm on a pump without Modbus BT50 (5986 = 0) that no temperature-only slot appears.
+
+## ERS sensors BT22/BT23 — open after 1.6.0
+
+Input 42/107, opt-in on Main. Confirmed only on an S1155 with ERS S10 (jppun's 1.5.4 capture).
+
+- [ ] S735: which of 81/82 (AZ2) or 2138/2139 (AZ20) answers, and what they answer without a supply
+  air module. The Debug-logging sweep reads all four; add them as `altAddresses` once seen.
+- [ ] What input 107 answers on a pump with an exhaust air module and no ERS. A flat 0 passes
+  BT23's band and would show a dead row.
+- [ ] Whether 42/107 answer on the S1156/S1256, whose CSV lists neither.
+- [ ] A derived heat recovery figure, (BT22 − BT23) / (BT20 − BT23), once an ERS owner can check it.

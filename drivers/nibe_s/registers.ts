@@ -216,6 +216,16 @@ export const registers: Register[] = [
      info: {en: "Extract air temperature from the house (BT20)", sv: "Frånluftstemperatur från huset (BT20)"}},
     {address:   20, name: "measure_temperature.i20_supply_air",     direction: Dir.In,  group: "ventilation", scale:  10, // Avluft (AZ10-BT21)
      info: {en: "Exhaust air temperature after heat recovery (BT21)", sv: "Avluftstemperatur efter värmeåtervinning (BT21)"}},
+    // The other two sensors of an ERS heat recovery unit (S1155/S1255 and S320/S325 CSVs; the S735
+    // lists them at 81/82 and 2138/2139, which diagnostic-registers.ts sweeps until one is seen
+    // answering). Measured 2026-12-07 on an S1155 with ERS S10: 20.8 and 8.8 °C. An S1155 without an
+    // ERS answers exception 1 on both. Opt-in like BT25: offered where pairing/Repair detection reads
+    // them, never sprouted on existing devices. BT22's band excludes a flat 0; BT23's cannot, since
+    // 0 °C is real outdoor air.
+    {address:   42, name: "measure_temperature.i42_ers_supply_air",  direction: Dir.In,  group: "ventilation", scale:  10, optIn: true, plausible: {min: 1, max: 60}, // Tilluft (AZ30-BT22)
+     info: {en: "Supply air temperature into the house after heat recovery (BT22), where an ERS is fitted", sv: "Tilluftstemperatur in i huset efter värmeåtervinning (BT22), där en ERS är monterad"}},
+    {address:  107, name: "measure_temperature.i107_ers_outdoor_air", direction: Dir.In,  group: "ventilation", scale:  10, optIn: true, plausible: {min: -50, max: 50}, // Uteluft (AZ30-BT23)
+     info: {en: "Outdoor air temperature entering the ERS (BT23), where an ERS is fitted", sv: "Uteluftstemperatur in i ERS (BT23), där en ERS är monterad"}},
     // Rad 11 Frånluft status
     // scale 100 is a unit conversion, not the register's factor (which is 1): the register
     // holds a 0..100 percentage, and Homey's official `fan_speed` expects a 0..1 fraction,

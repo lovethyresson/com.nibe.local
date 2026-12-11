@@ -4,7 +4,7 @@
 that touches attribution, the power sources, the role mapping or the COP accumulators — not on every build.
 The [README](../README.md) links here and carries the user-facing summary.
 
-Last reviewed against the code: **1.4.3**; hardware accuracy measurements below retain their original dates. 1.4.3 adds a debug-only delivered check (per-function counter vs the hourly *produced* log); see "Delivered counters are not always trustworthy" below. 1.3.7 removed the attribution debug logging (within-hour trace, shadow power source, shadow monitor, hourly energy-log and reconciliation lines, 3804 changes); the measurements below were taken with it. Attribution itself is unchanged.
+Last reviewed against the code: **1.6.0**, which changed the meter integration (elapsed time from a monotonic clock, and a new integration after a stretch of 0xFFFF answers; see "Missing readings and reconnects"). Hardware accuracy measurements below retain their original dates. 1.4.3 adds a debug-only delivered check (per-function counter vs the hourly *produced* log); see "Delivered counters are not always trustworthy" below. 1.3.7 removed the attribution debug logging (within-hour trace, shadow power source, shadow monitor, hourly energy-log and reconciliation lines, 3804 changes); the measurements below were taken with it. Attribution itself is unchanged.
 
 ## F-series production sources (1.3.6 test)
 
@@ -27,17 +27,17 @@ Unavailable sentinels, negative consumption and non-finite power values are reje
 integration. A summed source is usable only when every component is present; otherwise the
 allocator tries its next source. A poll without power resets the integration baseline, so the
 first recovered reading establishes a reference instead of bridging the gap. The same reset
-applies while the address answers only 0xFFFF to every register. Elapsed time comes from a
+applies while the address answers only 0xFFFF to every register (five or more reads, all all-ones). Elapsed time comes from a
 monotonic clock, so a correction of Homey's wall clock between two polls adds or removes no energy.
 
-Disconnects reset each function's produced-energy reference as well as the shared power
-reference. Energy delivered while disconnected is excluded from function COP, matching the
+Disconnects, and a stretch of 0xFFFF answers, reset each function's produced-energy reference as
+well as the shared power reference. Energy delivered while disconnected is excluded from function COP, matching the
 unobserved electricity interval. Existing accumulated meters and historical samples are retained;
 this fixes future samples rather than reconstructing historical gaps.
 
 COP and hot-water estimates are published after all readings for a poll have arrived. Missing
 required readings clear the derived value instead of combining old and new inputs. Polls have a
-30-second deadline, and results from retired connections cannot update live meters.
+30-second deadline (120 seconds on F-series), and results from retired connections cannot update live meters.
 
 ## The problem
 
@@ -79,10 +79,11 @@ flowchart TD
 ```
 
 The load-bearing property is the **winner-takes-all** step. Nothing is split proportionally and nothing is
-estimated, so the sum across the paired devices is the pump's own total *by construction*. Consequences:
+estimated, so the sum across the paired devices is the pump's own total *by construction*, as long as Main is paired.
+Without Main, idle draw and the draw of any unpaired function is counted nowhere. Consequences:
 
 - **Main is the remainder, not the total.** Main is charged when priority reads 10 and 3804 doesn't name an
-  active function otherwise, when the code is one we don't recognise, and when the function that *is* running
+  active function otherwise, when 1028 does not answer in that poll, when the code is one we don't recognise, and when the function that *is* running
   has no paired device. It is not "the whole pump" — the whole pump is the sum of all five.
 - **1028 can read idle while the pump is genuinely running something (0.9.14).** Confirmed live: three
   demand-driven heating cycles (degree minutes crossing the compressor-start threshold, real compressor draw,
@@ -95,8 +96,8 @@ estimated, so the sum across the paired devices is the pump's own total *by cons
   reading; an active one (20/30/40/60) is never touched — a live "More hot water" boost had 1028 and 3804 agree
   in the same poll, so there's no evidence to act on that direction. Absent on S2125, S320/S325 and S330/S332
   (per third-party register dumps) — a no-op there, same as 1028-only behaviour before this release.
-- **An unpaired function quietly folds into Main.** The app logs a warning the first time this happens per
-  app start, so it doesn't go unnoticed, but the energy still lands on Main.
+- **An unpaired function quietly folds into Main.** The app logs a warning, at most once every 5 minutes per
+  function, so it doesn't go unnoticed, but the energy still lands on Main.
 - **If neither power register answers, nobody is charged.** The meters stand still rather than guessing.
 - **The power source is 2305, the energy log's own reading**, with 2166 as fallback. 2305 exists on every
   S-series model, so all of them now integrate the same register — before 0.9.13 an S1155 used 2166 and an
@@ -217,7 +218,7 @@ lags the pump's hourly log by about an hour and quantises to 0.1 kWh steps. The 
 face — one function claiming more than the whole pump used — and a debt-based corrector built on it was
 backed out. Three independent measurements agree the real error is small and *negative*.
 
-At each `:00` the app still reads the pump's own per-function hourly figures and logs an attribution check
+At each `:00` the app still reads the pump's own per-function hourly figures and, with debug logging on, logs an attribution check
 against what the allocator credited. **It compares only — it never corrects the meter.** That is what
 produced the −0.8% figure, and it stays measurement-only until there is a reason to act on it.
 
@@ -229,9 +230,9 @@ With debug on, each function device now logs at every `:00` step what the hourly
 
 ## Known warts
 
-- **`meter_power.total` is titled "Total energy consumed" on every device**, including Main, where it holds
-  only the remainder. Homey applies `capabilitiesOptions` per capability id, not per role, so all five
-  devices share one title. Renaming it means a new capability id — an Insights log's display name is
+- **`meter_power.total` has a per-device title**: "Idle energy" on Main, where it holds only the remainder,
+  and "Energy used" on the function devices (`energyTitle()` in `lib/roles.ts`, set at pairing and at start).
+  The Insights log keeps the name it was first created with — an Insights log's display name is
   snapshotted the first time the id is ever added and can never be changed afterwards.
 - **The pump knows its current-hour energy and won't tell us.** Menu 3.1 shows a filling bar, but no Modbus
   register publishes it. Checked three ways: every "hour" title across all six model register maps, Nibe's

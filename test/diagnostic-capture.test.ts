@@ -93,10 +93,10 @@ test('S humidity and ERS candidates stay diagnostic: no capability, no Flow, nev
     assert.equal(new Set(names).size, names.length, 'candidate names are unique');
     const tableNames = new Set(sProfile.registers.map((r) => r.name));
     const tableAt = new Set(sProfile.registers.map((r) => `${r.direction}:${r.address}`));
-    // The deliberate overlaps are the table's own registers, never a copy: the wireless slots
-    // (opt-in, so often unpolled), 104 and 1037 (watched).
+    // The deliberate overlaps are the table's own registers, never a copy: the wireless slots and
+    // BT22/BT23 (opt-in, so often unpolled), 104 and 1037 (watched).
     const shared = sweep.registers.filter((r) => tableNames.has(r.name));
-    assert.deepEqual(shared.map((r) => r.address), [2800, 2802, 2804, 2806, 2808, 2810, 2812, 2814, 104, 1037]);
+    assert.deepEqual(shared.map((r) => r.address), [2800, 2802, 2804, 2806, 2808, 2810, 2812, 2814, 42, 107, 104, 1037]);
     for (const r of sweep.registers.filter((r) => !shared.includes(r))) {
         assert.ok(!tableAt.has(`${r.direction}:${r.address}`), `${r.name} does not duplicate a table address`);
         assert.ok(r.internal && r.noAction, `${r.name} is internal and not writable`);
@@ -105,9 +105,10 @@ test('S humidity and ERS candidates stay diagnostic: no capability, no Flow, nev
     }
     for (const r of sweep.watch)
         assert.ok(names.includes(r.name), `watched ${r.name} is also swept`);
-    // What the owner asked for: BT22/BT23, the humidity setpoint, every per-mode fan speed.
+    // What the owner asked for: BT22/BT23 (and their S735 candidate addresses), the humidity
+    // setpoint, every per-mode fan speed.
     const swept = new Set(sweep.registers.map((r) => r.address));
-    for (const address of [42, 107, 997, 998, 1021, 1022, 1023, 1024, 1025, 1038, 1039, 1040, 1041, 1042])
+    for (const address of [42, 107, 81, 82, 2138, 2139, 997, 998, 1021, 1022, 1023, 1024, 1025, 1038, 1039, 1040, 1041, 1042])
         assert.ok(swept.has(address), `${address} is swept`);
     // The HTS humidity slots follow the wireless temperature slots at +330 (S1156 CSV).
     assert.deepEqual(sweep.registers.filter((r) => r.name.includes('humidity_slot')).map((r) => r.address),

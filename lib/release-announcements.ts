@@ -13,7 +13,7 @@ export interface Announcement {
 
 // Opt in deliberately at release time. Keep only the latest announcement, never a backlog.
 export const CURRENT_ANNOUNCEMENT: Announcement | null = {
-    "id": "1.5.0-update",
+    "id": "1.6.0-update",
     "snippets": [
         {
             "driverIds": [
@@ -23,12 +23,12 @@ export const CURRENT_ANNOUNCEMENT: Announcement | null = {
                 "heating"
             ],
             "text": {
-                "en": "Your Heating thermostat can now follow one NIBE wireless room sensor, and on pumps with several zones you choose which zone it sets. Run Repair on your Nibe Heating device to set it up.",
-                "sv": "Termostaten på Värme kan nu följa en trådlös NIBE-rumsgivare, och på värmepumpar med flera zoner väljer du vilken zon den ställer in. Kör Reparera på din Nibe Värme-enhet för att ställa in det.",
-                "de": "Der Thermostat von Heizung kann jetzt einem NIBE-Funk-Raumfühler folgen, und bei Wärmepumpen mit mehreren Zonen wählst du, welche Zone er einstellt. Führe Reparieren auf deinem Nibe-Heizungsgerät aus, um es einzurichten.",
-                "nl": "De thermostaat van Verwarming kan nu één draadloze NIBE-ruimtesensor volgen, en op warmtepompen met meerdere zones kies je welke zone hij instelt. Voer Repareren uit op je Nibe Verwarming-apparaat om het in te stellen.",
-                "no": "Termostaten på Varme kan nå følge én trådløs NIBE-romføler, og på varmepumper med flere soner velger du hvilken sone den stiller inn. Kjør Reparer på Nibe Varme-enheten din for å sette det opp.",
-                "da": "Termostaten på Varme kan nu følge én trådløs NIBE-rumføler, og på varmepumper med flere zoner vælger du, hvilken zone den indstiller. Kør Reparer på din Nibe Varme-enhed for at sætte det op."
+                "en": "Your NIBE room units and wireless room sensors can now be their own devices, with temperature and humidity, in the room they are in. Add them under Add device → Nibe Live → Room sensor.",
+                "sv": "Nu kan dina NIBE-rumsenheter och trådlösa rumsgivare bli egna enheter, med temperatur och luftfuktighet, i rätt rum. Lägg till dem under Lägg till enhet → Nibe Live → Rumsgivare.",
+                "de": "Deine NIBE-Raumeinheiten und Funk-Raumfühler lassen sich jetzt als eigene Geräte anlegen, mit Temperatur und Luftfeuchtigkeit, im passenden Raum. Du findest sie unter Gerät hinzufügen → Nibe Live → Raumfühler.",
+                "nl": "Je NIBE-ruimte-units en draadloze ruimtesensoren kun je nu als losse apparaten toevoegen, met temperatuur en luchtvochtigheid, in de ruimte waar ze hangen. Ga naar Apparaat toevoegen → Nibe Live → Ruimtesensor.",
+                "no": "Nå kan NIBE-romenhetene og de trådløse romfølerne dine legges til som egne enheter, med temperatur og luftfuktighet, i rommet de står i. Du finner dem under Legg til enhet → Nibe Live → Romføler.",
+                "da": "Nu kan dine NIBE-rumenheder og trådløse rumfølere tilføjes som selvstændige enheder, med temperatur og luftfugtighed, i det rum de sidder i. Du finder dem under Tilføj enhed → Nibe Live → Rumføler."
             }
         }
     ]

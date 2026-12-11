@@ -1,7 +1,7 @@
 {
   "_comment": "This file is generated. Please edit .homeycompose/app.json instead.",
   "id": "com.nibe.local",
-  "version": "1.5.9",
+  "version": "1.6.0",
   "compatibility": ">=12.4.5",
   "sdk": 3,
   "platforms": [
@@ -5995,6 +5995,8 @@
         "spa_heating_influence_NIBE.h845_spa_heating_influence",
         "measure_temperature.i19_return_air",
         "measure_temperature.i20_supply_air",
+        "measure_temperature.i42_ers_supply_air",
+        "measure_temperature.i107_ers_outdoor_air",
         "fan_speed.h109_returnair_normal",
         "measure_enum_NIBE.i1037_return_fan_step",
         "fan_mode_NIBE.h104_fan_mode",
@@ -6669,6 +6671,26 @@
             "nl": "Ventilatielucht (BT21)",
             "no": "Avluft (BT21)",
             "da": "Afkastluft (BT21)"
+          }
+        },
+        "measure_temperature.i42_ers_supply_air": {
+          "title": {
+            "en": "Supply air (BT22)",
+            "sv": "Tilluft (BT22)",
+            "de": "Zuluft (BT22)",
+            "nl": "Toevoerlucht (BT22)",
+            "no": "Tilluft (BT22)",
+            "da": "Indblæsningsluft (BT22)"
+          }
+        },
+        "measure_temperature.i107_ers_outdoor_air": {
+          "title": {
+            "en": "Outdoor air (BT23)",
+            "sv": "Uteluft (BT23)",
+            "de": "Außenluft (BT23)",
+            "nl": "Buitenlucht (BT23)",
+            "no": "Uteluft (BT23)",
+            "da": "Udeluft (BT23)"
           }
         },
         "measure_temperature": {

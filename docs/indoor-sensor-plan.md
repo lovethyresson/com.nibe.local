@@ -1,6 +1,6 @@
 # Indoor temperature sources — implementation plan
 
-Historical design plan for 1.3.0. The implementation is merged and installed on the maintainer’s Homey. See docs/pairing.md and docs/FAQ.md for current behaviour; later UI decisions supersede review/save and timestamp proposals below. Wider hardware lifecycle acceptance and Store permission approval remain outstanding.
+Historical design plan for 1.3.0. The implementation is merged and installed on the maintainer’s Homey. See docs/pairing.md and docs/FAQ.md for current behaviour; later UI decisions supersede review/save and timestamp proposals below. Shipped live in 1.3.0 with the `homey:manager:api` permission. Hardware outage and recovery behaviour is still unmeasured.
 
 ## Scope and product model
 
@@ -9,7 +9,7 @@ Offer every supported, discovered pump source plus **Use Homey sensors**. That o
 one sensor or the equal-weight arithmetic average of multiple sensors. One sensor per floor
 therefore gives each floor equal influence. No automatic selection of household sensors.
 
-Keep the existing thermostat: desired temperature still writes zone 1 setpoint 2505. Sensor
+Keep the existing thermostat: desired temperature still writes the zone setpoint (zone 1, 2505, by default; any zone since 1.4.10). Sensor
 selection concerns measured temperature only. For a Homey feed, display the confirmed BT50 reading;
 show the selected sensors' computed value and the pump's zone average separately in diagnostics.
 Do not display a sent value as confirmed before effective readback. If the zone later combines

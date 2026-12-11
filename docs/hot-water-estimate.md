@@ -4,7 +4,7 @@
 any release that touches the formula, the calibration, the tank catalogue or the sensor mapping.
 [docs/FAQ.md](FAQ.md) carries the user-facing version and links here.
 
-Last verified against the code: **1.5.8**.
+Last verified against the code: **1.6.0**.
 
 ## The problem
 
@@ -92,7 +92,7 @@ in the daily log line (since 1.5.8), so a diagnostic report from another tank ca
 **Measured against a water meter**, 13.5 days on a VPB 200 (each day scored with B fitted on the
 other days):
 
-| | Interpolated (1.1 – 1.5.7) | Sharp border (1.5.8) |
+| | Interpolated (1.2.0 – 1.5.7) | Sharp border (1.5.8) |
 |---|---|---|
 | Error across a draw that passes BT6 | 72.5 L | **13.9 L** |
 | Error just before a hot water run | 64.6 L | **21.8 L** |
@@ -100,7 +100,7 @@ other days):
 
 ### What the interpolated model got wrong
 
-From 1.1 to 1.5.8 the front was interpolated linearly between the two sensors. That counted the
+From 1.2.0 to 1.5.7 the front was interpolated linearly between the two sensors. That counted the
 water between them as lukewarm, so a draw barely moved the figure until BT6 had gone cold, and then
 it read 25–65 L until the next run while the tank still held 80–170 L of hot water.
 
@@ -126,9 +126,10 @@ Both are fixed by interpolating rather than lumping, measured on the same trace:
 | Step as BT7 crosses 40 °C | **61.5 L → 0** | 0.9 L → 0 |
 | VPB 200 uniform at 50 °C | 229.3 L | 229.3 L ✓ |
 
-It also deletes the guessed upper-share constant, which was the largest single source of error in
+It also deleted the guessed upper-share constant, which was the largest single source of error in
 the whole feature (moving it 0.25 → 0.45 swung the answer ~57 %), and with it the entire
-charge-cycle calibration that existed only to measure that share.
+charge-cycle calibration that existed only to measure that share. The sharp-border model (1.5.8)
+later brought back one measured share, B.
 
 **Reaching zero is correct, not a failure.** Once the hottest water in the tank is below 40 °C there
 is genuinely no 40 °C shower left in it. What was wrong before was arriving there in one jump.
@@ -220,9 +221,10 @@ and would permanently suppress the learned figure.
 
 ## The pairing and repair picker
 
-A card headed **Hot water tank**: a one-line explanation, a dropdown, and a compact
-"cold water coming in" row. "Work it out for me (recommended)" is first and selected by default;
-"Other tank…" is last and reveals a labelled litres field. Since 1.3.0, both pairing and Repair place this picker in **Hot Water Setup**, reached from
+A block headed **Hot water tank**: a dropdown with a one-line hint under it. "Don't estimate hot
+water" is first and selected by default; "Other tank…" is last and reveals a labelled litres field.
+The inlet temperature is not asked for. A catalogue tank chosen at pairing is stored as its id; since
+1.6.0 the device fills in its volume from the catalogue at start. Since 1.3.0, both pairing and Repair place this picker in **Hot Water Setup**, reached from
 Device Setup after feature selection. The tank catalogue and choices are unchanged.
 
 Verified in a browser at 375 px and 400 px, light and dark, English and Swedish, including the

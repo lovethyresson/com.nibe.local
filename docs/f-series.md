@@ -114,8 +114,8 @@ F-series register data, not a mapping specific to this volunteer's gateway.
 ## Available functions and current limits
 
 Heating, hot water, pool, cooling and solar use the same function-device structure as S-series.
-Ventilation is grouped with Heating; compressor diagnostics, electrical readings, runtime
-statistics and F-series alarms belong on Main. Missing accessories that return a steady zero
+Ventilation, compressor diagnostics, electrical readings, runtime statistics and F-series
+alarms belong on Main. Missing accessories that return a steady zero
 are not enough to recommend Pool, Cooling or Solar. Solar may be detected at night from a
 positive lifetime generation counter; a new, inactive system may need manual selection.
 

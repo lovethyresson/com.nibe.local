@@ -3,14 +3,15 @@
 **Source of truth for what happens between "Add device" and a working device.** Update before a release that
 changes detection, the pairing views or how a selection is stored.
 
-Last verified against the code: **0.9.15**.
+Last verified against the code: **1.6.0**.
 
 ## The flow
 
 ```mermaid
 flowchart TD
-    A["Add device → Nibe S-Series"] --> B{"Find the pump"}
-    B -- "autodetect" --> B1["Sweep the Homey's /24 for port 502<br/>verify each responder by reading input register 1"]
+    A["Add device → Nibe S-Series"] --> A1["Update your heat pump first<br/>firmware step, since 1.4.5"]
+    A1 --> B{"Find the pump"}
+    B -- "autodetect" --> B1["Sweep the Homey's subnet for port 502 (up to a /22, larger ones clamped to its /24)<br/>verify each responder by reading input register 1"]
     B -- "manual" --> B2["IP typed by hand"]
     B1 --> C
     B2 --> C["Detection — 5 passes over ~30 s"]
@@ -18,10 +19,11 @@ flowchart TD
     D --> E{"Any register whose<br/>own address never answered?"}
     E -- "yes, and it declares alternates" --> F["Try each alternate once, in order<br/>accept the first inside the register's band"]
     E -- "no" --> G
-    F --> G["Recommend feature groups<br/>moved → moving · sane value → plausible · silent → unsupported"]
+    F --> G["Recommend feature groups (opt-in registers do not count)<br/>moved → moving · sane value → plausible · silent → unsupported"]
     G --> H["Choose devices & features<br/>groups pre-checked from the recommendation"]
     H --> I["Capabilities that read nothing are unticked<br/>as per-capability overrides"]
-    I --> J["Create one device per role<br/>capabilities + store.selection"]
+    I --> I1["Device Setup: Heating Setup, Hot Water Setup<br/>then review, with the analytics consent box"]
+    I1 --> J["Create one device per role<br/>capabilities + store.selection"]
     J --> K["selection = groups + overrides + addresses"]
 ```
 
@@ -57,7 +59,7 @@ Two different situations need this, and only one is predictable from Nibe's regi
 | | what happens on the wire | example |
 |---|---|---|
 | **(a) relocation** | the primary doesn't answer; the register lives elsewhere on that model | heating medium pump speed at **1636** instead of 1102 on the S330/S332 |
-| **(b) present but dead** | the primary answers, always with the not-available sentinel | room temperature on the **S735**: 111 is documented and empty, 26 is undocumented and correct |
+| **(b) present but dead** | the primary answers, always with the not-available sentinel | room temperature on the **S735** before 0.9.13, when 111 was the primary: 111 is documented and empty, 26 is undocumented and correct. Room temperature is a `sources` register now (see below) |
 
 **Case (b) is why a model-code lookup table cannot replace this.** Only reading the pump finds it. It is also
 why model identification stays *reporting* — the type code and firmware are shown in Main's settings and in
@@ -105,16 +107,18 @@ How it behaves:
   average — 23.5" rather than leaving a bare "Indoor temperature" that says nothing about where the number
   comes from. The address is recorded in `addresses` either way, which is what keeps the S735 working, where
   only 26 answers;
-- **two or more** become a radio group under that capability, in both the pairing device picker
-  (`assets/pair/devices.js`) and the repair features view (`assets/pair/features.js`). Each option shows what
+- **two or more** become a radio group in Heating Setup's temperature-source step, built by
+  `renderSources()` in `assets/pair/devices.js` (pairing) and `assets/pair/features.js` (Repair) and shown
+  by `NibeSetup` in `assets/pair/setup.js`. Each option shows what
   that address actually read, because "23.5" vs "18.1" is the only thing that distinguishes them to a human.
 
 Since 1.4.11 the indoor-temperature candidates also include the **wireless room sensor slots**, input
 2800..2814 (step 2). Their order matches neither the zones nor menu 5.4 (Pro-Z's S1156: the sensor listed
 second in both is in the first slot), so the view labels every slot just "Wireless room sensor" and the
-live reading identifies it (`nibeSourceLabel()` in `assets/pair/setup.js`). The same slots are opt-in rows on
-Heating: `optIn` registers are off unless an override turns them on, which pairing and Repair set only where
-detection read a room temperature.
+live reading identifies it (`nibeSourceLabel()` in `assets/pair/setup.js`). From 1.4.11 to 1.5.6 the same eight slots
+were opt-in rows on Heating. Since 1.5.7 they are `retired`: pairing never offers them, Repair lists one
+only while it is on, and Heating drops it at the next app start once the slot has a Room sensor device
+(`dropMovedSensors()`). See [room-sensor-devices-plan.md](room-sensor-devices-plan.md).
 
 The thermostat setpoint is the second `sources` register (1.4.10): zone setpoints 2505..2583, step 2, in
 menu 1.3.4's order. An unconfigured zone reads a flat 0, which `altPlausible` rejects, so only real zones are
@@ -230,7 +234,7 @@ before — resolution never happens behind the user's back on a running device.
 ## Capability order — the picker decides it, not the manifest
 
 A device renders its **stored** capability array, in order. That array is written once, at pairing, from
-what the features view submits — so `candidateGroups()` in `driver.ts`, which builds the per-group lists the
+what the pairing device picker (`assets/pair/devices.js`) submits — so `candidateGroups()` in `lib/driver.ts`, which builds the per-group lists the
 picker shows, is what fixes the order. `deviceTemplate` and the order in `driver.compose.json` do not reach
 a paired device; the picker's list overwrites both. Both places sort by `displayOrder` for that role, and
 both need to, but only the picker's ordering is observable.
@@ -283,14 +287,14 @@ unchanged readings are sent again every cycle, regardless of their age. Legacy s
 `maxAgeMinutes` fields are ignored and removed when the configuration is next saved.
 No source is silently omitted.
 
-Failures pause delivery, retain the persisted configuration for retry, warn the device and notify
-once per outage. On app restart the persisted active configuration resumes. Failed replacements
+A failed cycle is logged and retried 30 s later, and the persisted configuration is kept. The device
+warning and one timeline notification come only after the feed has failed for 5 minutes
+(`INDOOR_ALERT_AFTER_MS`, since 1.4.8); a success re-arms them. On app restart the persisted active configuration resumes. Failed replacements
 retain the previous active selection. Returning to NIBE requires the user to restore zone control
 and the app to read external BT50 disabled before stopping; the saved original measurement source
 is restored. Deleting the Heating device or losing Homey stops the feed and still requires manual
 pump recovery. There is no proven automatic fallback on this firmware.
 
-The broad `homey:manager:api` permission is necessary for the sensor browser. Store-policy acceptance
-and hardware outage/recovery testing remain release gates; publish-level manifest validation does
-not settle either. The code is a local test candidate, not evidence that the 30-second cadence,
-wireless sensor reporting policies, or unattended failure recovery have passed live acceptance.
+The broad `homey:manager:api` permission is necessary for the sensor browser. The feed has been live
+since 1.3.0. Still unmeasured: how long the pump tolerates a stale BT50 before its own alarm, and
+recovery after a hub outage.

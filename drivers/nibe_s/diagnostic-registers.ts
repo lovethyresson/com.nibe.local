@@ -50,15 +50,25 @@ const ventilationConfig: Register[] = [
     ])
 ];
 
-// The ERS's other two sensors (the table has BT20/BT21 at 19/20), and NIBE's own humidity
-// control: a writable setpoint (997) would let Homey move it by season while the pump regulates.
+// BT22/BT23 are in the table since 1.6.0 (42/107), swept by reference like 1037: they are opt-in,
+// so a pump whose owner never ran Repair never polls them. The S735 CSV lists the pair at 81/82
+// (AZ2) and 2138/2139 (AZ20) instead; swept here until a capture shows which one answers, and
+// what an S735 without a supply air module returns there.
 const ersSensors: Register[] = [
-    {address: 42, name: 'diagnostic_NIBE.i42_supply_air_bt22', direction: Dir.In, group: 'ventilation', scale: 10,
-     noAction: true, internal: true, info: info('Supply air temperature (AZ30-BT22)', 'Tilluftstemperatur (AZ30-BT22)')},
-    {address: 107, name: 'diagnostic_NIBE.i107_outdoor_air_bt23', direction: Dir.In, group: 'ventilation', scale: 10,
-     noAction: true, internal: true, info: info('Outdoor air temperature at the ERS (AZ30-BT23)', 'Uteluftstemperatur vid ERS (AZ30-BT23)')}
+    registers.find((r) => r.address === 42 && r.direction === Dir.In)!,
+    registers.find((r) => r.address === 107 && r.direction === Dir.In)!,
+    ...([[81, 'az2'], [2138, 'az20']] as const).map(([address, unit]): Register => ({
+        address, name: `diagnostic_NIBE.i${address}_supply_air_bt22_${unit}`, direction: Dir.In, group: 'ventilation',
+        scale: 10, noAction: true, internal: true,
+        info: info(`Supply air temperature, S735 candidate (${unit.toUpperCase()}-BT22)`, `Tilluftstemperatur, S735-kandidat (${unit.toUpperCase()}-BT22)`)})),
+    ...([[82, 'az2'], [2139, 'az20']] as const).map(([address, unit]): Register => ({
+        address, name: `diagnostic_NIBE.i${address}_outdoor_air_bt23_${unit}`, direction: Dir.In, group: 'ventilation',
+        scale: 10, noAction: true, internal: true,
+        info: info(`Outdoor air temperature, S735 candidate (${unit.toUpperCase()}-BT23)`, `Uteluftstemperatur, S735-kandidat (${unit.toUpperCase()}-BT23)`)}))
 ];
 
+// NIBE's own humidity control: a writable setpoint (997) would let Homey move it by season while
+// the pump regulates.
 const humidityControl: Register[] = [
     {address: 997, name: 'diagnostic_NIBE.h997_humidity_setpoint', direction: Dir.Out, group: 'ventilation',
      noAction: true, internal: true, info: info('Humidity set point, %RH (30..90)', 'Börvärde fukt, %RH (30..90)')},

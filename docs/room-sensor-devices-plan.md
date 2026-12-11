@@ -1,6 +1,6 @@
 # Room sensors as their own devices: plan
 
-Status: built 2026-12-09, released in 1.5.7 (test channel only; the hardware tests under "Order of work" are still open). Heating's indoor-temperature sources stay at 8 slots for now. Decided: a Room sensor driver with its own pairing view; migration happens only in its Add flow. Supersedes nothing; `docs/indoor-sensor-plan.md` (1.3.0)
+Status: built 2026-12-09; test releases 1.5.7 and 1.5.9; live in 1.6.0. Still untested on hardware: slot stability when a unit is added, removed or the pump restarts (see "Order of work"). Heating's indoor-temperature sources stay at 8 slots. Decided: a Room sensor driver with its own pairing view; migration happens only in its Add flow. Supersedes nothing; `docs/indoor-sensor-plan.md` (1.3.0)
 is about feeding Homey sensors *into* the pump and stays as it is.
 
 ## Why
@@ -106,8 +106,9 @@ register exports name the slot by the unit that sits in it (S1156 export: `2800 
 - **Device class `sensor`**, set in the sensor driver's compose file.
 - **Capabilities, all official types:**
   - `measure_temperature` (bare) — what Homey's zone climate and the device tile read.
-  - `measure_humidity` (bare) — added only if `slot + 330` returns a value at pairing/repair.
-  - Nothing else. No `onoff`, no settings beyond the shared Advanced ones.
+  - `measure_humidity` (bare) — always present, since only slots whose humidity answers are offered.
+  - Nothing else. No `onoff`. One read-only setting, the pump's IP address. Both capabilities show
+    one decimal (1.5.9).
 - **No custom Flow cards.** Homey's own "Temperature changed / is above", "Humidity changed / is
   above" work on official capabilities. Our generic register cards should *not* offer sensor
   devices (they have no register-table entries of their own).
@@ -129,7 +130,7 @@ Privacy settings; and the generic Flow cards without a capability filter would l
 
 A second driver avoids all of it:
 
-- **`lib/sensor-device.ts`** (~80 lines): `PumpConnection.get(host, sProfile, transport)` (same
+- **`lib/sensor-device.ts`**: `PumpConnection.get(host, sProfile, transport)` (same
   profile object, or `get()` throws), `attach(this)`, two synthetic registers named
   `__sensor.<address>` (unique names: `unionRegisters()` keys by name, and a sensor register called
   `measure_temperature` would overwrite Heating's), `onRegisterRaw` → `setCapabilityValue`, and an
@@ -156,7 +157,7 @@ A second driver avoids all of it:
 ## Pairing (the sensor driver)
 
 One custom view of our own, `drivers/nibe_s_sensor/pair/sensors.html`, built the way the existing
-screens are: `pair.css` plus the shared `NibeSetup` pieces in `assets/pair/setup.js` (title through
+screens are: `pair.css` and the setup screens' CSS classes, with its own script `assets/pair/sensors.js` (title through
 `Homey.setTitle`, intro line in `.pair-hero.setup-hero`, content in `.setup-shell`, `Back` in
 `.setup-navigation`). The sensor list copies the look of Homey's own `list_devices` screen, read
 from the Homey web app on 2026-12-09: tiles with the device icon, the name at the bottom, a round
@@ -182,6 +183,7 @@ the check, because nothing stops an owner from choosing Room sensor before they 
 | No slot with humidity | A dashed sensor with a red + badge. "No room sensors found. Connect one in menu 5.4 on your heat pump." No button. |
 | Sensors on Heating today | An explainer screen first, before the list (below). Skipped when no listed sensor is on Heating. |
 | Sensors found | One card per slot with humidity that isn't a device yet: name, live reading, checkbox. |
+| All found sensors already added | A sensor with a blue check. "All room sensors are added." No button. |
 
 Add works as `devices.html` does today: `Homey.createDevice()` per checked sensor, then
 `Homey.done()`. What Homey shows after that is Homey's flow, not ours, so the view does not ask for
@@ -251,8 +253,8 @@ What exists today on a Heating device:
 2. Heating's own `measure_temperature` with `addresses.measure_temperature` pointing at a wireless
    slot (jppun: 2808). That is "which sensor the pump regulates on".
 
-**(2) is untouched.** Heating keeps its indoor-temperature source and the `sources` choice; extend
-that list from 8 to 40 slots. "What the pump regulates on" and "the temperature in the bathroom"
+**(2) is untouched.** Heating keeps its indoor-temperature source and the `sources` choice. The
+list stays at 8 slots; extending it to 40 was not built. "What the pump regulates on" and "the temperature in the bathroom"
 are different questions.
 
 **(1) moves when the owner adds the sensor:**
@@ -261,7 +263,7 @@ are different questions.
    the slot checked, with "Moves from Heating" under its name. No Flow scan: knowing their
    Flows is the owner's job (maintainer, 2026-12-08).
 2. Once a sensor device exists for a slot, Heating drops that slot's capability at its next
-   `syncCapabilities()` (`migrateSelection()` strips the override). Not before, so nothing is lost
+   `syncCapabilities()` (`dropMovedSensors()` removes the override, run from Heating's and the sensor's `onInit`). Not before, so nothing is lost
    if the owner closes the flow. An unchecked sensor stays on Heating.
 
 New owners never see the per-slot capabilities: Heating no longer offers them. Owners who never
@@ -285,7 +287,10 @@ Also:
 
 ## Order of work
 
-1. **Tests on real hardware** (blocking):
+Steps 2–5 are done: built 2026-12-09, test release 1.5.7 (tested by jppun, both units paired with
+readings matching myUplink), live in 1.6.0. Step 1 did not block the build and is still open.
+
+1. **Tests on real hardware** (still open after release):
    - Slot stability with the owner's two units: connect a second unit, restart the pump, remove a
      unit; check the first unit's slot each time.
    - Own pump 31 % vs myUplink 37 %: hand-warm test on 2820/3150.

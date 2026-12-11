@@ -1,7 +1,7 @@
 # dev/ — maintainer tools (not shipped)
 
-This directory is excluded from the built Homey app (see `.homeyignore`). Two of the tools here
-are about `registers.ts`; the rest are **probes** — read-only scripts that answer one question
+This directory is excluded from the built Homey app (see `.homeyignore`). Some tools here
+maintain the register and alarm tables; the rest are **probes** — read-only scripts that answer one question
 each against a live pump, written when reasoning from the register table had already produced a
 wrong answer.
 
@@ -19,13 +19,13 @@ its connection while a probe runs** and reconnects by itself afterwards.
 | `probe-power.mjs` | what input 2727 "Current power" actually reports |
 | `probe-power-split.mjs` | should per-function energy integrate 2166 or 2305 |
 | `probe-energylog.mjs` | what the energy-log block (2283-2305) means, and can it replace the allocator |
-| `analyse-energylog.mjs` | hour by hour, does the pump's own per-function split add up to its own total (reads a `homey app run` log, not the pump) |
+| `analyse-energylog.mjs` | hour by hour, does the pump's own per-function split add up to its own total (reads a `homey app run` log, not the pump; works only on logs from 1.3.6 or earlier, since 1.3.7 removed the hourly energy-log lines it parses) |
 | `hw-estimate-bench.mjs` | which hot water (V40) model matches a house water meter and run energy (reads a 1-minute tank trace, not the pump); see `tasks/hotwater-estimate-bench.md` |
 
 **Why these are probes and not registers.** A probe reads things the app has no reason to poll —
 configuration, permits, ladders, alternate addresses. Adding a register to answer a one-off
 question puts a permanent capability on every user's device to settle a question that was asked
-once. Three of the six above refuted a hypothesis that had already been argued from the CSVs and
+once. Three of the probes above refuted a hypothesis that had already been argued from the CSVs and
 sounded right; that is what they are for.
 
 ## audit-registers.mjs
@@ -104,7 +104,7 @@ open-source register libraries all list the alarm register with no enum.
 node dev/fetch-alarms.mjs
 ```
 
-**The two series use different numbering.** 301 codes exist in both lists and 300 of them mean
+**The two series use different numbering.** 284 codes exist in both lists and all but one of them mean
 different things (438 = "lost connection to wireless device" on S, "temporarily overheated
 inverter" on F; 163 = "incorrect phase sequence" on S, "high condenser in temperature" on F).
 Each profile therefore names its own series (`alarm: {series: 's'}`) and the lookup is
@@ -117,7 +117,7 @@ verbatim and link to the source rather than machine-render it).
 English is produced by phrase substitution over the `DICTIONARY` in the script, with
 hand-written entries in `dev/alarm-en.json` for the Swedish compound nouns it can't reach.
 The script prints anything that still looks Swedish; **the S-series list is clean, the
-F-series still has ~112 titles to translate** — do that when the F driver lands.
+F-series still has about 110 titles to translate**, although the F driver shipped in 1.3.2.
 
 ### F-series register audit
 

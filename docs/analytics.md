@@ -13,7 +13,7 @@ without reading the whole codebase, which is the exact question this file exists
 > This file keeps the privacy prose, the consent flow, and the call sites; it does not get to invent
 > a name.
 
-Last verified against the code: **1.1.1**.
+Last verified against the code: **1.6.0** (events, properties, call sites and the consent flow).
 
 ## Why there is any of this
 
@@ -50,11 +50,13 @@ flowchart TD
     I -. "on withdrawal" .-> K["Gate closes + amplitude.setOptOut(true)<br/>queued events dropped, not flushed"]
 ```
 
-- **Opt-in, unticked by default.** The checkbox is on the pairing device picker
-  ([`drivers/nibe_s/pair/devices.html`](../drivers/nibe_s/pair/devices.html)), directly above the Add
+- **Opt-in, unticked by default.** The checkbox is on the final review step of pairing
+  (`pair/devices.html` of both pump drivers), directly above the Add
   button, so it is the last thing read before committing rather than a banner to click past.
-- **Revocable without deleting or repairing anything.** Any device's settings → **Privacy**, with
-  the full "sent / never sent" list as the field's hint. It moved here from the app-settings page in
+- **Revocable without deleting or repairing anything.** Any S-series pump device's settings → **Privacy**, with
+  the full "sent / never sent" list as the field's hint. F-series (experimental) and Room sensor
+  devices carry no Privacy setting: on an F-only install the only way to withdraw is to untick the
+  box in a later pairing run. It moved here from the app-settings page in
   1.2.0 for exactly the reason that page states about headings, taken one step further: a consent
   switch nobody can find is not a consent switch, and essentially nobody navigates to More → Apps →
   Nibe Live → Configure. Device settings are two taps from the tile.
@@ -66,8 +68,10 @@ flowchart TD
 - **Withdrawal is immediate**, not next-boot. `app.ts` listens on `homey.settings.on('set')`, so the
   gate closes and the SDK is opted out on the next event. Both UIs write the same `analytics_consent`
   setting, so either reflects the other.
-- **Granting is also immediate** — ticking during pairing enables tracking in time to record that same
-  pairing run. That is why one pairing run is enough to verify the pipeline.
+- **Granting is also immediate**, but the box is answered on the last pairing step, after detection.
+  A first pairing records the Add click, the added devices and the install profile. Its
+  `Completed Detection` and detect-view clicks are not recorded; `mode: pair` detections come only
+  from installs that had already consented (a second pump, a re-pair). Repair is unaffected.
 
 ### Where the data goes
 
@@ -129,7 +133,7 @@ This list is as load-bearing as the event table. Adding anything here is a decis
 
 ## The events
 
-Ten names with rich properties, rather than one event name per Flow card. There are 37 action cards
+Ten names with rich properties, rather than one event name per Flow card. The S-series has over 50 action cards
 alone; a name each would produce a taxonomy nobody can use.
 
 The three Flow events are named after **Homey's own WHEN / AND / THEN wording**, not Amplitude's
@@ -139,15 +143,15 @@ Flow it refers to. (They were briefly called `Fired Flow Trigger`, `Evaluated Fl
 
 | Event | Fires when | Properties | Call site |
 | --- | --- | --- | --- |
-| `Started App` | App boots | `app_version` | [`app.ts:17`](../app.ts) |
-| `Clicked Button` | Any manual click in a **pairing or repair** view | `view`, `button` | [`lib/driver.ts:240`](../lib/driver.ts) via `track_ui` |
-| `Changed Capability` | A slider/toggle moved from outside the app — tile, mobile app, web API — **after** the write succeeds | `capability`, `role` | [`lib/device.ts:581`](../lib/device.ts), mirror at `:605` |
-| `Ran THEN Card` | Any of the 34 per-register cards or the 3 generic ones runs | `card`, `register`, `role`, `ok` | [`lib/driver.ts:116`](../lib/driver.ts) |
-| `Checked AND Card` | Any of the 5 condition cards is evaluated | `card`, `register`, `role`, `ok`, `result`¹ | same wrapper |
-| `Fired WHEN Card` | A trigger actually fires | `card`, `register`, `role` — **never the value** | [`lib/device.ts:231`](../lib/device.ts), priority at `:646` |
-| `Raised Alarm` | A new alarm appears (not one already standing at startup) | `code` | [`lib/device.ts:729`](../lib/device.ts) |
-| `Completed Detection` | A detection pass finishes **or fails**, in pairing or repair | `mode`, `found_nothing`, `registers_total`; `registers_responded`, `groups_recommended`² | [`lib/driver.ts:249`](../lib/driver.ts), failure path at `:276` |
-| `Changed Device Set` | A device is added, removed, or reconfigured via Repair | `action`, `role`; `groups_enabled`³ | [`lib/device.ts:1102`](../lib/device.ts), `:1108`, [`lib/driver.ts:1008`](../lib/driver.ts) |
+| `Started App` | App boots | `app_version` | [`app.ts:18`](../app.ts) |
+| `Clicked Button` | A click on one of the five buttons listed under Notes | `view`, `button` | [`lib/driver.ts:260`](../lib/driver.ts) via `track_ui` |
+| `Changed Capability` | A slider/toggle moved from outside the app — tile, mobile app, web API — **after** the write succeeds | `capability`, `role` | [`lib/device.ts:1094`](../lib/device.ts), mirror at `:1116` |
+| `Ran THEN Card` | Any per-register action card or one of the 3 generic ones runs | `card`, `register`, `role`, `ok` | [`lib/driver.ts:132`](../lib/driver.ts) |
+| `Checked AND Card` | Any condition card is evaluated, except `hotwater_volume_below`⁵ | `card`, `register`, `role`, `ok`, `result`¹ | same wrapper |
+| `Fired WHEN Card` | A trigger actually fires | `card`, `register`, `role` — **never the value** | [`lib/device.ts:516`](../lib/device.ts), `.changed` at `:553`, priority at `:1189`, hot water at `lib/driver.ts:518` |
+| `Raised Alarm` | A new alarm appears (not one already standing at startup) | `code` | [`lib/device.ts:1342`](../lib/device.ts) |
+| `Completed Detection` | A detection pass finishes **or fails**, in pairing or repair | `mode`, `found_nothing`, `registers_total`; `registers_responded`, `groups_recommended`² | [`lib/driver.ts:273`](../lib/driver.ts), failure path at `:305` |
+| `Changed Device Set` | A device is added, removed, or reconfigured via Repair | `action`, `role`; `groups_enabled`³ | [`lib/device.ts:1888`](../lib/device.ts), `:1895`, [`lib/driver.ts:1412`](../lib/driver.ts) |
 | `Lost Connection` | An established connection drops unexpectedly. Failed reconnect attempts during the same outage are not events (they were before 2026-09-24, one per retry) | `cause` (`watchdog` / `socket_close`); `dead_polls`⁴ | [`lib/connection.ts`](../lib/connection.ts) `onClose()` |
 
 ¹ `result` is present **only on success**. When the run listener throws, the event carries `ok: false`
@@ -157,7 +161,9 @@ assumes every `Checked AND Card` has a `result`.
 both are omitted rather than sent as zero — see the note below.
 ³ Only with `action: 'reconfigured'`. The `added` and `removed` events come from the device's own
 `onAdded`/`onDeleted` and carry `action` and `role` only.
-⁴ Only with `cause: 'watchdog'`. A `socket_close` has no poll count to report.
+⁴ Only with `cause: 'watchdog'`, and only when consecutive empty polls tripped it. A poll that overran
+its deadline also reports `watchdog`, without `dead_polls`. A `socket_close` has no poll count to report.
+⁵ `hotwater_volume_below` is registered outside the `tracked()` wrapper and emits nothing.
 
 ### Property glossary
 
@@ -169,7 +175,7 @@ These descriptions are also set on the properties in Amplitude itself, so the UI
 | `app` | **Which Homey app sent this** — `com.nibe.local`, `com.homevolt.local`, … Present on *every* event, merged in at the `track()` choke point from `manifest.id`. One Amplitude project serves several apps; this is what separates them. Filter on it in any chart that is about one product. |
 | `role` | **Which pump function this happened on** — `main`, `heating`, `hotwater`, `pool`, `cooling`, `solar`. The headline dimension: it is what makes "was this run on Heating or on Hot water?" answerable. `unknown` means the device could not be read and is a bug, not a real function. |
 | `card` | The Homey Flow card id — generic (`set_numeric_value`) or per-register (`target_temperature.h59_hotwater_start.set`). |
-| `register` | The Modbus register acted on, named as its capability. The `i`/`h` prefix is the address type: `i` = input (read-only sensor), `h` = holding (writable setting). |
+| `register` | The Modbus register acted on, named as its capability. `priority_changed` sends the literal `priority`; `hotwater_volume_dropped_below` sends none. The `i`/`h` prefix is the address type: `i` = input (read-only sensor), `h` = holding (writable setting). |
 | `ok` | Whether the card's run succeeded. `false` = it threw, usually because the model lacks that register or the value was out of range. A card with a high false rate is a model-compatibility bug. |
 | `result` | What an AND card evaluated to — i.e. whether the Flow carried on past that row. Absent when `ok: false`: a listener that threw evaluated nothing. |
 | `view` / `button` | Which web view, and which button in it. |
@@ -203,18 +209,25 @@ pairs:
 
 The views run inside Homey's app, not in the app process, so they can never reach the SDK. They report
 via `Homey.emit('track_ui', …)` to a handler in the driver
-([`assets/pair/detect.js:64`](../assets/pair/detect.js), [`devices.js:256`](../assets/pair/devices.js),
-[`features.js:202`](../assets/pair/features.js) and `:233`).
+([`assets/pair/detect.js:64`](../assets/pair/detect.js), [`devices.js:282`](../assets/pair/devices.js),
+[`features.js:213`](../assets/pair/features.js) and `:265`). The firmware, IP address, Device Setup
+and Room sensor views emit nothing.
+
+**Room sensor devices** (`nibe_s_sensor`, 1.5.7) send nothing: no event on add or remove, no entry
+in `roles` or `role_count`, and their pairing view has no consent box.
 
 **`Ran THEN Card` / `Checked AND Card`** come from a single `tracked()` wrapper applied at the
-seven `registerRunListener` sites in [`lib/driver.ts`](../lib/driver.ts), **not** card by card — so a card
-added later is instrumented by construction rather than by remembering. A failed run is tracked with
+seven `registerRunListener` sites in [`lib/driver.ts`](../lib/driver.ts), **not** card by card — so a
+per-register card added later is instrumented by construction rather than by remembering. A card
+registered outside those sites is not: `hotwater_volume_below` is the one today. A failed run is tracked with
 `ok: false` and the error is rethrown untouched: an action failing because the model lacks that register
 is precisely the signal worth having.
 
 **`Fired WHEN Card`** is bounded by how `checkTrigger` works: it fires only for **bool and enum**
-registers (18 + 7 = 25 of the table's 120), plus a register with its own `<name>.changed` card
-(`checkChangedTrigger`): operating mode (237), fan mode (1037) and heat curve displacement (30).
+registers (about 25 of the table's 134), plus a register with its own `<name>.changed` card
+(`checkChangedTrigger`): operating mode (237), return fan step (1037) and heat curve displacement (30).
+The writable fan mode (104, since 1.5.6) has no `.changed` card; as an enum it fires the generic
+`capability_changed` only.
 All three move in steps, so each fires once per change. Never give a `.changed` card to an analog
 register. The generic `capability_changed` card is deprecated in their favour but still fires for
 existing Flows, so a change to 237 or 1037 is tracked under both card names.
@@ -230,7 +243,7 @@ actually crosses the threshold a user configured. So the count means "a Flow fir
 the event name claims, and is naturally rare.
 
 Note this card carries **no `register`** — there is no register behind it. The property is optional
-on this event for exactly that reason. The other 95 — the continuous analog values polled every
+on this event for exactly that reason. The other hundred or so — the continuous analog values polled every
 10 s, temperatures and degree-minutes and watts — emit nothing at all. This is why "track every Flow
 call" is a few hundred events a day rather than the ~250k/day a naive reading of the poll loop would
 suggest. **If `checkTrigger` ever starts firing for analog registers, this event becomes a firehose** —
@@ -324,8 +337,10 @@ but can never reject into the caller.
 
 **To remove analytics entirely:** delete `lib/analytics.ts`, drop `@amplitude/analytics-node` from
 `package.json`, and remove the `track`/`initAnalytics`/`refreshConsent` imports and call sites listed in
-the tables above. The consent UI in `devices.html` and `settings/index.html` and the six locale keys
-(`pair.devices.analytics`, `pair.devices.analytics_desc`) go with it.
+the tables above. The consent UI goes with it: the consent block in both pump drivers' `pair/devices.html`, its handling
+in `assets/pair/devices.js` and `assets/pair/setup.js`, the `analyticsConsent` setting in
+`drivers/nibe_s/driver.compose.json`, and the locale keys `pair.devices.analytics` and
+`pair.setup.analytics_*`.
 
 ## Sharp edges
 

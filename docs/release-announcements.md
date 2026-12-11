@@ -29,6 +29,20 @@ Notification errors are logged and retry on the next app start. Delivery and set
 an atomic transaction: a crash after Homey accepts a notification but before its ID is saved can repeat it.
 This is a timeline entry; phone push behavior follows Homey's notification settings.
 
+## Announcement in 1.6.0
+
+The active `1.6.0-update` replaces `1.5.0-update` and covers everything since live 1.5.1 (test-only
+1.5.2–1.5.9). Room sensor devices are the one change that needs a step from the owner in a place
+they would not look, so they are the only snippet. Fan mode, BT25/BT71, BT22/BT23 and the heat curve number
+cards are in the changelog; a write to 104 from Homey had no recorded hardware result at release.
+
+### S-series heating device
+
+Your NIBE room units and wireless room sensors can now be their own devices, with temperature and humidity, in the room they are in. Add them under Add device → Nibe Live → Room sensor.
+
+The app cannot tell which pumps have a room unit, so every S-series Heating owner gets it. All six
+languages, each written from the meaning.
+
 ## Announcement in 1.5.0
 
 The active `1.5.0-update` replaces `1.4.7-update` and covers everything since live 1.4.8 (test-only
