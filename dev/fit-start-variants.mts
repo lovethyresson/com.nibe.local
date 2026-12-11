@@ -13,10 +13,15 @@
 //   carry     every slot since the history's first, as a filter carried forward would have seen them
 //   mass      as live, the mass rate's prior held to a narrow spread (the data cannot place it)
 //   anchoredmass  anchored and mass together
+//   warm      as live, started from the previous cut's fit (spread `--warm-sd`) instead of a fresh guess
+//
+// Prediction is scored on one cut per day (00:00 UTC) inside `--score-from`/`--score-to`, so days
+// do not share their scored hours; steadiness on every cut there. The shift response is how much
+// warmer the fit says indoor is 3 h and 6 h after 1 kW more heat from the cut: what the plan leans on.
 import fs from 'node:fs';
 import {History, applyJournal} from '../lib/autopilot/history';
 import {modelSlotsFromHistory} from '../lib/autopilot/house';
-import {ModelSlot, PARAMS, balanceHeatLoss, ekfParams, ekfStep, envelopeTau, newEkf, priorFor, stepHouse} from '../lib/autopilot/model';
+import {HouseParams, ModelSlot, PARAMS, balanceHeatLoss, ekfParams, ekfStep, envelopeTau, newEkf, priorFor, stepHouse} from '../lib/autopilot/model';
 import {slotHour} from '../lib/autopilot/daily-profile';
 
 const opt = (name: string, fallback?: string) => {
@@ -36,10 +41,15 @@ const windowSlots = Number(opt('window-days', '10')) * DAY;
 const step = Number(opt('step', '3')) * 4;
 const variants = opt('variants', 'live,anchored,carry,mass')!.split(',');
 const MASS_SD = Number(opt('mass-sd', '0.2'));
+const WARM_SD = Number(opt('warm-sd', '0.3'));
+const scoreFrom = Date.parse(opt('score-from', opt('from', '2026-11-23T00:00:00Z'))!) / SLOT_MS;
+const scoreTo = Date.parse(opt('score-to', opt('to', '2026-12-09T12:00:00Z'))!) / SLOT_MS;
+const warmPrior: Record<string, HouseParams | undefined> = {};
 
-function fit(slots: ModelSlot[], massSd?: number) {
+function fit(slots: ModelSlot[], massSd?: number, from?: HouseParams) {
     const warmup = Math.max(1, Math.min(3 * DAY, slots.length));
     const prior = priorFor('unknown', 'unknown', balanceHeatLoss(slots.slice(0, warmup)));
+    if (from) { prior.params = from; prior.sd = prior.sd.map(() => WARM_SD); }
     if (massSd !== undefined) prior.sd[PARAMS.indexOf('mi')] = massSd;
     let ekf = newEkf(prior);
     for (const s of slots) ekf = ekfStep(ekf, s);
@@ -59,38 +69,59 @@ function score(ekf: ReturnType<typeof fit>, cut: number) {
         g[48].push(s.ti - ti);
     }
     const mean = (a: number[]) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
-    return {tau: envelopeTau(p), heatLoss: p.heatLoss * 1000, cm: p.cm, g24: mean(g[24]), g48: mean(g[48])};
+    // 1 kW more heat from the cut, on the same inputs otherwise: indoor 3 h and 6 h on.
+    let a = [ekf.z[0], ekf.z[1]] as [number, number], b = [...a] as [number, number];
+    const resp: number[] = [];
+    for (const s of all) {
+        if (s.slot <= (ekf.slot ?? cut)) continue;
+        if (s.slot >= cut) {
+            b = stepHouse(p, b[0], b[1], {...s.inputs, q: s.inputs.q + 0.25});
+            a = stepHouse(p, a[0], a[1], s.inputs);
+            if (s.slot === cut + 11 || s.slot === cut + 23) resp.push(b[0] - a[0]);
+            if (s.slot >= cut + 23) break;
+        } else { a = stepHouse(p, a[0], a[1], s.inputs); b = [...a] as [number, number]; }
+    }
+    return {tau: envelopeTau(p), heatLoss: p.heatLoss * 1000, cm: p.cm, g24: mean(g[24]), g48: mean(g[48]), r3: resp[0] ?? NaN, r6: resp[1] ?? NaN, p};
 }
-const out: Record<string, {cut: number; tau: number; heatLoss: number; cm: number; g24: number; g48: number}[]> = {};
+type Row = {cut: number; tau: number; heatLoss: number; cm: number; g24: number; g48: number; r3: number; r6: number; p: HouseParams};
+const out: Record<string, Row[]> = {};
 for (const v of variants) out[v] = [];
 for (let cut = from; cut <= to; cut += step) {
     const before = all.filter((s) => s.slot < cut);
     for (const v of variants) {
         let slots = before;
-        if (v === 'live' || v === 'mass') slots = before.filter((s) => s.slot >= cut - windowSlots);
+        if (v === 'live' || v === 'mass' || v === 'warm') slots = before.filter((s) => s.slot >= cut - windowSlots);
         if (v === 'anchored' || v === 'anchoredmass') {
             let start = cut - windowSlots;
             while (Math.abs(hourOf(start) - 0.125) > 1e-6) start++;
             slots = before.filter((s) => s.slot >= start);
         }
-        const r = score(fit(slots, v === 'mass' || v === 'anchoredmass' ? MASS_SD : undefined), cut);
+        const r = score(fit(slots, v === 'mass' || v === 'anchoredmass' ? MASS_SD : undefined, v === 'warm' ? warmPrior[v] : undefined), cut);
+        if (v === 'warm') warmPrior[v] = r.p;
         out[v].push({cut, ...r});
     }
     process.stderr.write(`${new Date(cut * SLOT_MS).toISOString().slice(5, 16)} ${variants.map((v) => `${v} τ ${out[v].at(-1)!.tau.toFixed(0)}`).join(' ')}\n`);
 }
-const rms = (a: number[]) => Math.sqrt(a.filter(Number.isFinite).reduce((s, x) => s + x * x, 0) / Math.max(1, a.filter(Number.isFinite).length));
-const median = (a: number[]) => { const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
-console.log(`window ${windowSlots / DAY} d, step ${step / 4} h, ${out[variants[0]].length} cuts`);
-console.log('variant     24 h bias  24 h gap rms  48 h gap rms  worst 48 h   τ median  τ min–max      median |Δτ| per step  heat loss min–max');
+const finite = (a: number[]) => a.filter(Number.isFinite);
+const rms = (a: number[]) => Math.sqrt(finite(a).reduce((s, x) => s + x * x, 0) / Math.max(1, finite(a).length));
+const median = (a: number[]) => { const b = [...finite(a)].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+const inScore = (x: Row) => x.cut >= scoreFrom && x.cut <= scoreTo;
+const daily = (x: Row) => inScore(x) && x.cut % DAY === 0;
+const base = variants[0];
+const days = out[base].filter(daily).length;
+console.log(`window ${windowSlots / DAY} d; scored ${new Date(scoreFrom * SLOT_MS).toISOString().slice(0, 10)} to ${new Date(scoreTo * SLOT_MS).toISOString().slice(0, 10)}: ${days} daily cuts, ${out[base].filter(inScore).length} cuts for steadiness`);
+console.log('variant       24 h rms  48 h rms   vs ' + base.padEnd(6) + ' (24 h, ±se)   τ min–max    Δτ/3 h   3 h response min–max   Δresp/3 h');
 for (const v of variants) {
-    const r = out[v];
-    const dTau = r.slice(1).map((x, i) => Math.abs(Math.log(x.tau / r[i].tau)));
-    const worst = r.reduce((m, x) => Math.abs(x.g48) > Math.abs(m) ? x.g48 : m, 0);
-    const bias = r.map((x) => x.g24).filter(Number.isFinite);
-    console.log(v.padEnd(12), (bias.reduce((a, b) => a + b, 0) / bias.length).toFixed(2).padStart(9), rms(r.map((x) => x.g24)).toFixed(2).padStart(12), rms(r.map((x) => x.g48)).toFixed(2).padStart(13),
-        worst.toFixed(2).padStart(11), median(r.map((x) => x.tau)).toFixed(0).padStart(10),
-        `${Math.min(...r.map((x) => x.tau)).toFixed(0)}–${Math.max(...r.map((x) => x.tau)).toFixed(0)}`.padStart(11),
-        `${(100 * median(dTau)).toFixed(1)} %`.padStart(22),
-        `${Math.min(...r.map((x) => x.heatLoss)).toFixed(0)}–${Math.max(...r.map((x) => x.heatLoss)).toFixed(0)}`.padStart(19));
+    const all = out[v].filter(inScore), d = out[v].filter(daily), b = out[base].filter(daily);
+    const diff = d.map((x, i) => Math.abs(x.g24) - Math.abs(b[i].g24)).filter(Number.isFinite);
+    const m = diff.reduce((x, y) => x + y, 0) / diff.length;
+    const se = Math.sqrt(diff.reduce((x, y) => x + (y - m) ** 2, 0) / Math.max(1, diff.length - 1) / diff.length);
+    const step = (f: (x: Row) => number) => median(all.slice(1).map((x, i) => Math.abs(Math.log(f(x) / f(all[i])))));
+    const r3 = finite(all.map((x) => x.r3));
+    console.log(v.padEnd(13), rms(d.map((x) => x.g24)).toFixed(2).padStart(8), rms(d.map((x) => x.g48)).toFixed(2).padStart(9),
+        `${m >= 0 ? '+' : ''}${m.toFixed(3)} ±${se.toFixed(3)}`.padStart(22),
+        `${Math.min(...all.map((x) => x.tau)).toFixed(0)}–${Math.max(...all.map((x) => x.tau)).toFixed(0)}`.padStart(13),
+        `${(100 * step((x) => x.tau)).toFixed(1)} %`.padStart(9),
+        `${Math.min(...r3).toFixed(2)}–${Math.max(...r3).toFixed(2)} K`.padStart(22),
+        `${(100 * step((x) => x.r3)).toFixed(1)} %`.padStart(11));
 }
-if (opt('json')) fs.writeFileSync(opt('json')!, JSON.stringify(out));
