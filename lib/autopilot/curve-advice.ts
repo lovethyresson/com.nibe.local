@@ -143,15 +143,17 @@ export function addSample(samples: CurveSample[], sample: CurveSample): CurveSam
 /** Curve check's hourly sample of the base offset (`baseOffset`, at the day's mean outdoor `te` and the
  *  owner's thermostat `target`). Away is not the house's normal: the base offset then holds Away's
  *  temperature. So a day with Away has no sample, before or after it went on, and while it is on
- *  nothing is read or written (`away`: the caller stops there). */
+ *  nothing is read or written (`away`: the caller stops there). An hour without a gap (`gap`
+ *  undefined: under half a day of usable slots, after an outage or a restart) is not sampled: the
+ *  base offset then holds without learning, and a held value read as steady once moved the curve
+ *  on one real day (11 Dec: 3.39 frozen for 16 h after a 10 h outage counted as two steady days). */
 export function noteDay(store: CurveStore, day: {today: number; away: boolean; baseOffset: number; te?: number; target?: number; gap?: number}): CurveStore {
     if (day.away) return {...store, away: day.today, samples: store.samples.filter((s) => s.day !== day.today)};
     if (day.te === undefined || store.away === day.today || day.target === undefined || !Number.isFinite(day.target)) return store;
+    if (day.gap === undefined || !Number.isFinite(day.gap)) return store;
     // The day's gap adds up hour by hour (`CATCHING_UP_K`); the base offset and outdoor are the latest.
     const before = store.samples.find((s) => s.day === day.today);
-    const gap = day.gap !== undefined && Number.isFinite(day.gap)
-        ? {gapSum: (before?.gapSum ?? 0) + Math.abs(day.gap), gapN: (before?.gapN ?? 0) + 1}
-        : before?.gapN ? {gapSum: before.gapSum, gapN: before.gapN} : {};
+    const gap = {gapSum: (before?.gapSum ?? 0) + Math.abs(day.gap), gapN: (before?.gapN ?? 0) + 1};
     return {...store, samples: addSample(store.samples, {day: day.today, level: day.baseOffset, te: day.te, target: day.target, ...gap})};
 }
 
@@ -196,7 +198,9 @@ export function curveVerdict(input: AdviceInput): Advice | undefined {
     // Only what the curve as it now is has seen, at the thermostat as it now is.
     const since = input.samples.filter((s) => (input.changed === undefined || s.day > input.changed)
         && (input.target === undefined || s.target === undefined || s.target === input.target));
-    const recent = since.filter((s) => s.day > today - STEADY_DAYS);
+    // A day b was catching up on (`CATCHING_UP_K`) says where b was on the way, not where it settles:
+    // it is not a steady day (9 Dec: b climbed 1.80 -> 3.26, and its last sample counted as one).
+    const recent = since.filter((s) => s.day > today - STEADY_DAYS && !((meanGap(s) ?? 0) > CATCHING_UP_K));
     if (recent.length < STEADY_DAYS) return undefined;
     const values = recent.map((s) => s.level);
     if (Math.max(...values) - Math.min(...values) > STEADY_K) return undefined;

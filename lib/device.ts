@@ -3358,8 +3358,9 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         const store = this.heatCurveStore();
         if (store.offset === value) return;
         if (store.offset !== undefined) {
-            this.offsetMoved(store.offset, value, store, this.autopilot?.curveFacts() ?? {});
+            // Logged before `offsetMoved`, which sets `store.offset` to the new value.
             this.log(`Heat curve offset ${store.offset} -> ${value}.`);
+            this.offsetMoved(store.offset, value, store, this.autopilot?.curveFacts() ?? {});
         }
         store.offset = value;
         await this.setStoreValue(CURVE_STORE, store);

@@ -150,7 +150,7 @@ for (const [name, house] of HOUSES) {
                 await loop.run(4);
                 const away = loop.state.away === true;
                 const today = Math.floor(loop.state.slot / DAY);
-                store = noteDay(store, {today, away, baseOffset: loop.feed.learnedBaseOffset, te: 0, target: loop.state.target});
+                store = noteDay(store, {today, away, baseOffset: loop.feed.learnedBaseOffset, te: 0, target: loop.state.target, gap: loop.feed.baseOffsetGap});
                 if (away) continue;
                 const verdict = curveVerdict({today, samples: store.samples, offset: 0, readyDays: 30, curveGain: 1.5, target: loop.state.target});
                 if (verdict && verdict.to !== verdict.from) writes.push(loop.state.slot);
@@ -547,7 +547,7 @@ for (const [name, house] of HOUSES) {
                     if (loop.state.baseOffset!.changed !== undefined) windows.add(loop.state.baseOffset!.changed);
                     // Curve check, hourly, as device.ts `checkHeatCurve` runs it: b at the home target.
                     if (k % 4 === 3) store = noteDay(store, {today: Math.floor(loop.state.slot / DAY), away: false,
-                        baseOffset: loop.feed.learnedBaseOffset, te: 0, target: loop.feed.homeTarget});
+                        baseOffset: loop.feed.learnedBaseOffset, te: 0, target: loop.feed.homeTarget, gap: loop.feed.baseOffsetGap});
                 }
                 verdicts.push(curveVerdict({today: Math.floor(loop.state.slot / DAY), samples: store.samples, offset: 0, readyDays: 30,
                     curveGain: 1.5, target: loop.feed.homeTarget})?.to);

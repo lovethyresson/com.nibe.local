@@ -91,6 +91,24 @@ test('the day\'s gap adds up hour by hour, and survives a read', () => {
     assert.equal(meanGap(readCurveStore({samples: [{day: 1, level: 1, te: 2}]}).samples[0]), undefined, 'older samples: settled');
 });
 
+test('an hour without a gap is not sampled: a base offset held after an outage is not steady', () => {
+    // 11 Dec: a 10 h outage left under half a day of usable slots, so b held at 3.39 for 16 h with
+    // no gap; sampled anyway, it read as two steady days and moved the curve.
+    let store = readCurveStore({});
+    store = noteDay(store, {today: 100, away: false, baseOffset: 3.39, te: 0, target: 22.5});
+    assert.equal(store.samples.length, 0, 'no gap, no sample');
+    store = noteDay(store, {today: 100, away: false, baseOffset: 3.2, te: 0, target: 22.5, gap: 0.2});
+    store = noteDay(store, {today: 100, away: false, baseOffset: 3.39, te: 0, target: 22.5, gap: undefined});
+    assert.deepStrictEqual(store.samples.map((s) => [s.level, s.gapN]), [[3.2, 1]], 'the last learned hour stands');
+});
+
+test('a day b was catching up on is not a steady day for the offset', () => {
+    const day = (d: number, gap: number) => ({day: d, level: 3.3, te: 0, target: 22.5, gapSum: gap, gapN: 1});
+    const input = {today: 100, offset: 7, readyDays: 30, curveGain: 1.2, stepK: 1.5, target: 22.5};
+    assert.equal(curveVerdict({...input, samples: [day(98, 0.6), day(99, 0.05), day(100, 0.05)]}), undefined);
+    assert.equal(curveVerdict({...input, samples: [day(98, 0.05), day(99, 0.05), day(100, 0.05)]})?.to, 10);
+});
+
 test('the base offset moves back by what the new offset gives', () => {
     // +2 steps of 1.5 K supply on a curve of 1.2 K per K: 2.5 K less trim.
     assert.equal(trimShiftFor(2, 1.2, 1.5), -2.5);
