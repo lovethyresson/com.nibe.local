@@ -25,10 +25,10 @@ export const SHORTFALL_KR_PER_KWH = 50;
 export const START_KR = 1;
 /** Smallest charge worth starting, kWh heat, unless the reserve is already breached. */
 export const MIN_CHARGE_KWH = 4;
-/** Smallest charge started for being in the cheapest slot before the water is needed, kWh heat:
- *  about 5 °C over a 176 L tank. Less is a top-up of a nearly full tank, not worth a start
- *  (back-test 2026-11-19: without it, 0.1 kWh starts at a full tank). */
-export const MIN_CHEAP_CHARGE_KWH = 1;
+/** Smallest run that heats the tank to the top, kWh heat: under the minimum charge only because
+ *  the tank has no room for more. Less is topping up a full tank's standing loss, never worth a
+ *  start (2026-11-19: 0.1 kWh starts at a full tank without such a floor). */
+export const MIN_FULL_RUN_KWH = 1;
 
 export interface TankSpec {
     /** Water volume, litres. */
@@ -224,6 +224,7 @@ export function plan(input: PlanInput): Plan {
         return {q, el};
     };
     const minRunHeat = heatAt(tank, input.minC);
+    const minRun = input.minChargeKwh ?? MIN_CHARGE_KWH;
 
     const floor = reserve;
     // Price gap of buying a kWh of heat at slot k rather than in the cheapest slot RISK_HORIZON_H before
@@ -285,10 +286,37 @@ export function plan(input: PlanInput): Plan {
             heat = el * (effective(slot, kw).price + (slot.adder ?? 0)) + (c === 0 ? START_KR : 0)
                 + below(from + q, slot.draw) * shortPrice + overrunCost(k, from + q) + value(v, ends ? 0 : 1, after);
         }
+        // A run started here lasts until it has added `minRun` or reached the top: `startNow`
+        // starts no smaller run, so the plan must not count on one. Counted on, a small top-up
+        // looked cheapest and then slid a slot at every round (2026-12-11: 13:00 plus 2.7 kWh at
+        // 18:30 planned against one run at 18:00; replayed, Balanced ran short on 2 of 12 days).
+        let m = 1;
+        if (c === 0 && heat < INF) ({cost: heat, m} = run(k, from, cap, lost));
         // A running charge stops only at its target, which is at least the lowest allowed one.
         const mayStop = c === 0 || from >= minRunHeat - 1e-9 || heat === INF;
-        return {idle: mayStop ? idle : INF, heat, q, el, from};
+        return {idle: mayStop ? idle : INF, heat, q, el, from, m};
     };
+    /** A run started at slot k with `from` stored, slot by slot until it has added `minRun` or
+     *  reaches `cap` (or the horizon ends): its cost including what follows, and its length.
+     *  `lost0`: the first slot's standing loss, as `choices` reckons it (before hidden heat). */
+    function run(k: number, from: number, cap: number, lost0: number): {cost: number; m: number} {
+        let kwh = from, cost = 0, added = 0;
+        for (let j = k; j < n; j++) {
+            const slot = slots[j], lost = j === k ? lost0 : lossAt(loss, kwh) * SLOT_H;
+            const {q, el} = step(kwh, cap);
+            cost += el * (effective(slot, kw).price + (slot.adder ?? 0)) + (j === k ? START_KR : 0)
+                + below(kwh + q, slot.draw) * shortPrice + overrunCost(j, kwh + q);
+            added += q;
+            const ends = kwh + q >= cap - STEP_KWH;
+            kwh = Math.max(0, kwh + q - slot.draw - lost);
+            if (ends) {
+                return added >= MIN_FULL_RUN_KWH - 1e-9 ? {cost: cost + value(values[j + 1], 0, kwh), m: j + 1 - k}
+                    : {cost: INF, m: 1};
+            }
+            if (added >= minRun - 1e-9) return {cost: cost + value(values[j + 1], 1, kwh), m: j + 1 - k};
+        }
+        return {cost: cost + value(values[n], 0, kwh), m: n - k};
+    }
     for (let k = n - 1; k >= 0; k--) {
         const now = values[k] = new Float64Array(LAYERS * levels);
         for (let layer = 0; layer < LAYERS; layer++) for (let s = 0; s < levels; s++) {
@@ -303,7 +331,8 @@ export function plan(input: PlanInput): Plan {
     const charges: PlannedCharge[] = [];
     let kwh = Math.max(0, input.charging ? Math.max(input.stored, input.heat ?? 0) : input.stored);
     let c = input.charging ? 1 : 0, cost = 0, shortfall = 0, h = !input.charging && hidden > 0;
-    let open: PlannedCharge | undefined;
+    let open: PlannedCharge | undefined, forced = 0;
+    const full = new Set<PlannedCharge>();
     // A charge already running ends at the Large stop in force, whatever the plan would prefer.
     let runningTop = input.charging && input.runningTargetC !== undefined ? heatAt(tank, input.runningTargetC) : undefined;
     for (let k = 0; k < n; k++) {
@@ -312,7 +341,10 @@ export function plan(input: PlanInput): Plan {
         const lost = lossAt(loss, kwh) * SLOT_H;
         const choice = choices(k, c, kwh, runningTop ?? top, h);
         const heat = choice.heat < INF
-            && (runningTop !== undefined || (k === 0 && rescue) || choice.heat <= choice.idle);
+            && (forced > 0 || runningTop !== undefined || (k === 0 && rescue) || choice.heat <= choice.idle);
+        // A start commits to the whole run the plan priced (see `run`).
+        if (heat && c === 0) forced = choice.m;
+        forced = Math.max(0, forced - 1);
         if (heat) {
             const {q, el} = choice;
             const {price, surplus} = effective(slot, kw);
@@ -333,7 +365,9 @@ export function plan(input: PlanInput): Plan {
             // The pump ends a running charge at its stop; it does not hold the tank there, topping
             // up each draw. Anything after that is a new charge, priced and started as one.
             if (kwh >= (runningTop ?? top) - STEP_KWH) {
+                full.add(open);
                 c = 0;
+                forced = 0;
                 open = undefined;
                 runningTop = undefined;
             }
@@ -358,8 +392,7 @@ export function plan(input: PlanInput): Plan {
     // every slot otherwise turns forecast error into many short, mostly expensive, charges.
     const startNow = !input.charging && first !== undefined
         && (first.start === 0 || dueNow)
-        && (first.heat >= (input.minChargeKwh ?? MIN_CHARGE_KWH) || (rescue && first.start === 0)
-            || (first.start === 0 && first.heat >= MIN_CHEAP_CHARGE_KWH && cheapestBeforeNeed()));
+        && (first.heat >= minRun - 1e-9 || full.has(first) || (rescue && first.start === 0));
     // A charge planned for now but too small to start is not a plan: kept, it slid a slot each
     // round while the status said it was heating (2026-12-06 and 12-07, 18:15: 3.9, 2.7, 2.4 kWh).
     // Planned again without this slot, the heat goes where it can really start.
@@ -367,26 +400,6 @@ export function plan(input: PlanInput): Plan {
         return plan({...input, slots: [{...slots[0], reserved: true}, ...slots.slice(1)]});
     return {charges, stored, cost, shortfall, startNow, rescue};
 
-    /** A small charge still starts when this slot is cheaper than every slot left before the
-     *  water is needed: waiting can then only cost more. The owner's reason reads "the cheapest
-     *  hour before the showers"; a rule that let it slide into a more expensive hour reads as a
-     *  bug (2026-11-19: planned at 03:00 under 4 kWh, held all night, started at 06:00 for about
-     *  1 kr more). Needed = the first slot where, with no charge, a draw would take the tank
-     *  below the floor; equal prices later mean waiting costs nothing, so the minimum holds. */
-    function cheapestBeforeNeed(): boolean {
-        let left = Math.max(0, input.stored), need: number | undefined;
-        for (let k = 0; k < n; k++) {
-            if (below(left, slots[k].draw) > 1e-9) { need = k; break; }
-            left = Math.max(0, left - slots[k].draw - lossAt(loss, left) * SLOT_H);
-        }
-        if (need === undefined || need === 0) return false;
-        // As the plan prices a slot: a heating pre-heat's adder (orchestrator.ts) counts.
-        const at = (k: number) => effective(slots[k], kw).price + (slots[k].adder ?? 0);
-        const now = at(0);
-        let later = Number.POSITIVE_INFINITY;
-        for (let k = 1; k <= need; k++) if (!slots[k].reserved) later = Math.min(later, at(k));
-        return now < later - 1e-9;
-    }
 }
 
 /** The "always keep at least" default, litres of 40 °C water: about one shower. On by default,

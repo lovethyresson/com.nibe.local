@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert';
-import {DEFAULT_RESERVE_LITRES, DUE_SLOTS, PlanInput, PlanSlot, SLOT_H, drawsFor, heatAt, plan, plannedHours, reserveKwh, tankHeat, tempOf} from '../lib/autopilot/hotwater-planner';
+import {DEFAULT_RESERVE_LITRES, DUE_SLOTS, MIN_CHARGE_KWH, MIN_FULL_RUN_KWH, PlanInput, PlanSlot, SLOT_H, drawsFor, heatAt, plan, plannedHours, reserveKwh, tankHeat, tempOf} from '../lib/autopilot/hotwater-planner';
 import {DayProfile, RUN_FLOOR_SHARE, chargeMinutes, runRate} from '../lib/autopilot/hotwater-learner';
 
 const near = (actual: number, expected: number, tolerance: number, what: string) =>
@@ -100,10 +100,11 @@ test('a small top-up waits for a proper charge', () => {
     if (p.charges[0]?.start === 0) assert.ok(p.charges[0].heat >= 4 || p.startNow === false);
 });
 
-test('a small charge starts in the cheapest hour before the water is needed instead of sliding later', () => {
+test('a need under the minimum is heated as one minimum run in the cheapest hour, not slid later', () => {
     // 2026-11-19: night prices rising gently towards the morning, showers at 7 and 8. The charge
     // the morning needs is under the 4 kWh minimum; held each replan, it slid from about 03:00 to
-    // the morning and cost more. Replanned slot by slot here, as the device does.
+    // the morning and cost more. The plan now prices only runs that can start, so it heats the
+    // minimum at 03:00. Replanned slot by slot here, as the device does.
     const night = (h: number) => h < 7 ? 1 + h * 0.02 - (h === 3 ? 0.03 : 0) : 1.2;
     const slots = day(night, (h) => h === 7 ? 2.5 : h === 8 ? 1.5 : 0).map((s, k) => ({...s, price: s.price + (k % 4) * 0.001}));
     let stored = heatAt(tank, 30), started: number | undefined, heat = 0;
@@ -113,7 +114,21 @@ test('a small charge starts in the cheapest hour before the water is needed inst
         stored = Math.max(0, stored - slots[k].draw - (loss.base + loss.perKwh * stored) * SLOT_H);
     }
     assert.ok(started !== undefined && hourOf(started) === 3, `started in hour ${started === undefined ? '-' : hourOf(started)}`);
-    assert.ok(heat < 4, `a small charge (${heat} kWh)`);
+    assert.ok(heat >= MIN_CHARGE_KWH, `a run of at least the minimum (${heat} kWh)`);
+});
+
+test('a plan holds no run smaller than the minimum unless it heats the tank to the top', () => {
+    // 2026-12-11: the plan priced 13:00 plus a 2.7 kWh top-up at 18:30 that the start rule would
+    // never have started. Midday dip, evening showers, a tank from nearly empty to nearly full.
+    const slots = day((h) => (h >= 11 && h < 15 ? 2.9 : 3.4) + (h >= 17 && h < 20 ? 0.1 : 0),
+        (h) => h === 7 ? 1.5 : h === 19 ? 2.5 : h === 21 ? 1.5 : 0);
+    for (let c = 35; c <= 58; c += 1) {
+        const p = plan(input(slots, {stored: heatAt(tank, c), reserve: reserveKwh(40), topC: c}));
+        for (const ch of p.charges) {
+            assert.ok(ch.heat >= MIN_CHARGE_KWH - 1e-9 || (ch.targetC >= 59 && ch.heat >= MIN_FULL_RUN_KWH - 1e-9),
+                `from ${c} °C: ${ch.heat.toFixed(2)} kWh at slot ${ch.start} to ${ch.targetC} °C`);
+        }
+    }
 });
 
 test('a charge planned for now either starts or is planned for later: it never slides', () => {
