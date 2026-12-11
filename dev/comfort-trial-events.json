@@ -201,6 +201,6 @@
   },
   {
     "at": "2026-12-11T12:27:40Z",
-    "text": "App restart (not by this session; same build, debug logging on, 5 s polling)"
+    "text": "App restart, no install and no Homey reboot (cause unknown; same build)"
   }
 ]
