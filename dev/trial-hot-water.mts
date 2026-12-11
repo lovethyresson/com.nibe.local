@@ -13,7 +13,8 @@
 // is the model's profile, never the real draw. The model file is today's, so early days are planned
 // with a profile learned partly after them (a small look-ahead on the forecast only).
 //
-//   npx tsx dev/trial-hot-water.mts <log url or file> [--from 2026-11-21] [--flow-stop 50] [--json out.json]
+//   npx tsx dev/trial-hot-water.mts <log url or file> [--from 2026-11-21] [--flow-stop 50] [--trace tank-trace.jsonl] [--modes] [--json out.json]
+//   --json with --modes adds each day's `modes` (the three modes replayed), for the Hot water test log
 import fs from 'node:fs';
 import {HotwaterModel, KWH_PER_LITRE, localClock, profileFor, tankHeatIn, DayType} from '../lib/autopilot/hotwater-learner';
 import {autopilotCharge, comfortInputs, MAX_C, USED_LITRES} from '../lib/autopilot/hotwater-shadow';
@@ -235,9 +236,12 @@ for (const l of lines) {
 }
 const inControlOn = (date: string) => date < MODE_TRIAL_FROM ? trialArm(TRIAL_FROM, date, dayTypeOf)
     : [...modeCount.get(date) ?? []].sort((x, y) => y[1] - x[1])[0]?.[0] ?? 'comfortable';
-if (out) fs.writeFileSync(out, JSON.stringify({from, scale: r2(scale, 3), meanPrice: r2(slots.reduce((a, s) => a + s.price, 0) / slots.length, 3), cop: model.charge.cop,
+// --modes fills this: each mode replayed on every day, for the JSON's `modes`.
+let modeResults: Partial<Record<HotwaterComfort, Map<string, DayResult>>> | undefined;
+const writeJson = () => out && fs.writeFileSync(out, JSON.stringify({from, scale: r2(scale, 3), meanPrice: r2(slots.reduce((a, s) => a + s.price, 0) / slots.length, 3), cop: model.charge.cop,
     days: dates.map((d) => ({date: d, inControl: inControlOn(d), metered: r2(meteredByDay.get(d), 0), measured: {kr: r2(measured.get(d)!.cost), kWh: r2(measured.get(d)!.el)},
-        planner: pack(results.plannerSim.get(d)), nightTopUps: pack(results.nightTopUps.get(d)), flow: pack(results.flow.get(d))}))}, null, 1));
+        planner: pack(results.plannerSim.get(d)), nightTopUps: pack(results.nightTopUps.get(d)), flow: pack(results.flow.get(d)),
+        ...modeResults ? {modes: Object.fromEntries(Object.entries(modeResults).map(([m, r]) => [m, pack(r!.get(d))]))} : {}}))}, null, 1));
 
 // --variants: the Planner with the minimum switched off, or rescues paused in a window, against the Flow, on
 // the same scaled draws. A run-out is a day whose tank reached empty.
@@ -399,6 +403,7 @@ if (process.argv.includes('--modes')) {
         ['Prioritize comfort', 'comfortable'], ['Balanced', 'save_some'], ['Prioritize savings', 'save_most']];
     const res: [string, Map<string, DayResult>][] = variants.map(([name, c, over]) =>
         [name, run(recorded(traces[name] = [], capped(MAX_STARTS_PER_DAY, moded(c, over))), scale)]);
+    modeResults = Object.fromEntries(variants.map(([, c], i) => [c, res[i][1]]));
     res.push(['Your Flow', run(recorded(traces['Your Flow'] = [], flowPolicy(flowStop)), scale)]);
     console.log(['mode'.padEnd(20), 'kr', 'kWh', 'starts', 'rescues', 'dry days', 'short L'].join('\t'));
     for (const [name, r] of res) {
@@ -443,3 +448,4 @@ if (process.argv.includes('--modes')) {
     }
 }
 
+writeJson();
