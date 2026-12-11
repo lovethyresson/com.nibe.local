@@ -61,6 +61,11 @@ export interface CurveSample {
      *  nothing says whether the base offset had settled (the maintainer's 30 Nov – 4 Dec had not). */
     gapSum?: number;
     gapN?: number;
+    /** The lowest and highest base offset of the day's samples (`noteDay`): a day b moved through
+     *  is not steady, whatever its last value (9 Dec: 1.80 -> 3.26, the last value matching the next
+     *  days). Absent on samples from before it was kept: the day reads as its `level` alone. */
+    low?: number;
+    high?: number;
 }
 
 /** The day's mean |gap|, or undefined when none was noted. */
@@ -115,7 +120,8 @@ export function readCurveStore(raw: unknown): CurveStore {
     const samples = Array.isArray(r.samples) ? r.samples.filter((s) =>
         s && Number.isFinite(s.day) && Number.isFinite(s.level) && Number.isFinite(s.te)).map((s) => ({day: s.day, level: s.level, te: s.te,
         ...Number.isFinite(s.target) ? {target: s.target} : {},
-        ...Number.isFinite(s.gapSum) && Number.isInteger(s.gapN) && s.gapN! > 0 ? {gapSum: s.gapSum, gapN: s.gapN} : {}})) : [];
+        ...Number.isFinite(s.gapSum) && Number.isInteger(s.gapN) && s.gapN! > 0 ? {gapSum: s.gapSum, gapN: s.gapN} : {},
+        ...Number.isFinite(s.low) && Number.isFinite(s.high) ? {low: s.low, high: s.high} : {}})) : [];
     return {
         // Setup asks; anyone who has not answered is only told, never written for.
         choice: r.choice === 'auto' ? 'auto' : 'self',
@@ -154,7 +160,9 @@ export function noteDay(store: CurveStore, day: {today: number; away: boolean; b
     // The day's gap adds up hour by hour (`CATCHING_UP_K`); the base offset and outdoor are the latest.
     const before = store.samples.find((s) => s.day === day.today);
     const gap = {gapSum: (before?.gapSum ?? 0) + Math.abs(day.gap), gapN: (before?.gapN ?? 0) + 1};
-    return {...store, samples: addSample(store.samples, {day: day.today, level: day.baseOffset, te: day.te, target: day.target, ...gap})};
+    const range = {low: Math.min(before?.low ?? before?.level ?? day.baseOffset, day.baseOffset),
+        high: Math.max(before?.high ?? before?.level ?? day.baseOffset, day.baseOffset)};
+    return {...store, samples: addSample(store.samples, {day: day.today, level: day.baseOffset, te: day.te, target: day.target, ...gap, ...range})};
 }
 
 export interface AdviceInput {
@@ -198,13 +206,12 @@ export function curveVerdict(input: AdviceInput): Advice | undefined {
     // Only what the curve as it now is has seen, at the thermostat as it now is.
     const since = input.samples.filter((s) => (input.changed === undefined || s.day > input.changed)
         && (input.target === undefined || s.target === undefined || s.target === input.target));
-    // A day b was catching up on (`CATCHING_UP_K`) says where b was on the way, not where it settles:
-    // it is not a steady day (9 Dec: b climbed 1.80 -> 3.26, and its last sample counted as one).
-    const recent = since.filter((s) => s.day > today - STEADY_DAYS && !((meanGap(s) ?? 0) > CATCHING_UP_K));
+    const recent = since.filter((s) => s.day > today - STEADY_DAYS);
     if (recent.length < STEADY_DAYS) return undefined;
-    const values = recent.map((s) => s.level);
-    if (Math.max(...values) - Math.min(...values) > STEADY_K) return undefined;
-    const baseOffset = values.reduce((a, b) => a + b, 0) / values.length;
+    // Steady through each day, not only at its last sample (`low`/`high`).
+    const seen = recent.flatMap((s) => [s.level, s.low ?? s.level, s.high ?? s.level]);
+    if (Math.max(...seen) - Math.min(...seen) > STEADY_K) return undefined;
+    const baseOffset = recent.reduce((a, s) => a + s.level, 0) / recent.length;
     const slope = slopeOf(since);
     return {...offsetFor(baseOffset, offset, curveGain, input.stepK), ...slope ? {slope} : {}};
 }

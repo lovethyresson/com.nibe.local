@@ -170,13 +170,20 @@ const mean = (xs: number[]) => xs.reduce((a, v) => a + v, 0) / xs.length;
 export function gapOf(state: BaseOffsetState | undefined, target: number | undefined, gains: BaseOffsetGains = {}): Gap | undefined {
     if (!state || target === undefined || !Number.isFinite(target)) return undefined;
     const run = state.response !== undefined && gains.house !== undefined;
-    const ok = usableSlots(state.ring).filter((s) => (run ? s.x !== undefined : s.target === target));
+    const ok = gapSlots(state, target, gains);
     if (ok.length < MIN_USABLE) return undefined;
     const g = 1 / biasPerK(gains);
     const raw = target - mean(ok.map((s) => s.ti - (run ? s.x! : g * (s.b + s.shift)))) - g * state.b;
     const seen = measured(state.ring);
     const implausible = Math.abs(mean(seen.map((s) => s.target - s.ti))) > IMPLAUSIBLE_K;
     return {gap: clamp(raw, MAX_GAP), raw, n: ok.length, implausible};
+}
+
+/** The slots `gapOf` reads: usable, and stepped through by the bias response (without it, at the
+ *  home target). Their count is logged while under `MIN_USABLE`. */
+export function gapSlots(state: BaseOffsetState, target: number, gains: BaseOffsetGains = {}) {
+    const run = state.response !== undefined && gains.house !== undefined;
+    return usableSlots(state.ring).filter((s) => (run ? s.x !== undefined : s.target === target));
 }
 
 /** The planner's gap (`heldAt = target − r`): e* once there is one, else 0. */

@@ -638,7 +638,7 @@ test('the hour line says what the plan expects indoors and the hot water hours i
     const line = state.logs.find((l) => l.startsWith('Autopilot heating hour:'));
     assert.ok(line?.includes('plan expects indoor 3 h '), line);
     assert.ok(line?.includes('hot water in the next 12 h from +2.00 h for 1.00 h'), line);
-    assert.ok(line?.includes('base offset 0.00 at home 21.5, gap - K (0 usable slots), w 6.0'), line);
+    assert.ok(line?.includes('base offset 0.00 at home 21.5, gap - K (0 usable slots, needs 48), w 6.0'), line);
 });
 
 test('at local midnight the day\'s line comes first: mean error, indoor spread, heating cost', async () => {

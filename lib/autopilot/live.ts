@@ -17,7 +17,7 @@ import {SupplyCurve, curveInputFor} from './curve';
 import {effectivePrice} from './solar-surplus';
 import {Limits, PROFILE_WEIGHT, PresetId} from './presets';
 import {SLOT_MS, slotOf} from './prices';
-import {BaseOffsetGains, BaseOffsetState, biasPerK, fedBaseOffset, handOver, gapOf, learningShift, baseOffsetGains, baseOffsetOf, noteIdle, noteSlot, plannerGap, readSlots, restartResponse, retarget, startBaseOffset, stepBaseOffset} from './base-offset';
+import {BaseOffsetGains, BaseOffsetState, biasPerK, fedBaseOffset, handOver, gapOf, gapSlots, MIN_USABLE, learningShift, baseOffsetGains, baseOffsetOf, noteIdle, noteSlot, plannerGap, readSlots, restartResponse, retarget, startBaseOffset, stepBaseOffset} from './base-offset';
 
 /** `test` plans and reports without writing; `live` feeds BT1. */
 export type LiveMode = 'off' | 'test' | 'live';
@@ -796,12 +796,14 @@ export class HeatingFeed {
         const k = (v: number | undefined, d = 1) => v === undefined || !Number.isFinite(v) ? '-' : v.toFixed(d);
         const baseOffset = this.neutral ? 0 : this.baseOffset;
         const state = this.neutral ? 'neutral' : this.learning ? 'learning' : this.plan?.reason ?? 'shifting';
-        const gap = gapOf(this.baseOffsetState, this.baseOffsetState?.homeTarget ?? this.setpoint, this.gains);
+        const home = this.baseOffsetState?.homeTarget ?? this.setpoint;
+        const gap = gapOf(this.baseOffsetState, home, this.gains);
+        const usable = gap?.n ?? (this.baseOffsetState && home !== undefined ? gapSlots(this.baseOffsetState, home, this.gains).length : 0);
         const extra = this.hooks.debug?.();
         // Fed = outdoor − bias, so a positive bias warms (the Insights shift is fed − outdoor, its negative).
         this.hooks.log(`Autopilot heating hour: ${state}; setpoint ${k(this.setpoint)}; `
             + `bias ${k(this.bias)} K = fed base offset ${k(baseOffset)} + shift ${k(this.bias - baseOffset)}; `
-            + `base offset ${k(this.baseOffsetState?.b, 2)} at home ${k(this.baseOffsetState?.homeTarget)}, gap ${k(gap?.raw, 2)} K (${gap?.n ?? 0} usable slots${gap?.implausible ? ', implausible' : ''}), `
+            + `base offset ${k(this.baseOffsetState?.b, 2)} at home ${k(this.baseOffsetState?.homeTarget)}, gap ${k(gap?.raw, 2)} K (${usable} usable slots${gap ? '' : `, needs ${MIN_USABLE}`}${gap?.implausible ? ', implausible' : ''}), `
             + `w ${k(this.limits.weight)}; `
             + `fed ${k(this.lastFed?.fed)} = outdoor ${k(this.real?.value)} (${this.real?.source ?? '-'}) − bias${extra ? `; ${extra}` : ''}`
             + `${this.planLine(slot)}.`);
