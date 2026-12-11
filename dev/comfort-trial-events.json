@@ -194,5 +194,9 @@
   {
     "at": "2026-12-10T21:41:22Z",
     "text": "Install cfa5601 (setup screens only; app restart)"
+  },
+  {
+    "at": "2026-12-11T08:24:08Z",
+    "text": "Install ab27117 (curve check reads only steady, learning days; app restart)"
   }
 ]
