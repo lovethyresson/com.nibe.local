@@ -162,7 +162,21 @@ export function pumpFromHistory(history: History): {supply?: SupplyCurve; heatPe
  *  profile when the local hour of a slot is known (daily-profile.ts `slotHour`). */
 export function fitHistory(history: History, answers: HouseAnswers, hourOf?: (slot: number) => number): HouseFit {
     const pump = pumpFromHistory(history);
-    return fitHouse(modelSlotsFromHistory(history), answers, pump.lever, pump, hourOf);
+    return fitHouse(fromMidnight(modelSlotsFromHistory(history), hourOf), answers, pump.lever, pump, hourOf);
+}
+
+const utcHour = (slot: number) => (slot % DAY_SLOTS) / 4 + 0.125;
+
+/** The slots from the first midnight on (local with `hourOf`, else UTC), or all of them when the
+ *  first is a midnight slot or no midnight follows. The history is a ring: once full, its first
+ *  slot moves every 15 minutes, and the fit, seeded from its first days, moved with it (2026-12-11:
+ *  τ 63 h to over 6000 h between hourly fits, so the readiness τ check could never pass). Starting
+ *  at a midnight moves the start once a day: τ then moved about 1 % between most fits, and indoor was
+ *  predicted as well (dev/fit-start-variants.mts). */
+export function fromMidnight(slots: ModelSlot[], hourOf: (slot: number) => number = utcHour): ModelSlot[] {
+    if (!slots.length || Math.floor(hourOf(slots[0].slot) * 4) === 0) return slots;
+    const at = slots.findIndex((s, i) => i > 0 && hourOf(s.slot) < hourOf(slots[i - 1].slot));
+    return at > 0 ? slots.slice(at) : slots;
 }
 
 /** About how many days learning takes, for Autopilot Setup: `STABLE_FITS` daily fits when the

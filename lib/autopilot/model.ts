@@ -214,6 +214,14 @@ export const GAINS_KW = 0.4;
  *  near a household's typical value, the heat loss carries it, which a cold spell then tests. */
 export const GAINS_SD = 0.35;
 
+/** The spread of the mass rate 1/(Cm·Rim), held narrow. Indoor readings and delivered heat cannot
+ *  place it: on 11 Dec fits of the same house from starts hours apart put the mass at 0.1 to 1400
+ *  kWh/°C and τ at 62 to 6600 h, all predicting indoor about equally well. Held here, the other
+ *  rates still learn, and τ stayed within 76–115 h over 2–10 Dec (from 48–15 000 h with the
+ *  default spread), the indoor prediction 24 h ahead within noise of the free fit
+ *  (dev/fit-start-variants.mts, picked on 23 Nov–1 Dec, checked on 2–10 Dec). */
+export const MASS_RATE_SD = 0.1;
+
 export interface Prior {
     params: HouseParams;
     /** Standard deviation in the learned (log/logit) space, per parameter. */
@@ -236,6 +244,7 @@ export function priorFor(system: HeatingSystem, era: BuildEra, heatLoss?: number
     const hSd = heatLoss ? 0.3 : 0.7;
     const sd = [hSd, 0.8, 0.8, 0.6, 1, 1, 1, 1, 1].map((v) => v * wide);
     sd[PARAMS.indexOf('gains')] = GAINS_SD;
+    sd[PARAMS.indexOf('mi')] = MASS_RATE_SD;
     return {params, sd};
 }
 

@@ -442,7 +442,7 @@ allows somewhat longer or deeper ease-offs.
 
 
 Run `grep -rn "TEMP(" lib drivers app.ts api.ts widgets assets` before packaging; each hit is
-listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0624c39).
+listed here. The first TEMP(mem) probe went in 0624c39; a second, below, came back on 2026-12-11.
 
 - [ ] **TEMP(warning clear)**, added 2026-11-20 (3f33d79, `lib/device.ts`, heating `onInit`):
   clears the Proxy error left as Heating's warning by the 12:36 build, once (store flag
@@ -462,6 +462,9 @@ listed here. TEMP(mem), the memory probe, is gone (`lib/mem-probe.ts` deleted, 0
   response from no bias at Saturday's Save (28 Nov 21:05 UTC). The unlearn above kept the response
   shifted by the −14 K hand-over, so the base offset read a −4.4 K gap and fell. Remove once it has run.
 
+- [ ] **TEMP(mem)**, added 2026-12-11 (`lib/mem-probe.ts`, started in `app.ts` `onInit`): heap once a
+  minute and Homey's memory figure for the app every 5 minutes, to catch what stops the app with no
+  error (three stops on 11 Dec). Delete the file and its two lines in `app.ts`.
 - [ ] **TEMP(run log)**, added 2026-12-10 (`lib/run-log.ts`, started in `app.ts` `onInit`, named in
   `lib/device.ts` `startAutopilotHistory`): tees every log line into `smart-<hex>.run.jsonl` in
   /userdata, 14 days, at most 8 MB. Delete the file, its two calls, and the `.run.jsonl` on the Homey.

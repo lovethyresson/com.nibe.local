@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    BuildEra, GAINS_KW, GAINS_SD, HeatingSystem, HouseParams, PARAMS, balanceHeatLoss, envelopeTau, fitSeries, newRls, predictionRmse, priorFor, rlsHouse,
+    BuildEra, GAINS_KW, GAINS_SD, HeatingSystem, HouseParams, MASS_RATE_SD, PARAMS, balanceHeatLoss, envelopeTau, fitSeries, newRls, predictionRmse, priorFor, rlsHouse,
     rlsRegressors, rlsUpdate, stepHouse, usableSlot,
 } from '../lib/autopilot/model';
 import {RADIATOR_HOUSE, SLAB_HOUSE, WEST_HOUSE, simulateHouse} from './autopilot-house-sim';
@@ -110,4 +110,12 @@ test('the warm-up energy balance seeds the heat loss within 30 % on every simula
             within(balanceHeatLoss(warmup)!, house.heatLoss, 0.3);
         }
     assert.equal(balanceHeatLoss(simulateHouse(RADIATOR_HOUSE, {days: 3}).slice(0, 8)), undefined);
+});
+
+test('the mass rate keeps its narrow spread whatever the answers, the other rates stay wide', () => {
+    for (const [system, era] of [['unknown', 'unknown'], ['slab', '2000_or_later']] as const) {
+        const sd = priorFor(system, era, 0.2).sd;
+        assert.equal(sd[PARAMS.indexOf('mi')], MASS_RATE_SD);
+        assert.ok(sd[PARAMS.indexOf('im')] > 4 * MASS_RATE_SD);
+    }
 });

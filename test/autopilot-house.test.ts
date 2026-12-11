@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {DailyFit, HouseFit, drifting, fitHouse, heatingHours, pumpFromHistory, readiness, recordDailyFit, validDays} from '../lib/autopilot/house';
+import {DailyFit, HouseFit, drifting, fitHouse, fromMidnight, heatingHours, pumpFromHistory, readiness, recordDailyFit, validDays} from '../lib/autopilot/house';
 import {FIELDS, FLAG, History} from '../lib/autopilot/history';
 import {coolDown, houseInsights} from '../lib/autopilot/insights';
 import {RADIATOR_HOUSE, SLAB_HOUSE, WEST_HOUSE, simulateHouse} from './autopilot-house-sim';
@@ -106,4 +106,18 @@ test('the planner gets the learned curve once the history traces one, the lever 
     assert.ok(Math.abs(later.heatPerSupplyK! - 0.2) < 0.02, `${later.heatPerSupplyK}`);
     const fit = fitHouse([], {system: 'radiators', era: 'unknown'}, later.lever, later);
     assert.deepEqual(fit.pump, {supply: later.supply, heatPerSupplyK: later.heatPerSupplyK});
+});
+
+test('the fit starts at the first midnight, so a ring whose start moves keeps one start all day', () => {
+    const slots = simulateHouse(RADIATOR_HOUSE, {days: 4, seed: 5});
+    const first = slots[0].slot;
+    assert.equal(first % 96, 0);
+    // A ring that has dropped its first 10 h, then 20 h: both fits start at the next midnight.
+    for (const drop of [40, 80]) assert.equal(fromMidnight(slots.slice(drop))[0].slot, first + 96);
+    // A history that starts on a midnight, or holds none, is kept whole.
+    assert.equal(fromMidnight(slots), slots);
+    assert.equal(fromMidnight(slots.slice(40, 90)).length, 50);
+    // In local time: midnight two hours earlier than UTC.
+    const local = (slot: number) => ((slot + 8) % 96) / 4 + 0.125;
+    assert.equal(fromMidnight(slots.slice(40), local)[0].slot, first + 96 - 8);
 });

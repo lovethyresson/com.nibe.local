@@ -946,6 +946,17 @@ band.
 - Before that, Autopilot heating shifts nothing for price: the status is Learning and names the
   first test still open (days, accuracy, stability). Once met, `readyAt` is kept with the model, so
   a later day that misses a test doesn't stop live heating. (Built 2026-11-15.)
+- **The hourly fit starts at a midnight, and the mass rate's prior is narrow (2026-12-11).** Once
+  the history ring is full its first slot moves every 15 minutes, and the fit moved with it: on
+  11 Dec τ went from 62 h to over 6000 h and the heat loss from 330 to 180 W/°C between hourly
+  fits, so an owner not ready by day 27 could never pass the τ test. Indoor and delivered heat
+  can't place the house's stored heat, so different starts landed on very different masses that
+  all predicted indoor about as well. The fit now starts at the first local midnight in the
+  history (house.ts `fromMidnight`), and the mass rate 1/(Cm·Rim) keeps a narrow spread
+  (model.ts `MASS_RATE_SD`). Replayed on this house's ring over 8–11 Dec, τ stayed within
+  65–115 h and the heat loss within 265–290 W/°C. τ can still move up to about 50 % from one day
+  to the next, so the τ test may still hold an owner back; prediction 24 h ahead was within noise
+  of the free fit (dev/fit-start-variants.mts).
 - **The base offset holds the setpoint while the model learns (live.ts `learn`).** Room-sensor control
   is off from the day Autopilot is chosen, so without it the owner's curve would hold the house
   alone for the days of learning. With no plan the shift is 2 K of bias per K the day's mean indoor
