@@ -198,5 +198,9 @@
   {
     "at": "2026-12-11T08:24:08Z",
     "text": "Install ab27117 (curve check reads only steady, learning days; app restart)"
+  },
+  {
+    "at": "2026-12-11T12:27:40Z",
+    "text": "App restart (not by this session; same build, debug logging on, 5 s polling)"
   }
 ]
