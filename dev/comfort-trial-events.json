@@ -218,5 +218,9 @@
   {
     "at": "2026-12-11T19:41:46Z",
     "text": "Install d02b210: house fit starts at a midnight with a narrow mass prior (changes the model mid-week); memory probe"
+  },
+  {
+    "at": "2026-12-11T22:04:59Z",
+    "text": "App restart, no install (crash, no error; heap flat at 27 MB, Homey's memory figure 150 MB)"
   }
 ]
