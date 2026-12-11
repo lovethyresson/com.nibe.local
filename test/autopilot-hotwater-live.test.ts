@@ -329,3 +329,22 @@ test('What changes says why: Autopilot\'s own, what it acts on, what it takes ov
     assert.equal(changeReason(sProfile, 'hotwater', spec.tank.litres, true, 'autopilot'), 'tank');
     assert.equal(changeReason(sProfile, 'heating', 'measure_temperature.i5_heating_supply', false, 'off'), 'you_off');
 });
+
+test('the plan reads days after today from the calendar, whatever type is set today', async () => {
+    const {plannedDayTypeAt, recordAway} = await import('../lib/autopilot/day-type');
+    const {localClock} = await import('../lib/autopilot/hotwater-learner');
+    const clock = localClock('Europe/Stockholm');
+    const at = (iso: string) => Date.parse(iso);
+    // A Flow set working at 00:05 on Friday 11 Dec; the plan runs Friday evening.
+    const state = recordDayType(undefined, 'working', at('2026-12-10T23:05:00Z'));
+    const fridayEvening = at('2026-12-11T21:00:00Z');
+    assert.strictEqual(plannedDayTypeAt(state, at('2026-12-11T22:45:00Z'), fridayEvening, clock), 'working', 'Friday 23:45: today, as set');
+    assert.strictEqual(plannedDayTypeAt(state, at('2026-12-11T23:15:00Z'), fridayEvening, clock), 'free', 'Saturday 00:15: the calendar');
+    assert.strictEqual(plannedDayTypeAt(state, at('2026-12-14T07:00:00Z'), fridayEvening, clock), 'working', 'Monday');
+    // Once Saturday has come and the Flow set free, today is as set again.
+    const set = recordDayType(state, 'free', at('2026-12-11T23:05:00Z'));
+    assert.strictEqual(plannedDayTypeAt(set, at('2026-12-12T08:00:00Z'), at('2026-12-11T23:15:00Z'), clock), 'free');
+    // Away on now holds for the days ahead.
+    const away = recordAway(state, true, at('2026-12-11T10:00:00Z'));
+    assert.strictEqual(plannedDayTypeAt(away, at('2026-12-13T08:00:00Z'), fridayEvening, clock), 'away');
+});

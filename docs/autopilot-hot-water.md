@@ -161,8 +161,12 @@ S1155.
   It is household state, so heating Autopilot reads the same value: its away mode (plan §19.2)
   is this "away", not a second switch. A Flow card sets it ("Set day type to …"), so a
   calendar, a Homey variable or a presence Flow can drive it; the owner can also set it on the
-  device. It holds until changed. Each slot is learned under the type set at the time, and the
-  planner assumes the current type until it changes. There is always a day type (maintainer,
+  device. It holds until changed. Each slot is learned under the type set at the time. The
+  planner takes the type in force for the rest of today and the calendar for later days
+  (`plannedDayTypeAt()`, 2026-12-11): a Flow that sets the type at 00:05 otherwise had every
+  Friday evening plan Saturday as a working day, until the 00:15 replan. A trip (Away on now)
+  holds ahead. A day off set by hand for a week is planned as working the evening before each
+  weekday, until midnight. There is always a day type (maintainer,
   2026-11-13). **Where none was set, the calendar decides (2026-11-14):** Saturday and Sunday
   are free, other days working (`calendarDayType()`); that covers every day before the first
   change, every day of a home that never sets one, and the days after Away ends in such a home

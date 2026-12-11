@@ -20,7 +20,7 @@ import {TRIAL_SETTING, shadowModes, trialMode} from './hotwater-trial'; // TEMP(
 import {moneyText} from './savings';
 import {appendLine, daysLogName, deleteHistory, loadJson, modelFileName, saveJson, shadowLogName, trimLines} from './store-file';
 import {DAYS_KEPT, DayAcc, EveningForecast, LateEvening, daySample} from './hotwater-days';
-import {DayTypeState, dayTypeAt} from './day-type';
+import {DayTypeState, dayTypeAt, plannedDayTypeAt} from './day-type';
 import {DEMAND_LARGE, MAX_RESCUE_STARTS_PER_DAY, MAX_STARTS_PER_DAY, MAX_STOP_WRITES_PER_DAY, PumpFacts, countFor, leverDecision} from './hotwater-lever';
 import {BOOST_HOURS, LegionellaState, NOTE_EVERY_MS, REACHED_K, legionellaStep, noteTop, readState} from './legionella';
 import {BlockedBy, Edge, TankDay, hotwaterDayScore, leverBlock, tankDayUpdate} from './analytics';
@@ -1291,7 +1291,7 @@ export class HotwaterAutopilot {
         }
         const forecast = Array.from({length: hours}, (_, k) => {
             const ms = (from + 4 * k) * SLOT_MS;
-            const p = profileFor(model, dayTypeAt(dayTypes, ms, clock));
+            const p = profileFor(model, plannedDayTypeAt(dayTypes, ms, Date.now(), clock));
             // The usual day, as Hot water use states it (`usage().expected`): the mean, without the
             // margin the plan adds for a busy day.
             return p ? round(plannedHours(p, 0)[clock(ms).hour] / KWH_PER_LITRE, 0) : 0;
@@ -1511,7 +1511,7 @@ export class HotwaterAutopilot {
         const slot = slotOf(at);
         const clock = this.clock(), dayTypes = this.hooks.dayType();
         return {slot, prices: this.prices, surplus: this.surplus(slot), model: this.model, now, tank, clock,
-            dayType: dayTypeAt(dayTypes, at, clock), dayTypeOf: (ms) => dayTypeAt(dayTypes, ms, clock),
+            dayType: dayTypeAt(dayTypes, at, clock), dayTypeOf: (ms) => plannedDayTypeAt(dayTypes, ms, at, clock),
             ...comfortInputs(this.comfortNow(at, clock), this.hooks.reserveLitres()), maxC: this.ceiling().maxC,
             dueAt: this.last?.next && this.last.slot === slot - 1 ? Date.parse(this.last.next.at) : undefined,
             ...usedWhileLow(this.last, slot, now.litres, this.hooks.reserveLitres()) ? {usedWhileLow: true} : {},

@@ -112,6 +112,15 @@ export function dayTypeAt(state: DayTypeState | undefined, t: number, clock?: Lo
     return homeDayTypeAt(state, t, clock);
 }
 
+/** The kind of day the plan expects at `t`, seen from `now`. Today is the type in force. A later
+ *  day is the calendar's, since a type set today says nothing about tomorrow: a Flow that sets it
+ *  at midnight would otherwise have every evening plan Saturday as a working day. Away on now
+ *  holds ahead, as a trip does. */
+export function plannedDayTypeAt(state: DayTypeState | undefined, t: number, now: number, clock: LocalClock): DayType {
+    if (clock(t).date <= clock(now).date) return dayTypeAt(state, t, clock);
+    return awayAt(state, now) ? 'away' : calendarDayType(clock, t);
+}
+
 /** The day type at `t`, ignoring Away: what the Main device shows. */
 export function homeDayTypeAt(state: DayTypeState | undefined, t: number, clock?: LocalClock): HomeDayType {
     let found: DayTypeChange | undefined;
