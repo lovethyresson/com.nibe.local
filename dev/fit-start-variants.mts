@@ -69,21 +69,23 @@ function score(ekf: ReturnType<typeof fit>, cut: number) {
         g[48].push(s.ti - ti);
     }
     const mean = (a: number[]) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
-    // 1 kW more heat from the cut, on the same inputs otherwise: indoor 3 h and 6 h on.
+    // Heating ahead: 1 kW more heat for the 3 h from the cut, then the same inputs as measured;
+    // how much warmer indoor is 3, 6, 12 and 24 h after the cut (what is left of it when coasting).
     let a = [ekf.z[0], ekf.z[1]] as [number, number], b = [...a] as [number, number];
     const resp: number[] = [];
+    const at = [11, 23, 47, 95];
     for (const s of all) {
         if (s.slot <= (ekf.slot ?? cut)) continue;
         if (s.slot >= cut) {
-            b = stepHouse(p, b[0], b[1], {...s.inputs, q: s.inputs.q + 0.25});
+            b = stepHouse(p, b[0], b[1], {...s.inputs, q: s.inputs.q + (s.slot < cut + 12 ? 0.25 : 0)});
             a = stepHouse(p, a[0], a[1], s.inputs);
-            if (s.slot === cut + 11 || s.slot === cut + 23) resp.push(b[0] - a[0]);
-            if (s.slot >= cut + 23) break;
+            if (at.includes(s.slot - cut)) resp.push(b[0] - a[0]);
+            if (s.slot >= cut + 95) break;
         } else { a = stepHouse(p, a[0], a[1], s.inputs); b = [...a] as [number, number]; }
     }
-    return {tau: envelopeTau(p), heatLoss: p.heatLoss * 1000, cm: p.cm, g24: mean(g[24]), g48: mean(g[48]), r3: resp[0] ?? NaN, r6: resp[1] ?? NaN, p};
+    return {tau: envelopeTau(p), heatLoss: p.heatLoss * 1000, cm: p.cm, g24: mean(g[24]), g48: mean(g[48]), r3: resp[0] ?? NaN, r6: resp[1] ?? NaN, r12: resp[2] ?? NaN, r24: resp[3] ?? NaN, p};
 }
-type Row = {cut: number; tau: number; heatLoss: number; cm: number; g24: number; g48: number; r3: number; r6: number; p: HouseParams};
+type Row = {cut: number; tau: number; heatLoss: number; cm: number; g24: number; g48: number; r3: number; r6: number; r12: number; r24: number; p: HouseParams};
 const out: Record<string, Row[]> = {};
 for (const v of variants) out[v] = [];
 for (let cut = from; cut <= to; cut += step) {
@@ -124,4 +126,15 @@ for (const v of variants) {
         `${(100 * step((x) => x.tau)).toFixed(1)} %`.padStart(9),
         `${Math.min(...r3).toFixed(2)}–${Math.max(...r3).toFixed(2)} K`.padStart(22),
         `${(100 * step((x) => x.r3)).toFixed(1)} %`.padStart(11));
+}
+console.log('heating ahead: 1 kW more for 3 h, indoor warmer by (K): median [min–max], median change per step');
+console.log('variant              3 h                     6 h                     12 h                    24 h');
+for (const v of variants) {
+    const rows = out[v].filter(inScore);
+    const cell = (f: (x: Row) => number) => {
+        const xs = finite(rows.map(f));
+        const step = median(rows.slice(1).map((x, i) => Math.abs(Math.log(f(x) / f(rows[i])))));
+        return `${median(xs).toFixed(2)} [${Math.min(...xs).toFixed(2)}–${Math.max(...xs).toFixed(2)}] ${(100 * step).toFixed(0)}%`.padEnd(24);
+    };
+    console.log(v.padEnd(13), cell((x) => x.r3), cell((x) => x.r6), cell((x) => x.r12), cell((x) => x.r24));
 }
