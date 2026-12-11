@@ -202,5 +202,13 @@
   {
     "at": "2026-12-11T12:27:40Z",
     "text": "App restart, no install and no Homey reboot (cause unknown; same build)"
+  },
+  {
+    "at": "2026-12-11T14:31:52Z",
+    "text": "App restart, no install (cause unknown; same build)"
+  },
+  {
+    "at": "2026-12-11T16:36:24Z",
+    "text": "App restart, no install (cause unknown; same build; third today, about 2 h apart)"
   }
 ]
