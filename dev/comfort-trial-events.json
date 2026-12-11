@@ -212,6 +212,10 @@
     "text": "App restart, no install (cause unknown; same build; third today, about 2 h apart)"
   },
   {
+    "at": "2026-12-11T19:17:06Z",
+    "text": "App restart, no install (crash, no error logged; fourth today)"
+  },
+  {
     "at": "2026-12-11T19:41:46Z",
     "text": "Install d02b210: house fit starts at a midnight with a narrow mass prior (changes the model mid-week); memory probe"
   }
