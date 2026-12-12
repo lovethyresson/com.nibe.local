@@ -70,8 +70,8 @@ const ersSensors: Register[] = [
 // NIBE's own humidity control: a writable setpoint (997) would let Homey move it by season while
 // the pump regulates.
 const humidityControl: Register[] = [
-    {address: 997, name: 'diagnostic_NIBE.h997_humidity_setpoint', direction: Dir.Out, group: 'ventilation',
-     noAction: true, internal: true, info: info('Humidity set point, %RH (30..90)', 'Börvärde fukt, %RH (30..90)')},
+    // In the table since 1.6.1, opt-in and ticked by hand: swept by reference like BT22/BT23.
+    registers.find((r) => r.address === 997 && r.direction === Dir.Out)!,
     {address: 998, name: 'diagnostic_NIBE.h998_hts1_enabled', direction: Dir.Out, group: 'ventilation',
      noAction: true, internal: true, info: info('HTS 1 activated', 'HTS 1 aktiverad')}
 ];

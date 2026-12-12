@@ -153,6 +153,11 @@ export interface Register  {
     // register. For a family of slots most pumps don't fill (wireless room sensors), so a device
     // that never ran detection, or predates the register, doesn't sprout a row per empty slot.
     optIn?: boolean;
+    // An opt-in register detection cannot vouch for: it answers its default on every pump, whether
+    // or not the accessory it belongs to is fitted. The humidity set point reads 60 on an S1155
+    // with no humidity sensor. Never counted as found, so never ticked for the owner; they tick
+    // it in Repair, and that stored "on" is what keeps it.
+    manualOnly?: boolean;
     // Kept working on devices that carry it, never offered for a new selection: pairing leaves it
     // out and Repair shows it only while it is ticked. Heating's per-slot room sensor rows, which
     // moved to Room sensor devices (see room-sensors.ts).

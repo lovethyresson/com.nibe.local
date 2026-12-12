@@ -504,6 +504,15 @@ export abstract class NibePumpDriver extends Driver {
                 return value < args.litres;
             });
 
+        // Derived too, so the same reason for a card of its own. No figure (extract and outdoor air
+        // too close, or a sensor missed) answers false, like the litres card.
+        if (this.conditionSpecs["heat_recovery_below"])
+            this.homey.flow.getConditionCard(this.flowId("heat_recovery_below"))
+            .registerRunListener(async (args: any) => {
+                const value = args.device.getCapabilityValue(HEAT_RECOVERY_CAPABILITY);
+                return typeof value === 'number' && value < args.percent;
+            });
+
         // Fires on the downward crossing only. The device fires this whenever the estimate falls
         // at all, so the threshold test lives here — `previous` is the value before the drop, and
         // requiring it to have been at or above the limit is what stops every subsequent poll of a
@@ -534,6 +543,8 @@ export abstract class NibePumpDriver extends Driver {
         const names = roleRegisters(this.profile, role)
             .filter((register) => register.group !== 'core'
                 && isSelectableRegister(register, this.profile.pickerPrimary)
+                // Detection has no opinion on a manual-only register, so no "not found" badge.
+                && !register.manualOnly
                 && detection.samples[register.name]
                 && !detection.samples[register.name].read)
             .map((register) => register.name);

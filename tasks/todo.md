@@ -210,11 +210,15 @@ owner on live 1.6.0 (reported 2026-12-12, model not recorded).
 - [ ] 2251/2252 on a model whose CSV does not list them (everything but S1155/S1255 and S320/S325).
 - [ ] A fresh pairing on a pump with an ERS, or with BT25/BT71, keeps those sensors after the first
   init. The view fix is covered by `test/setup-ui.test.ts`, not yet seen on a Homey.
-- [ ] ERS settings, each needs one write test on hardware before it ships: humidity set point (997)
-  and demand-controlled ventilation (4067), bypass (1044, 4085, 4089), lowest supply air (1043),
-  night cooling thresholds (228, 229), return times (115–118), fan speed per mode (1021–1025,
-  1038–1042; stored settings, not for frequent writes).
+- [ ] Shipped in 1.6.1 unwritten: night cooling start (228), bypass cut-out (4085), bypass during
+  heating (4089), humidity set point (997). An ERS owner runs Repair on Main, confirms the first
+  three are found, and changes each once from the tile and once from its Flow card. 997 needs an
+  owner with an HTS 40.
+- [ ] Two dials on Main (228, 4085): check how the tile reads with them on a Homey.
+- [ ] Left out on purpose: fan speed per mode (1021–1025, 1038–1042) and lowest extract air (1043).
+  Not asked for: 1044, 229, 115–118, 119, 4067.
+- [ ] Debug logging could watch relay status (134), blocking (358) and the air heater (359): all
+  three answer 0 on an S1155 without an ERS, nobody has seen them on one with.
 - [ ] Holding 109, the existing fan speed slider on Main, is not in the S1155/S1255 CSV. Check what
   it does on a pump with an ERS.
-- [ ] A Flow card for "Heat recovery" (it is derived, so the generic comparison card cannot see it),
-  if an owner asks.
+- [x] A Flow card for "Heat recovery": the condition `heat_recovery_below`, 1.6.1.

@@ -88,7 +88,8 @@ export function buildDetectionResult(
         // A register that answered with a value outside its declared band counts as not read, so
         // one decision point covers pairing, repair and the per-capability checkboxes alike. This
         // is what stops a pump with no configured room zone being handed a thermostat reading 0 °C.
-        const read = probe.reads > 0 && isPlausibleValue(profile.registerByName[name], probe.last);
+        const register = profile.registerByName[name];
+        const read = probe.reads > 0 && !register?.manualOnly && isPlausibleValue(register, probe.last);
         samples[name] = {read, moved: probe.moved, value: probe.last};
     }
     return {recommendations: recommendGroups(profile, probes), samples, addresses, choices};

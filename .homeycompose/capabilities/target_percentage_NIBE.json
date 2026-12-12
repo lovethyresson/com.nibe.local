@@ -1,0 +1,28 @@
+{
+  "type": "number",
+  "title": {
+    "en": "Target percentage",
+    "de": "Sollwert Prozent",
+    "nl": "Gewenst percentage",
+    "no": "Ønsket prosent",
+    "da": "Ønsket procent",
+    "sv": "Börvärde procent"
+  },
+  "uiComponent": "slider",
+  "getable": true,
+  "setable": true,
+  "min": 0,
+  "max": 100,
+  "step": 1,
+  "decimals": 0,
+  "units": {
+    "en": "%",
+    "de": "%",
+    "nl": "%",
+    "no": "%",
+    "da": "%",
+    "sv": "%"
+  },
+  "insights": false,
+  "icon": "/assets/images/water.svg"
+}

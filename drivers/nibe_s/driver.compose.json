@@ -128,6 +128,10 @@
     "target_temperature.h183_auto_start_cooling",
     "measure_degree_minutes_NIBE.h20_cooling_dm",
     "boolean_NIBE.h227_nightchill",
+    "target_temperature.h228_night_cooling_start",
+    "target_temperature.h4085_bypass_cutout",
+    "boolean_NIBE.h4089_bypass_during_heating",
+    "target_percentage_NIBE.h997_humidity_setpoint",
     "boolean_NIBE.h849_spa_cooling_activated",
     "spa_influence_NIBE.h850_spa_cooling_influence",
     "measure_hour_NIBE.i279_compressor_usage_cooling",
@@ -1456,6 +1460,61 @@
         "da": "Trådløs rumføler 8"
       },
       "decimals": 1
+    },
+    "target_temperature.h228_night_cooling_start": {
+      "decimals": 0,
+      "min": 20,
+      "max": 30,
+      "step": 1,
+      "insights": false,
+      "title": {
+        "en": "Night cooling start temperature",
+        "sv": "Nattsvalka starttemperatur",
+        "de": "Nachtkühlung Starttemperatur",
+        "nl": "Starttemperatuur nachtkoeling",
+        "no": "Starttemperatur nattkjøling",
+        "da": "Starttemperatur natkøling"
+      }
+    },
+    "target_temperature.h4085_bypass_cutout": {
+      "decimals": 0,
+      "min": 5,
+      "max": 30,
+      "step": 1,
+      "insights": false,
+      "title": {
+        "en": "Bypass cut-out temperature",
+        "sv": "Bypass brytvärde frånluft",
+        "de": "Bypass Grenzwert Abluft",
+        "nl": "Bypass grenswaarde afvoerlucht",
+        "no": "Bypass grenseverdi avtrekk",
+        "da": "Bypass grænseværdi udsugning"
+      }
+    },
+    "boolean_NIBE.h4089_bypass_during_heating": {
+      "insights": false,
+      "title": {
+        "en": "Bypass during heating",
+        "sv": "Bypass vid värme",
+        "de": "Bypass im Heizbetrieb",
+        "nl": "Bypass tijdens verwarmen",
+        "no": "Bypass ved varme",
+        "da": "Bypass ved varme"
+      }
+    },
+    "target_percentage_NIBE.h997_humidity_setpoint": {
+      "min": 30,
+      "max": 90,
+      "step": 1,
+      "decimals": 0,
+      "title": {
+        "en": "Humidity set point",
+        "sv": "Börvärde luftfuktighet",
+        "de": "Sollwert Luftfeuchtigkeit",
+        "nl": "Gewenste luchtvochtigheid",
+        "no": "Ønsket luftfuktighet",
+        "da": "Ønsket luftfugtighed"
+      }
     }
   },
   "energy": {
