@@ -144,9 +144,12 @@ loss (`lossAt`), so it picks the cheapest top itself; a cap could only cost more
   fix, Balanced weight 3, Savings weight 1, Away 0.4), switch to Prioritize savings. Savings week
   Mon 7 – Sun 13 Dec, Monday and Tuesday settling. First because it has the most room: a risk
   shows early, with a week to fix it (maintainer, 2026-12-05).
-- [ ] Balanced week Mon 14 – Sun 20 Dec, same rules.
-- [ ] Thermostat test (+0.5 °C a day) Mon 21 – Tue 22 Dec, after the scored weeks. Decision ~23 Dec.
-- [ ] The hourly check is a session cron (expires 12 Dec): recreate it before then.
+  Extended to Tue 15 Dec (maintainer, 2026-12-12): Wed 9 and Thu 10 can't be scored (app off
+  22:45–08:45, Athom 429), and the two settling days were its best (~4 % each).
+- [ ] Balanced week Wed 16 – Tue 22 Dec, same rules. The range switch at midnight needs the
+  maintainer's go-ahead.
+- [ ] Thermostat test (+0.5 °C a day) Wed 23 – Thu 24 Dec, after the scored weeks. Decision ~25 Dec.
+- [ ] The hourly check is a session cron (recreated 12 Dec with the new week dates).
 
 ## Warm drift and About your home (plan, rewritten 2026-12-03 after the critique)
 
