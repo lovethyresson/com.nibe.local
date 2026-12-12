@@ -473,8 +473,10 @@ listed here. The first TEMP(mem) probe went in 0624c39; a second, below, came ba
   `lib/device.ts` `startAutopilotHistory`): tees every log line into `smart-<hex>.run.jsonl` in
   /userdata, rotated to `.run.jsonl.1` past 4 MB, and by UDP to the syslog server in the app setting
   `run_log_syslog` (the `syslog` app in containarr on rundabullen, files in
-  `/volume2/apps/syslog-dev/log/nibe/`). Delete the file, its two calls, the `run_log_syslog` setting, both files
-  on the Homey, and the containarr app.
+  `/volume2/apps/syslog-dev/log/nibe/`). Before release: delete the file and its two calls; on the
+  Homey unset the setting (`homey api apps unset-app-setting --id com.nibe.local --name run_log_syslog`)
+  and delete both `.run.jsonl` files; on rundabullen delete the `syslog` app in containarr and
+  `/volume2/apps/syslog-dev`.
 - [ ] **TEMP(hw trial)**, added 2026-11-30, a mode trial since 2026-12-10 (`lib/autopilot/hotwater-trial.ts`,
   wired in `lib/autopilot/hotwater-shadow.ts` at `comfortNow`, `shadowsOf`, `trialOn`, `modeShadow` and
   the line's `shadows`/`shadowMs`): with the app setting `autopilotHotwaterTrial` (any value, set by

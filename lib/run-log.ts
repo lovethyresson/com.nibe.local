@@ -59,7 +59,7 @@ export function runLogName(historyFile: string): string | undefined {
 interface SettingsLike {get(key: string): unknown; on?(event: 'set', fn: (key: string) => void): unknown}
 interface TimersLike {setInterval(fn: () => void, ms: number): any; settings?: SettingsLike}
 
-/** The app setting naming the syslog server. env.json does not reach an installed app
+/** TEMP(run log): the app setting naming the syslog server. env.json does not reach an installed app
  *  (`homey app install` passes it, Homey.env stayed empty, 12 Dec), so it is a setting, set
  *  over the Homey API: PUT /api/manager/apps/app/com.nibe.local/setting/run_log_syslog. */
 export const SYSLOG_SETTING = 'run_log_syslog';
