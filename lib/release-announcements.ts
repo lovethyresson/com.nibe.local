@@ -7,6 +7,9 @@ export interface Announcement {
     // Stable across copy edits and patch releases; replace when announcing a new feature release.
     id: string;
     snippets: {
+        // Only on a snippet added after its announcement shipped (a patch release). It is handled
+        // on its own, so an owner who already got the announcement still gets this snippet, once.
+        id?: string;
         driverIds?: string[];
         roles?: Role[];
         text: {en: string; [language: string]: string};
@@ -32,6 +35,23 @@ export const CURRENT_ANNOUNCEMENT: Announcement | null = {
                 "no": "Nå kan NIBE-romenhetene og de trådløse romfølerne dine legges til som egne enheter, med temperatur og luftfuktighet, i rommet de står i. Du finner dem under Legg til enhet → Nibe Live → Romføler.",
                 "da": "Nu kan dine NIBE-rumenheder og trådløse rumfølere tilføjes som selvstændige enheder, med temperatur og luftfugtighed, i det rum de sidder i. Du finder dem under Tilføj enhed → Nibe Live → Rumføler."
             }
+        },
+        {
+            "id": "1.6.1-ers",
+            "driverIds": [
+                "nibe_s"
+            ],
+            "roles": [
+                "main"
+            ],
+            "text": {
+                "en": "If you have an ERS, Main can now show the speed of both fans and how much heat it recovers. Run Repair on your Nibe Main device to add them.",
+                "sv": "Har du ett ERS-aggregat kan Main nu visa hastigheten på båda fläktarna och hur mycket värme aggregatet tar tillvara. Kör Reparera på din Nibe Main-enhet för att få med dem.",
+                "de": "Wenn du eine ERS hast, kann Main jetzt die Drehzahl beider Ventilatoren anzeigen und wie viel Wärme die ERS zurückgewinnt. Führe Reparieren auf deinem Nibe-Main-Gerät aus, um sie zu ergänzen.",
+                "nl": "Heb je een ERS, dan kan Main nu de snelheid van beide ventilatoren tonen en hoeveel warmte de ERS terugwint. Voer Repareren uit op je Nibe Main-apparaat om ze toe te voegen.",
+                "no": "Har du en ERS, kan Main nå vise hastigheten på begge viftene og hvor mye varme den tar vare på. Kjør Reparer på Nibe Main-enheten din for å få dem med.",
+                "da": "Har du en ERS, kan Main nu vise hastigheden på begge ventilatorer og hvor meget varme den genvinder. Kør Reparer på din Nibe Main-enhed for at få dem med."
+            }
         }
     ]
 };
@@ -49,8 +69,9 @@ export async function deliverAnnouncement(
     if (!announcement) return;
     const stored = services.settings.get(ANNOUNCEMENT_SETTING);
     const handled = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : [];
-    if (handled.includes(announcement.id)) return;
-    const excerpts = announcement.snippets.filter(snippet => devices.some(device =>
+    const pending = announcement.snippets.filter(snippet => !handled.includes(snippet.id ?? announcement.id));
+    if (!pending.length) return;
+    const excerpts = pending.filter(snippet => devices.some(device =>
         (!snippet.driverIds || snippet.driverIds.includes(device.driverId))
         && (!snippet.roles || snippet.roles.includes(device.role as Role))
     )).map(snippet => snippet.text[language] || snippet.text.en);
@@ -60,7 +81,8 @@ export async function deliverAnnouncement(
     }
     // No paired/relevant devices: consume silently, including fresh installs. Pairing later
     // should not turn old release news into a delayed notification.
-    services.settings.set(ANNOUNCEMENT_SETTING, [...handled, announcement.id]);
+    const ids = [announcement.id, ...pending.flatMap(snippet => (snippet.id ? [snippet.id] : []))];
+    services.settings.set(ANNOUNCEMENT_SETTING, [...new Set([...handled, ...ids])]);
 }
 
 export function announcementDevices(devices: Record<string, any>, appId: string): Device[] {

@@ -197,7 +197,8 @@ Four settings are changed from Flow cards on Main and have no control on the dev
 **Main → Repair** to add them. Repair ticks the first three where your heat pump has them. Tick
 Humidity set point yourself if you have an HTS 40: the heat pump reports a set point whether or not
 a humidity sensor is fitted, so the app cannot tell. The condition card **Heat recovery is less
-than** lets a Flow react to a clogged filter or frost protection.
+than** lets a Flow react to a clogged filter or frost protection. It is also true while the bypass
+is open, when the figure is near 0 %.
 
 Fan speed per mode and the lowest extract air temperature are not in the app. The first is your
 installer's ventilation adjustment and the second protects the heat exchanger from freezing.

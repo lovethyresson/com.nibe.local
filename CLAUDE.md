@@ -71,7 +71,8 @@ Review these together when preparing a release:
    already explicitly decided for that release. This includes patch releases; do not silently skip them. Use one benefit and
    one concrete next step per snippet, target only relevant drivers/devices, and translate the copy.
    Configure only the latest announcement in `lib/release-announcements.ts`; keep its ID stable across
-   patches and copy edits. See `docs/release-announcements.md` for delivery rules and current release copy.
+   patches and copy edits. A snippet added in a patch gets an `id` of its own, so owners who already
+   got the announcement still get it. See `docs/release-announcements.md` for delivery rules and current release copy.
 
 8. **The help pages in `help/` must match the release before it goes up. No release ships with
    them out of date.** Walk every owner-visible change (a screen, a setting, a capability or Flow

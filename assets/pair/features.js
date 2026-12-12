@@ -31,7 +31,11 @@ function registerChecked(group, register, checked) {
     // An explicit stored override is a deliberate choice the user made last time, so it wins
     // outright. cleanSelection() only records an override when it *differs* from its group,
     // so its presence really does mean "the user decided this one", not "this was the default".
-    if (overrides && typeof overrides[register.name] === 'boolean')
+    // The exception is a stored "off" on an opt-in register: pairing writes one for every opt-in
+    // row detection did not read, so it is no choice of the owner's and must not outlast an
+    // accessory fitted later. Only its "on" is kept; otherwise this detection pass decides.
+    if (overrides && typeof overrides[register.name] === 'boolean'
+        && (overrides[register.name] || !register.optIn))
         return overrides[register.name];
     // Otherwise a fresh detection pass may veto: a register the pump did not answer for
     // cannot ever hold a value, so don't pre-tick it just because its group is on. Repair
