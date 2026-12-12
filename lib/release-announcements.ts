@@ -30,6 +30,22 @@ export const CURRENT_ANNOUNCEMENT: Announcement | null = {
                 "no": "Nå kan NIBE-romenhetene og de trådløse romfølerne dine legges til som egne enheter, med temperatur og luftfuktighet, i rommet de står i. Du finner dem under Legg til enhet → Nibe Live → Romføler.",
                 "da": "Nu kan dine NIBE-rumenheder og trådløse rumfølere tilføjes som selvstændige enheder, med temperatur og luftfugtighed, i det rum de sidder i. Du finder dem under Tilføj enhed → Nibe Live → Rumføler."
             }
+        },
+        {
+            "driverIds": [
+                "nibe_s"
+            ],
+            "roles": [
+                "main"
+            ],
+            "text": {
+                "en": "If you have an ERS, Main can now show the speed of both fans and how much heat it recovers. Run Repair on your Nibe Main device to add them.",
+                "sv": "Har du ett ERS-aggregat kan Main nu visa hastigheten på båda fläktarna och hur mycket värme aggregatet tar tillvara. Kör Reparera på din Nibe Main-enhet för att få med dem.",
+                "de": "Wenn du eine ERS hast, kann Main jetzt die Drehzahl beider Ventilatoren anzeigen und wie viel Wärme die ERS zurückgewinnt. Führe Reparieren auf deinem Nibe-Main-Gerät aus, um sie zu ergänzen.",
+                "nl": "Heb je een ERS, dan kan Main nu de snelheid van beide ventilatoren tonen en hoeveel warmte de ERS terugwint. Voer Repareren uit op je Nibe Main-apparaat om ze toe te voegen.",
+                "no": "Har du en ERS, kan Main nå vise hastigheten på begge viftene og hvor mye varme den tar vare på. Kjør Reparer på Nibe Main-enheten din for å få dem med.",
+                "da": "Har du en ERS, kan Main nu vise hastigheden på begge ventilatorer og hvor meget varme den genvinder. Kør Reparer på din Nibe Main-enhed for at få dem med."
+            }
         }
     ]
 };

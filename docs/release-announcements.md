@@ -29,6 +29,20 @@ Notification errors are logged and retry on the next app start. Delivery and set
 an atomic transaction: a crash after Homey accepts a notification but before its ID is saved can repeat it.
 This is a timeline entry; phone push behavior follows Homey's notification settings.
 
+## Announcement in 1.6.1
+
+`1.6.0-update` keeps its ID and gains a second snippet, for the ERS readings 1.6.1 added. An owner
+coming from live 1.5.1 gets both snippets in one message. An owner who already received the 1.6.0
+message gets nothing more: the ID is handled, and the ERS news is in the changelog.
+
+### S-series Main device
+
+If you have an ERS, Main can now show the speed of both fans and how much heat it recovers. Run Repair on your Nibe Main device to add them.
+
+The app cannot tell which heat pumps have an ERS before Repair has run, so every S-series Main owner
+gets it. The four Flow-only settings and the "Heat recovery is less than" card are in the changelog.
+All six languages, each written from the meaning.
+
 ## Announcement in 1.6.0
 
 The active `1.6.0-update` replaces `1.5.0-update` and covers everything since live 1.5.1 (test-only
