@@ -7,7 +7,7 @@
 // stops the app at about 150 MB (12 Dec). Read over the LAN, older file first:
 //   curl http://<homey-ip>/app/com.nibe.local/userdata/smart-<hex>.run.jsonl.1
 //   curl http://<homey-ip>/app/com.nibe.local/userdata/smart-<hex>.run.jsonl
-// When env.json sets RUN_LOG_SYSLOG ("host:port"), each line is also sent there by UDP as an
+// When the app setting run_log_syslog is "host:port", each line is also sent there by UDP as an
 // RFC 5424 message, app name com.nibe.local, the JSON line as its text: a syslog server on the
 // LAN keeps the whole history and gets the last lines before a crash. UDP has no retry, so the
 // file stays as the backup.
@@ -56,7 +56,13 @@ export function runLogName(historyFile: string): string | undefined {
     return /^[\w-]+\.bin$/.test(historyFile) ? historyFile.replace(/\.bin$/, '.run.jsonl') : undefined;
 }
 
-interface TimersLike {setInterval(fn: () => void, ms: number): any; env?: Record<string, unknown>}
+interface SettingsLike {get(key: string): unknown; on?(event: 'set', fn: (key: string) => void): unknown}
+interface TimersLike {setInterval(fn: () => void, ms: number): any; settings?: SettingsLike}
+
+/** The app setting naming the syslog server. env.json does not reach an installed app
+ *  (`homey app install` passes it, Homey.env stayed empty, 12 Dec), so it is a setting, set
+ *  over the Homey API: PUT /api/manager/apps/app/com.nibe.local/setting/run_log_syslog. */
+export const SYSLOG_SETTING = 'run_log_syslog';
 
 let path: string | undefined;
 let pending: string[] = [];
@@ -75,6 +81,30 @@ function send(line: RunLine, json: string) {
         if (error && !sendFailed) pending.push(`${JSON.stringify(runLine(Date.now(), 'err', [`Run log: syslog send failed: ${error.message}`]))}\n`);
         sendFailed = Boolean(error);
     });
+}
+
+/** Opens, moves or closes the socket for a setting's value, and says so in `syslogNote`. */
+function configureSyslog(value: unknown) {
+    const target = syslogTarget(value);
+    if (syslog && (!target || target.host !== syslog.host || target.port !== syslog.port)) {
+        try { syslog.socket.close(); } catch { /* already closed */ }
+        syslog = undefined;
+    }
+    sendFailed = false;
+    if (!target) {
+        syslogNote = `Run log: no syslog (${SYSLOG_SETTING} ${value === undefined || value === null ? 'not set' : 'not host:port'}).`;
+        return;
+    }
+    if (syslog) return;
+    try {
+        const socket = createSocket('udp4');
+        socket.on('error', () => undefined);
+        socket.unref();
+        syslog = {socket, ...target};
+        syslogNote = `Run log: also sent to syslog ${target.host}:${target.port}.`;
+    } catch (error: any) {
+        syslogNote = `Run log: no syslog, the socket failed: ${error?.message ?? error}.`;
+    }
 }
 
 function flush() {
@@ -100,21 +130,12 @@ function rotate() {
 export function startRunLog(timers: TimersLike) {
     if (started) return;
     started = true;
-    const value = timers.env?.RUN_LOG_SYSLOG;
-    const target = syslogTarget(value);
-    if (target) {
-        try {
-            const socket = createSocket('udp4');
-            socket.on('error', () => undefined);
-            socket.unref();
-            syslog = {socket, ...target};
-            syslogNote = `Run log: also sent to syslog ${target.host}:${target.port}.`;
-        } catch (error: any) {
-            syslogNote = `Run log: no syslog, the socket failed: ${error?.message ?? error}.`;
-        }
-    } else {
-        syslogNote = `Run log: no syslog (RUN_LOG_SYSLOG ${value === undefined ? 'not set' : 'not host:port'}).`;
-    }
+    configureSyslog(timers.settings?.get(SYSLOG_SETTING));
+    timers.settings?.on?.('set', (key) => {
+        if (key !== SYSLOG_SETTING) return;
+        configureSyslog(timers.settings?.get(SYSLOG_SETTING));
+        console.log(syslogNote);
+    });
     const tee = (level: RunLine['l'], original: (...args: any[]) => void) => (...args: any[]) => {
         original(...args);
         try {

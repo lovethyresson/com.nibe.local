@@ -471,9 +471,9 @@ listed here. The first TEMP(mem) probe went in 0624c39; a second, below, came ba
   error (three stops on 11 Dec). Delete the file and its two lines in `app.ts`.
 - [ ] **TEMP(run log)**, added 2026-12-10 (`lib/run-log.ts`, started in `app.ts` `onInit`, named in
   `lib/device.ts` `startAutopilotHistory`): tees every log line into `smart-<hex>.run.jsonl` in
-  /userdata, rotated to `.run.jsonl.1` past 4 MB, and by UDP to the syslog server in `env.json`
-  `RUN_LOG_SYSLOG` (the `syslog` app in containarr on rundabullen, files in
-  `/volume2/apps/syslog-dev/log/nibe/`). Delete the file, its two calls, `RUN_LOG_SYSLOG`, both files
+  /userdata, rotated to `.run.jsonl.1` past 4 MB, and by UDP to the syslog server in the app setting
+  `run_log_syslog` (the `syslog` app in containarr on rundabullen, files in
+  `/volume2/apps/syslog-dev/log/nibe/`). Delete the file, its two calls, the `run_log_syslog` setting, both files
   on the Homey, and the containarr app.
 - [ ] **TEMP(hw trial)**, added 2026-11-30, a mode trial since 2026-12-10 (`lib/autopilot/hotwater-trial.ts`,
   wired in `lib/autopilot/hotwater-shadow.ts` at `comfortNow`, `shadowsOf`, `trialOn`, `modeShadow` and
