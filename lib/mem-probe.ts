@@ -2,7 +2,7 @@
 // crashes at 12:27, 14:31 and 16:36 UTC, crash journal empty, the same silence as the memory
 // stops of 20–21 Nov). V8's own figures every minute; every 5 minutes also Homey's figure for the
 // app, the one it stops the app on. Remove before the release is packaged (tasks/todo.md).
-import {getHeapStatistics} from 'v8';
+import {getHeapSpaceStatistics, getHeapStatistics} from 'v8';
 import {PRIORITY, gatewayFor} from './gateway';
 
 const mb = (v: number) => Math.round(v / 1048576);
@@ -11,7 +11,9 @@ const mb = (v: number) => Math.round(v / 1048576);
 function heap(): string {
     try {
         const h = getHeapStatistics();
-        return `heap ${mb(h.used_heap_size)}/${mb(h.total_heap_size)} MB, external ${mb(h.external_memory)}, malloc ${mb(h.malloced_memory)}`;
+        // The young generation: one fit on the app's thread grew it to 32 MB (fit-worker.ts).
+        const young = getHeapSpaceStatistics().find((s) => s.space_name === 'new_space')?.space_size ?? NaN;
+        return `heap ${mb(h.used_heap_size)}/${mb(h.total_heap_size)} MB, young ${mb(young)}, external ${mb(h.external_memory)}, malloc ${mb(h.malloced_memory)}`;
     } catch (error: any) {
         return `heap n/a (${error?.message ?? error})`;
     }

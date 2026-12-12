@@ -9,6 +9,8 @@ import {SOURCE_CODE, currentSourceStart, outdoorSourceCode} from '../lib/autopil
 import {SLOT_MS} from '../lib/autopilot/prices';
 import {WeatherSlot} from '../lib/autopilot/weather';
 import {fitHistory, modelSlotsFromHistory} from '../lib/autopilot/house';
+import {fitHouseOffThread} from '../lib/autopilot/fit-worker';
+import {slotHour} from '../lib/autopilot/daily-profile';
 import {RADIATOR_HOUSE, SIM_START_SLOT, simulateHouse} from './autopilot-house-sim';
 
 const HOUR = 3_600_000;
@@ -242,4 +244,19 @@ test('a simulated house backfilled from Insights fits on day one, and is scored 
     // Only the last day is measured: 6 h windows start every hour, so at most ~18 of them.
     assert.ok(fit.windows > 0 && fit.windows <= 19, `accuracy from measured slots only (${fit.windows} windows)`);
     assert.ok(fit.rmse < 0.35, `6 h error ${fit.rmse.toFixed(2)} K`);
+});
+
+test('the off-thread fit gives the same model as fitting in place', async () => {
+    // Under tsx there is no compiled worker file, so this runs the fallback; the worker itself is
+    // checked against the compiled build (lib/autopilot/fit-worker.ts, header).
+    const days = 14;
+    const {logs, weather} = insightsOf(days);
+    const history = new History();
+    const now = SIM_START_SLOT + days * 96;
+    const window = backfillWindow(history, now)!;
+    insertBackfill(history, withWeather(slotsFromInsights(logs, window.from, window.until), weather), now);
+    const answers = {system: 'radiators', era: '1960_1979'} as const;
+    const {fit, fallback} = await fitHouseOffThread(history, answers, 'Europe/Stockholm');
+    assert.equal(fallback, 'no compiled worker file');
+    assert.deepStrictEqual(fit, fitHistory(history, answers, slotHour('Europe/Stockholm')));
 });

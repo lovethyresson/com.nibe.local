@@ -15,7 +15,8 @@ import {
     shadowStateName, trimLines,
 } from './store-file';
 import {profileAt, slotHour} from './daily-profile';
-import {DailyFit, HouseAnswers, HouseFit, drifting, profileReady, fitHistory, learningDays, READY_DAYS, Readiness, readiness, recordDailyFit, sunReady} from './house';
+import {fitHouseOffThread} from './fit-worker';
+import {DailyFit, HouseAnswers, HouseFit, drifting, profileReady, learningDays, READY_DAYS, Readiness, readiness, recordDailyFit, sunReady} from './house';
 import {HouseInsights, houseInsights, insightsLine} from './insights';
 import {ForecastBias, forecastCorrection, learnForecastBias, newForecastBias, usableSensor} from './outdoor';
 import {curveViewOf, heatingForecast, wiredOf} from './heating-forecast';
@@ -113,6 +114,8 @@ export class AutopilotCollector {
     private stopped = false;
     private dailyFits: DailyFit[] = [];
     private fit?: HouseFit;
+    /** Why the last fit ran on the app's thread, '' when it ran in a worker; logged on change. */
+    private fitFallback?: string;
     /** When the house model first met the readiness test (house.ts `readiness`). Live heating
      *  starts then and does not stop if a later day's fit misses it. Undefined while learning. */
     private readyAt?: number;
@@ -596,7 +599,14 @@ export class AutopilotCollector {
      *  nothing here reaches the pump or the owner yet. */
     private async fitModel() {
         const started = Date.now();
-        const fit = fitHistory(this.history, this.answers, slotHour(this.homey.clock.getTimezone()));
+        const outcome = await fitHouseOffThread(this.history, this.answers, this.homey.clock.getTimezone());
+        if (this.stopped) return;
+        const fallback = outcome.fallback ?? '';
+        if (fallback !== this.fitFallback) {
+            this.log(fallback ? `Autopilot model: fitting on the app's thread (${fallback}).` : 'Autopilot model: fitting in a worker thread.');
+            this.fitFallback = fallback;
+        }
+        const fit = outcome.fit;
         this.fit = fit;
         const day = Math.floor(started / (24 * HOUR));
         this.dailyFits = recordDailyFit(this.dailyFits, day, fit);
