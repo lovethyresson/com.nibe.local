@@ -74,7 +74,7 @@
       "detected": "Daten erkannt",
       "notdetected": "Keine Daten",
       "select_one": "Wählen Sie mindestens ein Gerät aus.",
-      "main_desc": "Übersicht: Außentemperatur, Betriebspriorität und Betriebsmodus sowie Diagnose und Statistik",
+      "main_desc": "Übersicht: Betriebspriorität und Betriebsmodus sowie Diagnose und Statistik",
       "analytics": "Anonyme Nutzungsdaten teilen",
       "analytics_desc": "Hilft dem Entwickler zu sehen, welche Modelle und Funktionen genutzt werden und wo die Einrichtung scheitert. Es werden keine personenbezogenen Daten, Messwerte oder Netzwerkdaten gesendet. Sie können dies später in den App-Einstellungen ändern."
     },

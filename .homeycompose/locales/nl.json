@@ -56,7 +56,7 @@
       "detected": "Data gedetecteerd",
       "notdetected": "Geen data",
       "select_one": "Selecteer minstens één apparaat om toe te voegen.",
-      "main_desc": "Overzicht: buitentemperatuur, bedrijfsprioriteit en bedrijfsstand, plus diagnose en statistieken",
+      "main_desc": "Overzicht: bedrijfsprioriteit en bedrijfsstand, plus diagnose en statistieken",
       "analytics": "Anonieme gebruiksgegevens delen",
       "analytics_desc": "Helpt de ontwikkelaar te zien welke modellen en functies worden gebruikt en waar het instellen misgaat. Er worden geen persoonlijke gegevens, metingen of netwerkgegevens verstuurd. Je kunt dit later wijzigen in de app-instellingen."
     },

@@ -225,6 +225,12 @@ function buildDevice(candidate, index) {
     var caps = [];
     var groups = {};
     var overrides = {};
+    // An opt-in register (the ERS sensors, BT25/BT71) is off without an explicit "on". The
+    // template carries one for each that detection read. They are not a user choice here, so the
+    // selection rebuilt below has to keep them: without it the device was created with the
+    // capability and its first init removed it again.
+    var optedIn = (candidate.device.store && candidate.device.store.selection
+        && candidate.device.store.selection.overrides) || {};
     (candidate.groups || []).forEach(function (g) {
         if (g.id === 'core') {
             g.caps.forEach(function (c) { caps.push(c.name); });
@@ -234,10 +240,13 @@ function buildDevice(candidate, index) {
         groups[g.id] = checked;
         if (checked)
             g.caps.forEach(function (c) {
-                if (c.detected)
-                    caps.push(c.name);
-                else
+                if (!c.detected)
                     overrides[c.name] = false;
+                else {
+                    caps.push(c.name);
+                    if (optedIn[c.name] === true)
+                        overrides[c.name] = true;
+                }
             });
     });
     device.capabilities = caps;

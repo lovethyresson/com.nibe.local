@@ -1804,6 +1804,132 @@
       ]
     },
     {
+      "id": "target_temperature.h228_night_cooling_start.set",
+      "title": {
+        "en": "Set the night cooling start temperature",
+        "sv": "Ställ in nattsvalkans starttemperatur",
+        "de": "Starttemperatur der Nachtkühlung einstellen",
+        "nl": "Starttemperatuur nachtkoeling instellen",
+        "no": "Still inn starttemperatur for nattkjøling",
+        "da": "Indstil starttemperatur for natkøling"
+      },
+      "titleFormatted": {
+        "en": "Set the night cooling start temperature to [[value]]",
+        "sv": "Ställ in nattsvalkans starttemperatur till [[value]]",
+        "de": "Starttemperatur der Nachtkühlung auf [[value]] setzen",
+        "nl": "Starttemperatuur nachtkoeling instellen op [[value]]",
+        "no": "Sett starttemperatur for nattkjøling til [[value]]",
+        "da": "Indstil starttemperatur for natkøling til [[value]]"
+      },
+      "hint": {
+        "en": "Extract air temperature above which night cooling may start. Accepts 20 to 30 °C.",
+        "sv": "Frånluftstemperatur över vilken nattsvalkan får starta. Tillåter 20 till 30 °C.",
+        "de": "Ablufttemperatur, ab der die Nachtkühlung starten darf. Bereich: 20 bis 30 °C.",
+        "nl": "Afvoerluchttemperatuur waarboven nachtkoeling mag starten. Bereik: 20 tot 30 °C.",
+        "no": "Avtrekkstemperatur der nattkjølingen kan starte. Område: 20 til 30 °C.",
+        "da": "Udsugningstemperatur, hvor natkøling må starte. Område: 20 til 30 °C."
+      },
+      "$filter": "capabilities=target_temperature.h228_night_cooling_start",
+      "args": [
+        {
+          "type": "number",
+          "name": "value",
+          "title": {
+            "en": "Value",
+            "sv": "Värde",
+            "de": "Wert",
+            "nl": "Waarde",
+            "no": "Verdi",
+            "da": "Værdi"
+          }
+        }
+      ]
+    },
+    {
+      "id": "target_temperature.h4085_bypass_cutout.set",
+      "title": {
+        "en": "Set the bypass cut-out temperature",
+        "sv": "Ställ in bypassens brytvärde",
+        "de": "Bypass-Grenzwert einstellen",
+        "nl": "Bypass-grenswaarde instellen",
+        "no": "Still inn grenseverdi for bypass",
+        "da": "Indstil grænseværdi for bypass"
+      },
+      "titleFormatted": {
+        "en": "Set the bypass cut-out temperature to [[value]]",
+        "sv": "Ställ in bypassens brytvärde till [[value]]",
+        "de": "Bypass-Grenzwert auf [[value]] setzen",
+        "nl": "Bypass-grenswaarde instellen op [[value]]",
+        "no": "Sett grenseverdi for bypass til [[value]]",
+        "da": "Indstil grænseværdi for bypass til [[value]]"
+      },
+      "hint": {
+        "en": "Extract air temperature the ERS bypass opens above. Accepts 5 to 30 °C.",
+        "sv": "Frånluftstemperatur som ERS-bypassen öppnar över. Tillåter 5 till 30 °C.",
+        "de": "Ablufttemperatur, ab der der ERS-Bypass öffnet. Bereich: 5 bis 30 °C.",
+        "nl": "Afvoerluchttemperatuur waarboven de ERS-bypass opent. Bereik: 5 tot 30 °C.",
+        "no": "Avtrekkstemperatur der ERS-bypassen åpner. Område: 5 til 30 °C.",
+        "da": "Udsugningstemperatur, hvor ERS-bypasset åbner. Område: 5 til 30 °C."
+      },
+      "$filter": "capabilities=target_temperature.h4085_bypass_cutout",
+      "args": [
+        {
+          "type": "number",
+          "name": "value",
+          "title": {
+            "en": "Value",
+            "sv": "Värde",
+            "de": "Wert",
+            "nl": "Waarde",
+            "no": "Verdi",
+            "da": "Værdi"
+          }
+        }
+      ]
+    },
+    {
+      "id": "target_percentage_NIBE.h997_humidity_setpoint.set",
+      "title": {
+        "en": "Set the humidity set point",
+        "sv": "Ställ in börvärdet för luftfuktighet",
+        "de": "Sollwert der Luftfeuchtigkeit einstellen",
+        "nl": "Gewenste luchtvochtigheid instellen",
+        "no": "Still inn ønsket luftfuktighet",
+        "da": "Indstil ønsket luftfugtighed"
+      },
+      "titleFormatted": {
+        "en": "Set the humidity set point to [[value]] %",
+        "sv": "Ställ in börvärdet för luftfuktighet till [[value]] %",
+        "de": "Sollwert der Luftfeuchtigkeit auf [[value]] % setzen",
+        "nl": "Gewenste luchtvochtigheid instellen op [[value]] %",
+        "no": "Sett ønsket luftfuktighet til [[value]] %",
+        "da": "Indstil ønsket luftfugtighed til [[value]] %"
+      },
+      "hint": {
+        "en": "Relative humidity your heat pump aims for. Requires an HTS 40. Accepts 30 to 90 %.",
+        "sv": "Relativ luftfuktighet som värmepumpen siktar på. Kräver en HTS 40. Tillåter 30 till 90 %.",
+        "de": "Relative Luftfeuchtigkeit, die deine Wärmepumpe anstrebt. Erfordert einen HTS 40. Bereich: 30 bis 90 %.",
+        "nl": "Relatieve luchtvochtigheid waar je warmtepomp naar streeft. Vereist een HTS 40. Bereik: 30 tot 90 %.",
+        "no": "Relativ luftfuktighet varmepumpen sikter mot. Krever en HTS 40. Område: 30 til 90 %.",
+        "da": "Relativ luftfugtighed, som varmepumpen sigter mod. Kræver en HTS 40. Område: 30 til 90 %."
+      },
+      "$filter": "capabilities=target_percentage_NIBE.h997_humidity_setpoint",
+      "args": [
+        {
+          "type": "number",
+          "name": "value",
+          "title": {
+            "en": "Value",
+            "sv": "Värde",
+            "de": "Wert",
+            "nl": "Waarde",
+            "no": "Verdi",
+            "da": "Værdi"
+          }
+        }
+      ]
+    },
+    {
       "id": "button.h22_reset_alarm.reset",
       "title": {
         "en": "Reset the alarm",
@@ -2513,6 +2639,72 @@
         "da": "Natkøling med udsugningsventilatoren."
       },
       "$filter": "capabilities=boolean_NIBE.h227_nightchill",
+      "args": [
+        {
+          "type": "dropdown",
+          "name": "state",
+          "title": {
+            "en": "State",
+            "sv": "Läge",
+            "de": "Zustand",
+            "nl": "Status",
+            "no": "Tilstand",
+            "da": "Tilstand"
+          },
+          "values": [
+            {
+              "id": "on",
+              "title": {
+                "en": "On",
+                "sv": "På",
+                "de": "Ein",
+                "nl": "Aan",
+                "no": "På",
+                "da": "Til"
+              }
+            },
+            {
+              "id": "off",
+              "title": {
+                "en": "Off",
+                "sv": "Av",
+                "de": "Aus",
+                "nl": "Uit",
+                "no": "Av",
+                "da": "Fra"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "boolean_NIBE.h4089_bypass_during_heating.onoff",
+      "title": {
+        "en": "Bypass during heating",
+        "sv": "Bypass vid värme",
+        "de": "Bypass im Heizbetrieb",
+        "nl": "Bypass tijdens verwarmen",
+        "no": "Bypass ved varme",
+        "da": "Bypass ved varme"
+      },
+      "titleFormatted": {
+        "en": "Bypass during heating – [[state]]",
+        "sv": "Bypass vid värme – [[state]]",
+        "de": "Bypass im Heizbetrieb – [[state]]",
+        "nl": "Bypass tijdens verwarmen – [[state]]",
+        "no": "Bypass ved varme – [[state]]",
+        "da": "Bypass ved varme – [[state]]"
+      },
+      "hint": {
+        "en": "Lets the ERS bypass open while heating is still permitted",
+        "sv": "Låter ERS-bypassen öppna medan värme fortfarande är tillåten",
+        "de": "Lässt den ERS-Bypass öffnen, während Heizen noch erlaubt ist",
+        "nl": "Laat de ERS-bypass openen terwijl verwarmen nog is toegestaan",
+        "no": "Lar ERS-bypassen åpne mens varme fortsatt er tillatt",
+        "da": "Lader ERS-bypasset åbne, mens varme stadig er tilladt"
+      },
+      "$filter": "capabilities=boolean_NIBE.h4089_bypass_during_heating",
       "args": [
         {
           "type": "dropdown",
@@ -4566,6 +4758,51 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "heat_recovery_below",
+      "title": {
+        "en": "Heat recovery is less than",
+        "sv": "Värmeåtervinningen är mindre än",
+        "de": "Wärmerückgewinnung ist kleiner als",
+        "nl": "Warmteterugwinning is minder dan",
+        "no": "Varmegjenvinningen er mindre enn",
+        "da": "Varmegenvindingen er mindre end"
+      },
+      "titleFormatted": {
+        "en": "Heat recovery is less than [[percent]] %",
+        "sv": "Värmeåtervinningen är mindre än [[percent]] %",
+        "de": "Wärmerückgewinnung ist kleiner als [[percent]] %",
+        "nl": "Warmteterugwinning is minder dan [[percent]] %",
+        "no": "Varmegjenvinningen er mindre enn [[percent]] %",
+        "da": "Varmegenvindingen er mindre end [[percent]] %"
+      },
+      "hint": {
+        "en": "False while there is no figure, when outdoor and extract air are within 5 °C.",
+        "sv": "Falskt när inget värde finns, då ute- och frånluft skiljer mindre än 5 °C.",
+        "de": "Falsch, solange kein Wert vorliegt: Außen- und Abluft liegen weniger als 5 °C auseinander.",
+        "nl": "Onwaar zolang er geen waarde is: buiten- en afvoerlucht verschillen minder dan 5 °C.",
+        "no": "Usant når det ikke finnes noen verdi: ute- og avtrekksluft skiller mindre enn 5 °C.",
+        "da": "Falsk, når der ingen værdi er: ude- og udsugningsluft afviger mindre end 5 °C."
+      },
+      "$filter": "capabilities=measure_percentage_NIBE.heat_recovery",
+      "args": [
+        {
+          "type": "number",
+          "name": "percent",
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "placeholder": {
+            "en": "Percent",
+            "sv": "Procent",
+            "de": "Prozent",
+            "nl": "Procent",
+            "no": "Prosent",
+            "da": "Procent"
+          }
         }
       ]
     }

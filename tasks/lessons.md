@@ -796,3 +796,58 @@ The heating test log page sorts days by `date`; the 10 and 12 Dec docs were crea
 hourly check with only `notes` and `title`, so they sorted above the rest. When a check creates a
 day doc, write `date`, `title`, `phase`, `target`, `tone` and `verdict` with it; at midnight, close
 yesterday's `verdict`/`tone` along with mean, error and spread.
+
+## Rank review findings by severity and by S-series impact
+
+**2026-12-11.** The architecture review listed ten "main defects" at one weight, three of them
+F-series only. The user: "It doesn't sound like you have any major issues, most seems minor. F
+series is experimental and not core focus."
+
+**Rule:** a review says up front how serious the findings are as a whole, ranks them by what an
+S-series owner meets, and puts F-only findings in a parked group.
+
+## A consolidated live changelog is as short as any other
+
+**2026-12-11.** For 1.6.0 (live, folding in test-only 1.5.2–1.5.9) I joined the eight test entries
+into one 859-character entry. The user: "Changelog is far too long. Be crisp." Covering every
+change since the last live version sets what the entry mentions. It does not set its length.
+
+**Rule:** a live entry names each feature in one short sentence plus the step the owner takes, and
+ends with one Tweaks line; fixes are "Bug fixes." No model lists, no mechanism, no sentence carried
+over whole from a test entry. Aim for about 400 characters in English.
+
+## Translate what it means
+
+**2026-12-11.** The first five translations of the 1.6.0 changelog followed the English word for
+word ("tar ett tal", "nemen een getal"). The user: "your translations suck. Translate what it
+means, not what it says."
+
+**Rule:** write each language from the meaning, the way a native owner would say it ("kan ställas
+in med ett tal eller en variabel"), and keep only product, card and capability names fixed. Reusing
+an older entry's wording is no check: the older entry may be literal too.
+
+## Shipped capabilities keep their controls
+
+**2026-12-12.** Asked which capabilities need a control on the device, I proposed hiding 28 of
+them, 24 already shipped. The user: "For the capabilities, let's not touch the existing ones. Let's
+only review the ERS ones we discussed now."
+
+**Rule:** apply a new UI rule to what is unreleased. Leave the controls and Insights of shipped
+capabilities alone unless the user asks to change those.
+
+## Help pages are released with the Autopilot branch
+
+**2026-12-12.** I built the Your setup help page on the 1.6.1 release branch, to reach the
+Autopilot branch at its next merge of main. The user: "No. Let's release the help pages with the
+AP branch."
+
+**Rule:** nothing under `help/` goes onto a branch headed for main. Before building a help page,
+find the branch the help site lives on and build there, or on a branch only it merges.
+
+## A heading names what is in the group
+
+**2026-12-12.** The help picker's second group was headed "Connected to it". The user: "Connected
+to it -> Optional accessories."
+
+**Rule:** head a group of choices with the noun an owner would use for the things in it ("Heat
+pump", "Optional accessories"), not with a phrase that leans on the heading before it.

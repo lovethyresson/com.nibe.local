@@ -67,18 +67,19 @@ import {
     ACTIVE_POWER_CAPABILITY, ALARM_ACTIVE_CAPABILITY, ALARM_TEXT_CAPABILITY, AWAY_CAPABILITY,
     AUTOPILOT_AWAY_TEMPERATURE_CAPABILITY, AUTOPILOT_FED_CAPABILITY, AUTOPILOT_OUTDOOR_CAPABILITY, AUTOPILOT_RANGE_CAPABILITY,
     AUTOPILOT_SHIFT_CAPABILITY, AUTOPILOT_STATUS_CAPABILITY,
-    DAY_TYPE_CAPABILITY, FUNCTION_COP_CAPABILITY, HOTWATER_INLET_CAPABILITY, HOTWATER_VOLUME_CAPABILITY, METER_CAPABILITY,
+    DAY_TYPE_CAPABILITY, FUNCTION_COP_CAPABILITY, HEAT_RECOVERY_CAPABILITY, HOTWATER_INLET_CAPABILITY, HOTWATER_VOLUME_CAPABILITY, METER_CAPABILITY,
     PUMP_ACTIVE_CAPABILITY, Role, SOLAR_METER_CAPABILITY, TOTAL_COP_CAPABILITY,
-    capabilitySyncPlan, extraCapabilities, extraCapabilityOptions, functionRoles, mirrorOptions,
+    capabilitySyncPlan, extraCapabilities, extraCapabilityOptions, functionRoles, heatRecoverySources, mirrorOptions,
     mirrorsForRole, registersForRole, roleClass, roleOf, roleRegisters, deviceClass, roomThermostatActive,
     GroupMove, adoptMovedGroup, movedGroups, withAutopilotInputs
 } from './roles';
 import {ALARM_SOURCE_URL, alarmAdvice, alarmDescription} from './alarms';
 import {
-    ColdSample, COLD_WINDOW_DAYS, DEFAULT_INLET_C, MAX_TANK_LITRES, MIN_TANK_LITRES, MIX_C,
+    ColdSample, COLD_WINDOW_DAYS, DEFAULT_INLET_C, MAX_TANK_LITRES, MIN_TANK_LITRES, MIX_C, cleanTankChoice,
     TopPlateau, dayNumber, learnedInletC, usableLitres
 } from './hotwater';
 import {HotwaterRun, HotwaterRunRecorder, formatHotwaterDay} from './hotwater-runs';
+import {heatRecoveryEfficiency} from './heat-recovery';
 import type {LocalizedText, ModelProfile} from './profile';
 import {AUTOPILOT_HOTWATER_NOTE} from './profile';
 import {ConnectionProblem, PumpConnection, PumpSubscriber, POLL_SECONDS_DEFAULT, Transport,
@@ -527,6 +528,25 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             + Object.entries(this.profile.renamedRegisters ?? {})
                 .map(([from, to]) => `${from} -> ${to}`).join(', '));
         await this.setStoreValue('selection', migrated).catch(this.error);
+    }
+
+    // Pairing stores the tank choice as the view sent it, and for a catalogue tank that is the id
+    // with no volume: only the driver knows the catalogue. Repair passes through the driver's
+    // validator and pairing does not, so the same validator runs here, where both routes end up.
+    // Without it a catalogue tank picked at pairing had no volume and gave no estimate until a
+    // Repair. Only a choice with no volume is touched: one that has a volume already works, and
+    // must not change because the catalogue did.
+    private async fillTankVolume() {
+        const catalogue = this.profile.hotwaterTank;
+        const selection = this.getSelection();
+        const stored = selection?.hotwater;
+        if (this.role !== 'hotwater' || !catalogue || !stored || typeof stored.litres === 'number')
+            return;
+        const cleaned = cleanTankChoice(stored, catalogue.tanks);
+        if (!cleaned || cleaned.litres === null)
+            return;
+        this.log(`Tank ${cleaned.tankId} chosen at pairing: volume ${cleaned.litres} L`);
+        await this.setStoreValue('selection', {...selection, hotwater: cleaned}).catch(this.error);
     }
 
     // Hand a moved feature group's selection from the device it left to the device it joined
@@ -1099,6 +1119,25 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             this.setCapabilityValue(HOTWATER_INLET_CAPABILITY, learned).catch(this.error);
     }
 
+    // Worked out once per poll, and only from a poll that read all three temperatures: a sensor
+    // that missed this round still shows its last value, and a ratio of readings from different
+    // minutes is not the unit's efficiency. Read from the poll's own values, not the capabilities,
+    // which are still being written when the poll completes.
+    private updateHeatRecovery(readNames: Set<string>) {
+        if (!this.hasCapability(HEAT_RECOVERY_CAPABILITY))
+            return;
+        const sources = heatRecoverySources(this.profile);
+        if (!sources.length || !sources.every((name) => readNames.has(name)))
+            return;
+        const [extract, supply, outdoor] = sources.map((name) => {
+            const raw = this.connection?.lastRawFor(name);
+            return raw === undefined ? null : toNumericValue(this.profile.registerByName[name], raw);
+        });
+        const efficiency = heatRecoveryEfficiency(extract, supply, outdoor);
+        if (efficiency !== this.getCapabilityValue(HEAT_RECOVERY_CAPABILITY))
+            this.setCapabilityValue(HEAT_RECOVERY_CAPABILITY, efficiency).catch(this.error);
+    }
+
     private updateHotwaterVolume() {
         if (!this.hasCapability(HOTWATER_VOLUME_CAPABILITY))
             return;
@@ -1291,6 +1330,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         // Before anything reads the selection: carry it across any register this model has
         // renamed, so an upgraded device keeps its overrides and its resolved addresses.
         await this.migrateRenamedRegisters();
+        await this.fillTankVolume();
         await this.migrateMovedGroups().catch(this.error);
         this.migrateSolarSetting();
         if (this.role === 'heating')
@@ -5097,6 +5137,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             this.recordHotwaterRun(readNames);
             this.pollHotwaterCeiling(readNames);
         }
+        this.updateHeatRecovery(readNames);
         const produced = this.profile.role.producedRegisterForRole[this.role];
         if (produced && !readNames.has(produced)) this.lastProducedSeen = null;
         const required = this.role === 'main'
@@ -5422,6 +5463,8 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         this.surplusService?.release(this);
         this.surplusService = undefined;
         await this.stopIndoor();
+        if (this.role === 'hotwater')
+            this.logHotwaterDay('Hot water so far today (app stopping)');
         // Flush the debounced meter before going away, so an orderly restart or a repair keeps
         // the fraction of a kWh the 0.01 step was still holding.
         this.connection?.detach(this);

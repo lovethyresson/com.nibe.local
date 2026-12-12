@@ -14,7 +14,7 @@ import {
 } from './registers';
 import {
     ACTIVE_POWER_CAPABILITY, ENERGY_CAPABILITIES, FUNCTION_COP_CAPABILITY,
-    HOTWATER_TANK_CAPABILITIES, HOTWATER_VOLUME_CAPABILITY, METER_CAPABILITY, possibleExtraCapabilities,
+    HEAT_RECOVERY_CAPABILITY, HOTWATER_TANK_CAPABILITIES, HOTWATER_VOLUME_CAPABILITY, METER_CAPABILITY, possibleExtraCapabilities,
     Role, TOTAL_COP_CAPABILITY, allRoles, energyTitle, extraCapabilities, extraCapabilityOptions,
     extraCapabilitySupport, functionRoles, powerTitle, registersForRole, roleClass, roleGroups, deviceClass, roomThermostatActive,
     roleNames, RoleNameLanguage, roleOf, roleRegisters, autopilotInputs, hiddenBySmartMode, capabilitySyncPlan, AUTOPILOT_HEATING_CAPABILITIES,
@@ -546,6 +546,15 @@ export abstract class NibePumpDriver extends Driver {
                 return value < args.litres;
             });
 
+        // Derived too, so the same reason for a card of its own. No figure (extract and outdoor air
+        // too close, or a sensor missed) answers false, like the litres card.
+        if (this.conditionSpecs["heat_recovery_below"])
+            this.homey.flow.getConditionCard(this.flowId("heat_recovery_below"))
+            .registerRunListener(async (args: any) => {
+                const value = args.device.getCapabilityValue(HEAT_RECOVERY_CAPABILITY);
+                return typeof value === 'number' && value < args.percent;
+            });
+
         // Fires on the downward crossing only. The device fires this whenever the estimate falls
         // at all, so the threshold test lives here — `previous` is the value before the drop, and
         // requiring it to have been at or above the limit is what stops every subsequent poll of a
@@ -715,6 +724,8 @@ export abstract class NibePumpDriver extends Driver {
         const names = roleRegisters(this.profile, role)
             .filter((register) => register.group !== 'core'
                 && isSelectableRegister(register, this.profile.pickerPrimary)
+                // Detection has no opinion on a manual-only register, so no "not found" badge.
+                && !register.manualOnly
                 && detection.samples[register.name]
                 && !detection.samples[register.name].read)
             .map((register) => register.name);
@@ -1136,7 +1147,12 @@ export abstract class NibePumpDriver extends Driver {
             .join(', ');
     }
 
-    private candidateGroups(role: Role, recommendations: Recommendations, samples: Record<string, RegisterSample>) {
+    // `samples` is undefined when detection was skipped. Nothing is known about the pump then, so
+    // every capability counts as detected, except an opt-in register, which stays off until
+    // something has read it. The view stores a capability that is not detected as switched off,
+    // so an empty sample map here created devices with almost nothing on them.
+    private candidateGroups(role: Role, recommendations: Recommendations,
+                            samples: Record<string, RegisterSample> | undefined) {
         const lang = this.homey.i18n.getLanguage() as 'en' | 'sv';
         // The pairing picker rebuilds `device.capabilities` from these lists, so this — not
         // deviceTemplate — is what decides the order a paired device ends up storing, and a
@@ -1160,7 +1176,7 @@ export abstract class NibePumpDriver extends Driver {
                 .map((register) => ({
                     name: register.name,
                     title: this.regToAutofill(register).name,
-                    detected: samples[register.name]?.read ?? false
+                    detected: samples ? (samples[register.name]?.read ?? false) : !register.optIn
                 }));
             // The litres estimate is derived, so it is in no register group and the filter above
             // cannot find it — but the picker REBUILDS device.capabilities from these lists, so a
@@ -1172,9 +1188,21 @@ export abstract class NibePumpDriver extends Driver {
                     caps.push({
                         name: cap,
                         title: this.extraDisplayTitle(role, cap, lang),
-                        detected: extraCapabilitySupport(
-                            this.profile, role, (name) => samples[name])[cap]
+                        detected: samples
+                            ? extraCapabilitySupport(
+                                this.profile, role, (name) => samples[name])[cap]
+                            : true
                     });
+            // The ERS efficiency figure has no row of its own (it rides BT20, BT22 and BT23), but
+            // for the same reason as above it is listed where detection read all three, so a
+            // freshly paired Main shows it beside its sensors and not at the end of the tile.
+            if (id === 'ventilation' && role === 'main' && samples
+                && extraCapabilitySupport(this.profile, role, (name) => samples[name])[HEAT_RECOVERY_CAPABILITY])
+                caps.push({
+                    name: HEAT_RECOVERY_CAPABILITY,
+                    title: this.extraDisplayTitle(role, HEAT_RECOVERY_CAPABILITY, lang),
+                    detected: true
+                });
             return caps;
         };
         return (roleGroups[role] as GroupId[])
@@ -1211,7 +1239,7 @@ export abstract class NibePumpDriver extends Driver {
 
     private pairingCandidates(ip: string, detection: DetectionResult | null, transport?: PairTransport) {
         const recommendations = detection?.recommendations ?? {};
-        const samples = detection?.samples ?? {};
+        const samples = detection?.samples;
         const paired = new Set(this.getDevices().map((device) => String(device.getData().id)));
         return allRoles
             .filter((role) => !paired.has(`${ip}#${role}`))
@@ -1224,7 +1252,7 @@ export abstract class NibePumpDriver extends Driver {
                     : (roleGroups[role] as GroupId[])
                         .some((group) => group !== 'core' && group !== 'energy'
                             && recommendations[group]?.recommended),
-                device: this.deviceTemplate(ip, role, recommendations, samples, transport,
+                device: this.deviceTemplate(ip, role, recommendations, samples ?? {}, transport,
                                             detection?.addresses ?? {}),
                 groups: this.candidateGroups(role, recommendations, samples),
                 // Only the choices for registers this role owns — the heating device asks which

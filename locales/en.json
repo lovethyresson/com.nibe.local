@@ -74,7 +74,7 @@
       "detected": "Data detected",
       "notdetected": "No data",
       "select_one": "Select at least one device to add.",
-      "main_desc": "Overview: outdoor temperature, operating priority and mode, plus diagnostics and statistics",
+      "main_desc": "Overview: operating priority and mode, plus diagnostics and statistics",
       "analytics": "Share anonymous usage data",
       "analytics_desc": "Helps the developer see which models and features are used and where setup fails. No personal data, readings or network details are sent. You can change this later in the app settings."
     },

@@ -80,7 +80,17 @@ Review these together when preparing a release:
    each touched page in light, dark and at 375 px before calling it done. This is a gate, not a
    nice-to-have: a help page that contradicts the app is worse than none.
 
-8. **Drop temporary test code.** `grep -rn "TEMP(" lib dev` must come back empty: each hit is
+   **`help/your-setup.html` is part of this gate on every release, patch releases included.** It is
+   the page where an owner picks their heat pump and accessories and sees which devices they
+   get and what each one shows. Its rows are generated from the register table, so after
+   `homey app build` run `npx tsx dev/build-help-setup.ts` and commit `help/assets/setup-data.js`;
+   `test/help-setup.test.ts` fails while that file is stale, and the version bump alone makes it
+   stale. Then check what no script can: every register the release added or moved sits under the
+   right accessory in `partOf` (`dev/help-setup.ts`; unplaced means "from your heat pump itself"),
+   and the accessory list, the model list and each model's built-in parts and gaps still hold.
+   Open the page and click through one model with every accessory picked.
+
+9. **Drop temporary test code.** `grep -rn "TEMP(" lib dev` must come back empty: each hit is
    test-only code (extra logging, counterfactual plans) listed under "Before the release" in
    `tasks/todo.md`, with what decides whether it goes or becomes real.
 

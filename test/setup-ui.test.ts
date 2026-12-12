@@ -1,9 +1,25 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import Module from 'node:module';
+import {sProfile} from '../drivers/nibe_s/profile';
+import {capabilitySyncPlan} from '../lib/roles';
 const {JSDOM} = require('jsdom');
+// The real driver, with only the Homey runtime boundary replaced, so a test can hand the view
+// what pairing actually sends it.
+const loader = Module as any;
+const originalLoad = loader._load;
+let DriverClass: any;
+try {
+    loader._load = function (id: string, ...args: any[]) {
+        return id === 'homey' ? {Device: class {}, Driver: class {}} : originalLoad.call(this, id, ...args);
+    };
+    DriverClass = require('../lib/driver').NibePumpDriver;
+} finally {
+    loader._load = originalLoad;
+}
 const english = JSON.parse(readFileSync('locales/en.json', 'utf8'));
-function fixture(mode = 'pair', role = 'hotwater', zoneCount = 0, storedZone?: number, extra: {context?: any; results?: any} = {}) {
+function fixture(mode = 'pair', role = 'hotwater', zoneCount = 0, storedZone?: number, extra: {context?: any; results?: any; pairing?: any[]} = {}) {
     const dom = new JSDOM(readFileSync(mode === 'pair' ? 'drivers/nibe_s/pair/devices.html' : 'drivers/nibe_s/repair/features.html', 'utf8'), {runScripts: 'outside-only'});
     const win = dom.window;
     const created: any[] = []; const emitted: any[] = [];
@@ -29,7 +45,7 @@ function fixture(mode = 'pair', role = 'hotwater', zoneCount = 0, storedZone?: n
                 get_indoor_sensors: Array.from({length: 30}, (_, i) => ({deviceId: 'sensor' + i, capabilityId: 'measure_temperature', name: 'Sensor ' + i, room: i < 15 ? 'Home / Ground floor' : 'Home / Upstairs', type: 'sensor', app: 'test', value: 20 + i / 10, available: true, updatedAt: Date.now()})),
                 activate_indoor: {measured: 21},
                 validate_indoor_sensors: {config: {...data, state: 'pending'}, value: 21},
-                get_pairing_devices: candidates, get_detection: {choices: heatingChoices}};
+                get_pairing_devices: extra.pairing ?? candidates, get_detection: {choices: heatingChoices}};
             callback(null, results[name]);
         }};
     win.document.querySelectorAll('[data-i18n]').forEach((n: any) => { n.textContent = win.Homey.__(n.dataset.i18n); });
@@ -587,5 +603,60 @@ test('With Autopilot off the summary has only the Heating group', async () => {
     const groups = [...f.win.document.querySelectorAll('.setup-group-title')].map((n: any) => n.textContent);
     assert.deepEqual(groups, [s.smart.group_heating]);
     assert.ok(!f.win.document.querySelector('.setup-shell').textContent.includes(s.smart.row_range), 'no Autopilot rows');
+    f.dom.window.close();
+});
+
+test('skipping detection pairs each device with everything its role carries', () => {
+    const driver = new DriverClass();
+    Object.assign(driver, {profile: sProfile, getDevices: () => [], log: () => {}, error: () => {},
+        homey: {__: (key: string) => key, i18n: {getLanguage: () => 'en'}}});
+    const offered = driver.pairingCandidates('10.0.0.5', null, {});
+    assert.equal(offered.length, 6);
+    const f = fixture('pair', 'hotwater', 0, undefined, {pairing: offered});
+    offered.forEach((candidate: any, index: number) => {
+        const box = f.win.document.querySelector(`input[data-index="${index}"]`);
+        if (!box.checked) box.click();
+        const built = JSON.parse(f.win.eval(`JSON.stringify(buildDevice(candidates[${index}], ${index}))`));
+        const selection = built.store.selection;
+        // Nothing may be stored as switched off except what is off by default anyway.
+        const off = Object.keys(selection.overrides).filter((name) => selection.overrides[name] === false);
+        assert.deepEqual(off.filter((name) => !sProfile.registerByName[name]?.optIn), [], candidate.role);
+        // The device ends up carrying what a device with no stored selection carries.
+        const plan = capabilitySyncPlan(sProfile, candidate.role, selection, built.capabilities);
+        const everything = capabilitySyncPlan(sProfile, candidate.role, null, []).wanted;
+        assert.deepEqual([...plan.wanted].sort(), [...everything].sort(), candidate.role);
+        assert.ok(built.capabilities.length >= plan.registers.length, candidate.role);
+    });
+    f.dom.window.close();
+});
+
+// Detection found an ERS: all four air temperatures and both fans answer. The pairing view rebuilds
+// the selection from its checkboxes, and an opt-in register is off without an explicit "on", so the
+// rebuilt selection has to carry the ones detection read or the device's first init removes them.
+test('pairing keeps the opt-in sensors detection read, and the ERS efficiency rides them', () => {
+    const driver = new DriverClass();
+    Object.assign(driver, {profile: sProfile, getDevices: () => [], log: () => {}, error: () => {},
+        homey: {__: (key: string) => key, i18n: {getLanguage: () => 'en'}}});
+    const ers = ['measure_temperature.i42_ers_supply_air', 'measure_temperature.i107_ers_outdoor_air',
+        'measure_percentage_NIBE.i2251_ers_extract_fan', 'measure_percentage_NIBE.i2252_ers_supply_fan'];
+    const samples: Record<string, any> = {};
+    for (const register of sProfile.registers)
+        samples[register.name] = {read: !register.optIn || ers.includes(register.name), moved: false, value: 20};
+    const recommendations = {ventilation: {recommended: true, evidence: 'plausible'}};
+    const offered = driver.pairingCandidates('10.0.0.5', {recommendations, samples, addresses: {}, choices: {}}, {});
+    const index = offered.findIndex((candidate: any) => candidate.role === 'main');
+    const f = fixture('pair', 'hotwater', 0, undefined, {pairing: offered});
+    const box = f.win.document.querySelector(`input[data-index="${index}"]`);
+    if (!box.checked) box.click();
+    const built = JSON.parse(f.win.eval(`JSON.stringify(buildDevice(candidates[${index}], ${index}))`));
+    const plan = capabilitySyncPlan(sProfile, 'main', built.store.selection, built.capabilities);
+    for (const name of [...ers, 'measure_percentage_NIBE.heat_recovery']) {
+        assert.ok(built.capabilities.includes(name), `${name} is on the created device`);
+        assert.ok(plan.wanted.includes(name), `${name} survives the first init`);
+    }
+    assert.deepEqual(plan.toRemove, []);
+    // The efficiency figure sits with the ventilation sensors, not appended after everything else.
+    assert.ok(built.capabilities.indexOf('measure_percentage_NIBE.heat_recovery')
+        < built.capabilities.length - 1);
     f.dom.window.close();
 });

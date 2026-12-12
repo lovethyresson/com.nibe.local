@@ -88,7 +88,8 @@ export function buildDetectionResult(
         // A register that answered with a value outside its declared band counts as not read, so
         // one decision point covers pairing, repair and the per-capability checkboxes alike. This
         // is what stops a pump with no configured room zone being handed a thermostat reading 0 °C.
-        const read = probe.reads > 0 && isPlausibleValue(profile.registerByName[name], probe.last);
+        const register = profile.registerByName[name];
+        const read = probe.reads > 0 && !register?.manualOnly && isPlausibleValue(register, probe.last);
         samples[name] = {read, moved: probe.moved, value: probe.last};
     }
     return {recommendations: recommendGroups(profile, probes), samples, addresses, choices};
@@ -295,8 +296,11 @@ export function recommendGroups(profile: ModelProfile, probes: ProbeSamples): Re
 
     const recommendations: Recommendations = {};
     for (const groupId of groupIds) {
+        // An opt-in register is an optional extra of a function, never the evidence that the
+        // function exists: an address a model does not document can still answer, and a moving
+        // value there would otherwise switch the whole group on.
         const groupProbes = profile.registers
-            .filter((register) => register.group === groupId)
+            .filter((register) => register.group === groupId && !register.optIn)
             .map((register) => probes[register.name]);
         // A group with no registers has nothing to detect: leave it out of the
         // recommendations entirely so callers fall back to their "enabled" default.

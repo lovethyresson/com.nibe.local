@@ -192,6 +192,13 @@ export const sProfile = makeProfile({
     // the F-series scheme (see lib/alarms.ts); 438 means different things on the two.
     alarm: {registerName: "alarm_text_NIBE", series: "s"},
 
+    // An ERS: extract air (BT20), supply air (BT22) and outdoor air at the unit (BT23). The last
+    // two are opt-in registers, so the figure only exists on a Main that carries them.
+    heatRecovery: {
+        extractRegister: "measure_temperature.i19_return_air",
+        supplyRegister: "measure_temperature.i42_ers_supply_air",
+        outdoorRegister: "measure_temperature.i107_ers_outdoor_air"
+    },
     // The hot water tank, for the litres-available estimate (see lib/hotwater.ts).
     //
     // TWO layers, not three. Nibe's register maps list a third tank sensor, BT5 "hot water

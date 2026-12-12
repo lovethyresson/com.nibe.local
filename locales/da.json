@@ -74,7 +74,7 @@
       "detected": "Data registreret",
       "notdetected": "Ingen data",
       "select_one": "Vælg mindst én enhed, der skal tilføjes.",
-      "main_desc": "Oversigt: udetemperatur, driftsprioritering og driftsindstilling samt diagnostik og statistik",
+      "main_desc": "Oversigt: driftsprioritering og driftsindstilling samt diagnostik og statistik",
       "analytics": "Del anonyme brugsdata",
       "analytics_desc": "Hjælper udvikleren med at se, hvilke modeller og funktioner der bruges, og hvor opsætningen fejler. Der sendes ingen personlige oplysninger, målinger eller netværksoplysninger. Du kan ændre det senere i appens indstillinger."
     },

@@ -5,8 +5,8 @@ import alarmData from './alarm-codes.json';
 // number to text, so lib/alarm-codes.json is generated from NIBE's own alarm-code database
 // by dev/fetch-alarms.mjs. See dev/README.md.
 //
-// THE TWO SERIES USE DIFFERENT NUMBERING — this is not cosmetic. 301 codes exist in both
-// lists and 300 of them mean different things: 438 is "lost connection to wireless device"
+// THE TWO SERIES USE DIFFERENT NUMBERING — this is not cosmetic. 284 codes exist in both
+// lists and all but one of them mean different things: 438 is "lost connection to wireless device"
 // on S but "temporarily overheated inverter" on F; 163 is "incorrect phase sequence" on S but
 // "high condenser in temperature" on F. Applying the wrong table is worse than having none,
 // so every profile must name its own series and the lookup is series-scoped.

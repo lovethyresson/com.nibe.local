@@ -153,8 +153,17 @@ app checks that external BT50 is off before it stops sending.
 Yes, since 1.5.0 on S-series. Open **Heating → Repair → Heating setup** and keep your heat pump's
 own sensor. Each wireless sensor is listed with its current reading, next to your heat pump's
 average. Your heat pump doesn't name the sensors, and their order matches neither the zone list nor
-menu 5.4, so use the reading to tell them apart. Each sensor can also have its own temperature on
-the Heating device.
+menu 5.4, so use the reading to tell them apart. To give a sensor its own
+device, with humidity, see the next question.
+
+### Can a room sensor be its own device, in the room where it is?
+
+Yes, since 1.6.0 on S-series: **Add device → Nibe Live → Room sensor**, after your heat pump is
+added. Each room unit or wireless room sensor that reports humidity is listed with its reading, and
+each becomes a device with temperature and humidity that you place in its room. Sensors you picked to
+show on the Heating device move to their new devices when the app restarts. Their history up to then
+stays on Heating, and Flows that used them need the new device. The thermostat's own temperature on
+Heating does not change.
 
 ### Where are the external supply and return temperatures (BT25, BT71)?
 
@@ -162,6 +171,36 @@ On the Heating device, as External supply (BT25) and External return (BT71), on 
 have those sensors fitted. BT25 exists on the S1155/S1255, S1156/S1256 and SMO S40, and BT71 on the
 S1155/S1255 and SMO S40. Most pumps have neither, so they are off until detection finds them: open
 **Heating → Repair** and let it detect the pump. Each is ticked when its sensor reads a temperature.
+
+### Can I see the supply air and outdoor air temperatures of my ERS (BT22, BT23)?
+
+Yes, since 1.6.0, on the Main device as Supply air (BT22) and Outdoor air (BT23), next to Extract air
+(BT20) and Exhaust air (BT21). They exist only with an ERS heat recovery unit, so they are off until
+detection finds them: open **Main → Repair** and let it detect your heat pump. Confirmed on an S1155
+with an ERS S10. The S735 keeps these sensors at other addresses and does not show them yet; a
+diagnostic report from an S735 with Debug logging on tells us which.
+
+### What else does the app show for an ERS?
+
+Since 1.6.1, on Main: the live speed of both fans, Extract air fan (GQ2) and Supply air fan (GQ3), in
+percent, and **Heat recovery**. Run **Main → Repair** to add the fan speeds. Heat recovery appears by
+itself once Extract air (BT20), Supply air (BT22) and Outdoor air (BT23) are all on the device.
+
+Heat recovery is how much of the temperature gap between outdoor air and the air leaving your rooms
+the supply air has closed: (BT22 − BT23) / (BT20 − BT23). With 22 °C extract air, 8.8 °C outdoor air
+and 20.8 °C supply air it reads 91 %. It shows no value while outdoor air is within 5 °C of the
+extract air, where there is too little difference to measure. It reads near 0 % while the bypass is
+open. Some ERS installations have no BT23, and then there is no figure.
+
+Four settings are changed from Flow cards on Main and have no control on the device: **Night cooling start temperature**,
+**Bypass cut-out temperature**, **Bypass during heating** and **Humidity set point**. Run
+**Main → Repair** to add them. Repair ticks the first three where your heat pump has them. Tick
+Humidity set point yourself if you have an HTS 40: the heat pump reports a set point whether or not
+a humidity sensor is fitted, so the app cannot tell. The condition card **Heat recovery is less
+than** lets a Flow react to a clogged filter or frost protection.
+
+Fan speed per mode and the lowest extract air temperature are not in the app. The first is your
+installer's ventilation adjustment and the second protects the heat exchanger from freezing.
 
 ### My heat pump has two zones. Which one does the thermostat set?
 
@@ -190,8 +229,8 @@ for example savings on weekdays and comfort at weekends.
 
 ### Where did the hot water tank settings move?
 
-Open **Hot water → Repair → Hot water setup**. The tank list, automatic estimate, custom size and
-no-estimate choices are all still there. **Save changes** saves straight away.
+Open **Hot water → Repair → Hot water setup**. Pick your tank from the list, enter a custom size,
+or choose not to estimate hot water. **Save changes** saves straight away.
 
 The incoming cold water temperature is now **Incoming water** on the Hot water device. Autopilot's
 hot water comfort is in **Hot water → Repair → Hot water setup**. There is no separate minimum to
@@ -213,6 +252,13 @@ To the **Nibe Main** device, since 1.4.7. Ventilation serves heating and hot wat
 on Main next to the other settings for the whole heat pump. Your on/off choice for ventilation
 moved with it. Flows that used these cards on the Heating or Cooling device need the Main device
 picked again. History from before the update stays on the old device.
+
+### Can I change the fan mode from Homey?
+
+Yes, since 1.6.0, on the S1155/S1255, S1156/S1256, S320/S325 and S735 with ventilation. The **Nibe
+Main** device has a **Fan mode** control, and the **Set fan mode** Flow card does the same from a
+Flow: Normal or Speed 1–4. Speed 1–4 goes back to Normal after the return time set on your heat
+pump, as it does when you pick a speed on the pump itself.
 
 ### Do I need to update my heat pump's software?
 
@@ -373,7 +419,7 @@ usually start because someone is using hot water, so this happens most of the ti
 
 **Treat it as a guide.** Two sensors aren't many for a whole tank. Once a shower has cooled the
 bottom sensor, the app can't see exactly how much hot water is left above it, so the figure can be
-20 L or so out until your heat pump next heats hot water. Since 1.5.8 it's three to five times
+20 L or so out until your heat pump next heats hot water. Since 1.6.0 it's three to five times
 closer to what a water meter measured than before.
 
 ### It went to zero but the tank isn't empty.
