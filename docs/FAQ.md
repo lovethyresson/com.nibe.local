@@ -167,10 +167,10 @@ Heating does not change.
 
 ### Where are the external supply and return temperatures (BT25, BT71)?
 
-On the Heating device, as External supply (BT25) and External return (BT71), on S-series pumps that
+On the Heating device, as External supply (BT25) and External return (BT71), on S-series heat pumps that
 have those sensors fitted. BT25 exists on the S1155/S1255, S1156/S1256 and SMO S40, and BT71 on the
-S1155/S1255 and SMO S40. Most pumps have neither, so they are off until detection finds them: open
-**Heating → Repair** and let it detect the pump. Each is ticked when its sensor reads a temperature.
+S1155/S1255 and SMO S40. Most heat pumps have neither, so they are off until detection finds them: open
+**Heating → Repair** and let it detect your heat pump. Each is ticked when its sensor reads a temperature.
 
 ### Can I see the supply air and outdoor air temperatures of my ERS (BT22, BT23)?
 
@@ -258,7 +258,7 @@ picked again. History from before the update stays on the old device.
 Yes, since 1.6.0, on the S1155/S1255, S1156/S1256, S320/S325 and S735 with ventilation. The **Nibe
 Main** device has a **Fan mode** control, and the **Set fan mode** Flow card does the same from a
 Flow: Normal or Speed 1–4. Speed 1–4 goes back to Normal after the return time set on your heat
-pump, as it does when you pick a speed on the pump itself.
+pump, as it does when you pick a speed on the heat pump itself.
 
 ### Do I need to update my heat pump's software?
 
