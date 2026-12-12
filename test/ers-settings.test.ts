@@ -110,3 +110,14 @@ test('the percentage slider type declares units, and the set point narrows it to
     const options = compose.capabilitiesOptions[HUMIDITY];
     assert.deepEqual([options.min, options.max, options.step], [30, 90, 1]);
 });
+
+// A control on the device is for what an owner changes ad hoc. These are set once or by season,
+// so they are off the device, which is only safe while each can still be set from a Flow.
+test('the ERS settings have no control on the device, and each has a write card', () => {
+    for (const name of [START, CUTOUT, DURING, HUMIDITY]) {
+        assert.equal(compose.capabilitiesOptions[name].uiComponent, null, `${name} shows a control`);
+        const suffix = name === DURING ? 'onoff' : 'set';
+        const action = compose.actions.find((a: any) => a.id === `${name}.${suffix}`);
+        assert.ok(action && !action.deprecated, `${name} has no ${suffix} card`);
+    }
+});

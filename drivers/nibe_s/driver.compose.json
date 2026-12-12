@@ -1462,6 +1462,7 @@
       "decimals": 1
     },
     "target_temperature.h228_night_cooling_start": {
+      "uiComponent": null,
       "decimals": 0,
       "min": 20,
       "max": 30,
@@ -1477,6 +1478,7 @@
       }
     },
     "target_temperature.h4085_bypass_cutout": {
+      "uiComponent": null,
       "decimals": 0,
       "min": 5,
       "max": 30,
@@ -1492,6 +1494,7 @@
       }
     },
     "boolean_NIBE.h4089_bypass_during_heating": {
+      "uiComponent": null,
       "insights": false,
       "title": {
         "en": "Bypass during heating",
@@ -1503,6 +1506,7 @@
       }
     },
     "target_percentage_NIBE.h997_humidity_setpoint": {
+      "uiComponent": null,
       "min": 30,
       "max": 90,
       "step": 1,

@@ -212,9 +212,10 @@ owner on live 1.6.0 (reported 2026-12-12, model not recorded).
   init. The view fix is covered by `test/setup-ui.test.ts`, not yet seen on a Homey.
 - [ ] Shipped in 1.6.1 unwritten: night cooling start (228), bypass cut-out (4085), bypass during
   heating (4089), humidity set point (997). An ERS owner runs Repair on Main, confirms the first
-  three are found, and changes each once from the tile and once from its Flow card. 997 needs an
+  three are found, and changes each once from its Flow card (they have no control on the device). 997 needs an
   owner with an HTS 40.
-- [ ] Two dials on Main (228, 4085): check how the tile reads with them on a Homey.
+- [ ] The four ERS settings are hidden (`uiComponent: null`): check on a Homey that Main shows none of them
+  and that their Flow cards still write.
 - [ ] Left out on purpose: fan speed per mode (1021–1025, 1038–1042) and lowest extract air (1043).
   Not asked for: 1044, 229, 115–118, 119, 4067.
 - [ ] Debug logging could watch relay status (134), blocking (358) and the air heater (359): all

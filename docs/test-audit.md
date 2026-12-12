@@ -1,7 +1,7 @@
 # Test value audit — 2026-09-20
 
 > **Snapshot of 1.3.5.** The counts and decisions below are as of that audit. At 1.6.1 the suite is
-> 302 tests in 16 files. Seven files were added since and have not been through the same review:
+> 303 tests in 16 files. Seven files were added since and have not been through the same review:
 > `diagnostic-capture`, `ers-settings`, `heat-recovery`, `hotwater-runs`, `repo-hygiene`, `room-sensors` and `zones`. The hot water
 > thermocline regressions were replaced in 1.5.8 by sharp-border, ramp and plateau tests.
 

@@ -387,3 +387,21 @@ means, not what it says."
 **Rule:** write each language from the meaning, the way a native owner would say it ("kan ställas
 in med ett tal eller en variabel"), and keep only product, card and capability names fixed. Reusing
 an older entry's wording is no check: the older entry may be literal too.
+
+## Shipped capabilities keep their controls
+
+**2026-12-12.** Asked which capabilities need a control on the device, I proposed hiding 28 of
+them, 24 already shipped. The user: "For the capabilities, let's not touch the existing ones. Let's
+only review the ERS ones we discussed now."
+
+**Rule:** apply a new UI rule to what is unreleased. Leave the controls and Insights of shipped
+capabilities alone unless the user asks to change those.
+
+## Help pages are released with the Autopilot branch
+
+**2026-12-12.** I built the Your setup help page on the 1.6.1 release branch, to reach the
+Autopilot branch at its next merge of main. The user: "No. Let's release the help pages with the
+AP branch."
+
+**Rule:** nothing under `help/` goes onto a branch headed for main. Before building a help page,
+find the branch the help site lives on and build there, or on a branch only it merges.

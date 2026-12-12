@@ -127,7 +127,7 @@ and 20.8 °C supply air it reads 91 %. It shows no value while outdoor air is wi
 extract air, where there is too little difference to measure. It reads near 0 % while the bypass is
 open. Some ERS installations have no BT23, and then there is no figure.
 
-Four settings are on Main too, each with its own Flow card: **Night cooling start temperature**,
+Four settings are changed from Flow cards on Main and have no control on the device: **Night cooling start temperature**,
 **Bypass cut-out temperature**, **Bypass during heating** and **Humidity set point**. Run
 **Main → Repair** to add them. Repair ticks the first three where your heat pump has them. Tick
 Humidity set point yourself if you have an HTS 40: the heat pump reports a set point whether or not
