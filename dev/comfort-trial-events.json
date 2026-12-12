@@ -222,5 +222,9 @@
   {
     "at": "2026-12-11T22:04:59Z",
     "text": "App restart, no install (crash, no error; heap flat at 27 MB, Homey's memory figure 150 MB)"
+  },
+  {
+    "at": "2026-12-12T04:46:52Z",
+    "text": "App restart, no install (crash, no error; sixth since 11 Dec 12:27)"
   }
 ]
