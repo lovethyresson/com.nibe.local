@@ -112,7 +112,11 @@ export class History {
     get(slot: number): Record<Field, number> | undefined {
         const i = slot % this.capacity;
         if (this.slots[i] !== slot || slot === 0) return undefined;
-        return Object.fromEntries(FIELDS.map((field, f) => [field, this.data[i * FIELDS.length + f]])) as Record<Field, number>;
+        // A loop, not fromEntries: the hourly fit reads every slot, and the pairs were most of its garbage.
+        const values = {} as Record<Field, number>;
+        const at = i * FIELDS.length;
+        for (let f = 0; f < FIELDS.length; f++) values[FIELDS[f]] = this.data[at + f];
+        return values;
     }
 
     /** Stored slots in time order. */

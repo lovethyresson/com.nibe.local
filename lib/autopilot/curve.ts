@@ -126,7 +126,12 @@ export function fitSupplyCurve(points: CurvePoint[]): SupplyCurve | undefined {
 function jointPoints(points: CurvePoint[], current: number | undefined): CurvePoint[] {
     if (current === undefined) return [];
     const groups = new Map<number, CurvePoint[]>();
-    for (const p of points) if (p.offset !== undefined) groups.set(p.offset, [...groups.get(p.offset) ?? [], p]);
+    for (const p of points) {
+        if (p.offset === undefined) continue;
+        const group = groups.get(p.offset);
+        if (group) group.push(p);
+        else groups.set(p.offset, [p]);
+    }
     if (groups.size < 2) return [];
     const range = (g: CurvePoint[]) => [Math.min(...g.map((p) => p.x)), Math.max(...g.map((p) => p.x))];
     const kept = new Set([current]);

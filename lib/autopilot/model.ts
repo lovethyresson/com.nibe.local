@@ -21,10 +21,42 @@ export const SLOT_H = 0.25;
 type Mat = number[][];
 const zeros = (r: number, c: number): Mat => Array.from({length: r}, () => new Array(c).fill(0));
 const eye = (n: number): Mat => zeros(n, n).map((row, i) => { row[i] = 1; return row; });
-const mul = (a: Mat, b: Mat): Mat => a.map((row) => b[0].map((_, j) => row.reduce((s, v, k) => s + v * b[k][j], 0)));
-const transpose = (a: Mat): Mat => a[0].map((_, j) => a.map((row) => row[j]));
 const add = (a: Mat, b: Mat): Mat => a.map((row, i) => row.map((v, j) => v + b[i][j]));
-const symmetrise = (a: Mat): Mat => a.map((row, i) => row.map((v, j) => (v + a[j][i]) / 2));
+
+/** F·P·Fᵀ, summed in the same order as a plain matrix product, so results match it bit for bit.
+ *  Plain loops: the EKF runs this per slot over the whole history every hour, and the map/reduce
+ *  form made most of the fit's ~700 MB of short-lived garbage. The app's memory on the Homey stepped
+ *  up 8–11 MB right after fits on 11–12 Dec, and it is stopped above 150 MB. */
+function covariancePredict(F: Mat, P: Mat): Mat {
+    const n = F.length;
+    const FP = zeros(n, n);
+    for (let i = 0; i < n; i++) {
+        const Fi = F[i], out = FP[i];
+        for (let j = 0; j < n; j++) {
+            let sum = 0;
+            for (let k = 0; k < n; k++) sum += Fi[k] * P[k][j];
+            out[j] = sum;
+        }
+    }
+    const result = zeros(n, n);
+    for (let i = 0; i < n; i++) {
+        const FPi = FP[i], out = result[i];
+        for (let j = 0; j < n; j++) {
+            const Fj = F[j];
+            let sum = 0;
+            for (let k = 0; k < n; k++) sum += FPi[k] * Fj[k];
+            out[j] = sum;
+        }
+    }
+    return result;
+}
+
+function symmetrise(a: Mat): Mat {
+    const n = a.length;
+    const out = zeros(n, n);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) out[i][j] = (a[i][j] + a[j][i]) / 2;
+    return out;
+}
 
 // ---- stage 1: 1R1C ARX by RLS ----
 
@@ -138,12 +170,14 @@ function toVector(p: HouseParams): number[] {
     return [...rates.map(Math.log), logit(p.f), Math.log(p.gains), Math.log(p.sunE), Math.log(p.sunW)];
 }
 
-function fromVector(v: number[]): HouseParams {
-    const [ie, im, mi, invCi, sun] = v.slice(0, 5).map(Math.exp);
+/** The parameters stored from `at` in `v` (the EKF state keeps them after the two temperatures). */
+function fromVector(v: number[], at = 0): HouseParams {
+    const ie = Math.exp(v[at]), im = Math.exp(v[at + 1]), mi = Math.exp(v[at + 2]), invCi = Math.exp(v[at + 3]);
+    const sun = Math.exp(v[at + 4]);
     const ci = 1 / invCi;
     const rim = 1 / (ci * im);
-    return {heatLoss: ie * ci, ci, cm: 1 / (mi * rim), rim, f: sigmoid(v[5]), sun, gains: Math.exp(v[6]),
-        sunE: Math.exp(v[7]), sunW: Math.exp(v[8])};
+    return {heatLoss: ie * ci, ci, cm: 1 / (mi * rim), rim, f: sigmoid(v[at + 5]), sun, gains: Math.exp(v[at + 6]),
+        sunE: Math.exp(v[at + 7]), sunW: Math.exp(v[at + 8])};
 }
 
 export interface Inputs {
@@ -279,22 +313,33 @@ export function newEkf(prior: Prior): Ekf {
 }
 
 export function ekfParams(ekf: Ekf): HouseParams {
-    return fromVector(ekf.z.slice(NS));
+    return fromVector(ekf.z, NS);
 }
 
 function transition(z: number[], u: Inputs): number[] {
-    const [ti, tm] = stepHouse(fromVector(z.slice(NS)), z[0], z[1], u);
-    return [ti, tm, ...z.slice(NS)];
+    const [ti, tm] = stepHouse(fromVector(z, NS), z[0], z[1], u);
+    const next = z.slice();
+    next[0] = ti;
+    next[1] = tm;
+    return next;
 }
 
+/** Central differences of `transition`. The parameters carry over unchanged, so their rows are
+ *  the identity, computed the same way as the rest so the result matches the plain form exactly. */
 function jacobian(z: number[], u: Inputs): Mat {
     const F = zeros(NZ, NZ);
+    const up = z.slice(), down = z.slice();
     for (let j = 0; j < NZ; j++) {
         const h = j < NS ? 1e-3 : 1e-5;
-        const up = [...z]; up[j] += h;
-        const down = [...z]; down[j] -= h;
-        const fu = transition(up, u), fd = transition(down, u);
-        for (let i = 0; i < NZ; i++) F[i][j] = (fu[i] - fd[i]) / (2 * h);
+        up[j] = z[j] + h;
+        down[j] = z[j] - h;
+        const [ui, um] = stepHouse(fromVector(up, NS), up[0], up[1], u);
+        const [di, dm] = stepHouse(fromVector(down, NS), down[0], down[1], u);
+        F[0][j] = (ui - di) / (2 * h);
+        F[1][j] = (um - dm) / (2 * h);
+        for (let i = NS; i < NZ; i++) F[i][j] = (up[i] - down[i]) / (2 * h);
+        up[j] = z[j];
+        down[j] = z[j];
     }
     return F;
 }
@@ -339,7 +384,7 @@ export function ekfStep(ekf: Ekf, slot: ModelSlot, tuning = TUNING): Ekf {
     for (let k = ekf.slot + 1; k <= slot.slot; k++) {
         const F = jacobian(z, slot.inputs);
         z = transition(z, slot.inputs);
-        P = mul(mul(F, P), transpose(F));
+        P = covariancePredict(F, P);
         P[0][0] += tuning.stateSd[0] ** 2;
         P[1][1] += tuning.stateSd[1] ** 2;
         for (let i = NS; i < NZ; i++) P[i][i] += tuning.paramSd ** 2;
