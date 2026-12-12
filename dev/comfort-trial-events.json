@@ -230,5 +230,9 @@
   {
     "at": "2026-12-12T06:46:54Z",
     "text": "App restart, no install (crash, no error; seventh; heap flat, Homey's memory figure 149 MB)"
+  },
+  {
+    "at": "2026-12-12T13:16:21Z",
+    "text": "Install 2366ead (house model fit makes ~70 % less garbage, same decisions); app restart"
   }
 ]
