@@ -64,10 +64,17 @@ let writing: Promise<void> = Promise.resolve();
 let started = false;
 let syslog: {socket: Socket; host: string; port: number} | undefined;
 
+let syslogNote: string | undefined;
+let sendFailed = false;
+
 function send(line: RunLine, json: string) {
     if (!syslog) return;
     const {socket, host, port} = syslog;
-    socket.send(syslogMessage(line, json), port, host, () => undefined);
+    socket.send(syslogMessage(line, json), port, host, (error) => {
+        // Said once, into the file only (console would send it again).
+        if (error && !sendFailed) pending.push(`${JSON.stringify(runLine(Date.now(), 'err', [`Run log: syslog send failed: ${error.message}`]))}\n`);
+        sendFailed = Boolean(error);
+    });
 }
 
 function flush() {
@@ -93,12 +100,20 @@ function rotate() {
 export function startRunLog(timers: TimersLike) {
     if (started) return;
     started = true;
-    const target = syslogTarget(timers.env?.RUN_LOG_SYSLOG);
+    const value = timers.env?.RUN_LOG_SYSLOG;
+    const target = syslogTarget(value);
     if (target) {
-        const socket = createSocket('udp4');
-        socket.on('error', () => undefined);
-        socket.unref();
-        syslog = {socket, ...target};
+        try {
+            const socket = createSocket('udp4');
+            socket.on('error', () => undefined);
+            socket.unref();
+            syslog = {socket, ...target};
+            syslogNote = `Run log: also sent to syslog ${target.host}:${target.port}.`;
+        } catch (error: any) {
+            syslogNote = `Run log: no syslog, the socket failed: ${error?.message ?? error}.`;
+        }
+    } else {
+        syslogNote = `Run log: no syslog (RUN_LOG_SYSLOG ${value === undefined ? 'not set' : 'not host:port'}).`;
     }
     const tee = (level: RunLine['l'], original: (...args: any[]) => void) => (...args: any[]) => {
         original(...args);
@@ -112,6 +127,7 @@ export function startRunLog(timers: TimersLike) {
     };
     console.log = tee('log', console.log.bind(console));
     console.error = tee('err', console.error.bind(console));
+    console.log(syslogNote);
     timers.setInterval(flush, FLUSH_MS);
     timers.setInterval(rotate, ROTATE_CHECK_MS);
 }
