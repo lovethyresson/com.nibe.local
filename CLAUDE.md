@@ -67,7 +67,17 @@ Review these together when preparing a release:
    the contract silently stops being one. Renaming a *user* property also orphans the old one in
    Amplitude forever (`Identify` only `.set()`s; there is no unset), so it is a one-way decision.
 
-7. For every release, **ask the user whether to include a timeline message**, unless they have
+7. **Check and update `help/your-setup.html` before every release, patch releases included.** It is
+   the help page where an owner picks their heat pump and accessories and sees which devices they
+   get and what each one shows. Its rows are generated from the register table, so after
+   `homey app build` run `npx tsx dev/build-help-setup.ts` and commit `help/assets/setup-data.js`;
+   `test/help-setup.test.ts` fails while that file is stale, and the version bump alone makes it
+   stale. Then check what no script can: every register the release added or moved sits under the
+   right accessory in `partOf` (`dev/help-setup.ts`; unplaced means "from your heat pump itself"),
+   and the accessory list, the model list and each model's built-in parts and gaps still hold.
+   Open the page and click through one model with every accessory picked.
+
+8. For every release, **ask the user whether to include a timeline message**, unless they have
    already explicitly decided for that release. This includes patch releases; do not silently skip them. Use one benefit and
    one concrete next step per snippet, target only relevant drivers/devices, and translate the copy.
    Configure only the latest announcement in `lib/release-announcements.ts`; keep its ID stable across

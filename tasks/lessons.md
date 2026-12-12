@@ -405,3 +405,11 @@ AP branch."
 
 **Rule:** nothing under `help/` goes onto a branch headed for main. Before building a help page,
 find the branch the help site lives on and build there, or on a branch only it merges.
+
+## A heading names what is in the group
+
+**2026-12-12.** The help picker's second group was headed "Connected to it". The user: "Connected
+to it -> Optional accessories."
+
+**Rule:** head a group of choices with the noun an owner would use for the things in it ("Heat
+pump", "Optional accessories"), not with a phrase that leans on the heading before it.
