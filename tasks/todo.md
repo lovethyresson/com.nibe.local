@@ -27,8 +27,9 @@ the hourly check reads live only in that process's stdout, saved to a scratchpad
    its own: it survives this Mac sleeping, the session ending and app restarts. One Athom call per
    install, none while it runs.
 2. **The app writes its own run log** to `/userdata` (TEMP(run log)), like the tank trace: every
-   `log`/`error` line from the app, drivers and devices, one JSON line each with the time, kept 14
-   days and trimmed daily (`appendLine`/`trimLines` in `store-file.ts`). Served at
+   `log`/`error` line from the app, drivers and devices, one JSON line each with the time. Past
+   4 MB the file is renamed to `.run.jsonl.1` (never read back: the hourly read-and-rewrite trim
+   took the heap to 78 MB, 12 Dec). Served at
    `http://10.136.1.16/app/com.nibe.local/userdata/smart-484fe62fa64818af06e56689.run.jsonl` (beside the
    Heating history file, built 2026-12-10, `lib/run-log.ts`), so the checks read it
    over the LAN with curl: no CLI, no cloud, nothing on this Mac has to stay running.
@@ -470,7 +471,7 @@ listed here. The first TEMP(mem) probe went in 0624c39; a second, below, came ba
   error (three stops on 11 Dec). Delete the file and its two lines in `app.ts`.
 - [ ] **TEMP(run log)**, added 2026-12-10 (`lib/run-log.ts`, started in `app.ts` `onInit`, named in
   `lib/device.ts` `startAutopilotHistory`): tees every log line into `smart-<hex>.run.jsonl` in
-  /userdata, 14 days, at most 8 MB. Delete the file, its two calls, and the `.run.jsonl` on the Homey.
+  /userdata, rotated to `.run.jsonl.1` past 4 MB. Delete the file, its two calls, and both files on the Homey.
 - [ ] **TEMP(hw trial)**, added 2026-11-30, a mode trial since 2026-12-10 (`lib/autopilot/hotwater-trial.ts`,
   wired in `lib/autopilot/hotwater-shadow.ts` at `comfortNow`, `shadowsOf`, `trialOn`, `modeShadow` and
   the line's `shadows`/`shadowMs`): with the app setting `autopilotHotwaterTrial` (any value, set by
