@@ -7,7 +7,12 @@
 // stops the app at about 150 MB (12 Dec). Read over the LAN, older file first:
 //   curl http://<homey-ip>/app/com.nibe.local/userdata/smart-<hex>.run.jsonl.1
 //   curl http://<homey-ip>/app/com.nibe.local/userdata/smart-<hex>.run.jsonl
+// When env.json sets RUN_LOG_SYSLOG ("host:port"), each line is also sent there by UDP as an
+// RFC 5424 message, app name com.nibe.local, the JSON line as its text: a syslog server on the
+// LAN keeps the whole history and gets the last lines before a crash. UDP has no retry, so the
+// file stays as the backup.
 // Removed before release with the other TEMP( code.
+import {createSocket, Socket} from 'dgram';
 import {promises as fs} from 'fs';
 import {format} from 'util';
 
@@ -34,17 +39,36 @@ export function shouldRotate(bytes: number, limit = RUN_LOG_ROTATE_BYTES): boole
     return bytes > limit;
 }
 
+/** "host:port" as a syslog target, or undefined. Pure. */
+export function syslogTarget(value: unknown): {host: string; port: number} | undefined {
+    const m = typeof value === 'string' ? /^([\w.-]+):(\d{1,5})$/.exec(value.trim()) : null;
+    const port = m ? Number(m[2]) : NaN;
+    return m && port > 0 && port < 65536 ? {host: m[1], port} : undefined;
+}
+
+/** One line as an RFC 5424 message: facility user, severity info or error. Pure. */
+export function syslogMessage(line: RunLine, json: string): string {
+    return `<${line.l === 'err' ? 11 : 14}>1 ${line.t} homey com.nibe.local - - - ${json}`;
+}
+
 /** The run log's file, beside a history file. Pure. */
 export function runLogName(historyFile: string): string | undefined {
     return /^[\w-]+\.bin$/.test(historyFile) ? historyFile.replace(/\.bin$/, '.run.jsonl') : undefined;
 }
 
-interface TimersLike {setInterval(fn: () => void, ms: number): any}
+interface TimersLike {setInterval(fn: () => void, ms: number): any; env?: Record<string, unknown>}
 
 let path: string | undefined;
 let pending: string[] = [];
 let writing: Promise<void> = Promise.resolve();
 let started = false;
+let syslog: {socket: Socket; host: string; port: number} | undefined;
+
+function send(line: RunLine, json: string) {
+    if (!syslog) return;
+    const {socket, host, port} = syslog;
+    socket.send(syslogMessage(line, json), port, host, () => undefined);
+}
 
 function flush() {
     if (!path || !pending.length) return;
@@ -69,10 +93,20 @@ function rotate() {
 export function startRunLog(timers: TimersLike) {
     if (started) return;
     started = true;
+    const target = syslogTarget(timers.env?.RUN_LOG_SYSLOG);
+    if (target) {
+        const socket = createSocket('udp4');
+        socket.on('error', () => undefined);
+        socket.unref();
+        syslog = {socket, ...target};
+    }
     const tee = (level: RunLine['l'], original: (...args: any[]) => void) => (...args: any[]) => {
         original(...args);
         try {
-            pending.push(`${JSON.stringify(runLine(Date.now(), level, args))}\n`);
+            const line = runLine(Date.now(), level, args);
+            const json = JSON.stringify(line);
+            pending.push(`${json}\n`);
+            send(line, json);
             if (pending.length > MAX_PENDING) pending.splice(0, pending.length - MAX_PENDING);
         } catch { /* unserialisable: skip */ }
     };
