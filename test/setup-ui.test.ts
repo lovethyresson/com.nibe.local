@@ -19,7 +19,7 @@ try {
     loader._load = originalLoad;
 }
 const english = JSON.parse(readFileSync('locales/en.json', 'utf8'));
-function fixture(mode = 'pair', role = 'hotwater', zoneCount = 0, storedZone?: number, pairing?: any[]) {
+function fixture(mode = 'pair', role = 'hotwater', zoneCount = 0, storedZone?: number, pairing?: any[], answers: Record<string, any> = {}) {
     const dom = new JSDOM(readFileSync(mode === 'pair' ? 'drivers/nibe_s/pair/devices.html' : 'drivers/nibe_s/repair/features.html', 'utf8'), {runScripts: 'outside-only'});
     const win = dom.window;
     const created: any[] = []; const emitted: any[] = [];
@@ -46,7 +46,7 @@ function fixture(mode = 'pair', role = 'hotwater', zoneCount = 0, storedZone?: n
                 activate_indoor: {measured: 21},
                 validate_indoor_sensors: {config: {...data, state: 'pending'}, value: 21},
                 get_pairing_devices: pairing ?? candidates, get_detection: {choices: heatingChoices}};
-            callback(null, results[name]);
+            callback(null, answers[name] ?? results[name]);
         }};
     win.document.querySelectorAll('[data-i18n]').forEach((n: any) => { n.textContent = win.Homey.__(n.dataset.i18n); });
     const previousView = win.document.createElement('div'); previousView.hidden = true;
@@ -276,3 +276,37 @@ test('pairing keeps the opt-in sensors detection read, and the ERS efficiency ri
         < built.capabilities.length - 1);
     f.dom.window.close();
 });
+
+test('Repair ticks an opt-in row detection now reads, whatever "off" pairing stored for it', () => {
+    const rows = [{name: 'fan', title: 'Fan', optIn: true}, {name: 'supply', title: 'Supply air', optIn: true},
+        {name: 'slot', title: 'Empty slot', optIn: true}, {name: 'plain', title: 'Plain', optIn: false}];
+    const f = fixture('repair', 'main', 0, undefined, undefined, {
+        get_context: {mode: 'repair', role: 'main', tanks: null,
+            groups: [{id: 'ventilation', name: 'Ventilation', registers: rows}],
+            // Pairing stored "off" for the fan and the empty slot (neither read then); the owner
+            // ticked supply air and unticked the plain register themselves.
+            selection: {groups: {ventilation: true}, overrides: {fan: false, supply: true, slot: false, plain: false}}},
+        get_detection: {unsupported: [], choices: {},
+            samples: {fan: {read: true}, supply: {read: false}, slot: {read: false}, plain: {read: true}}}});
+    const ticked = (name: string) => (f.win.document.querySelector(`input[data-register="${name}"]`) as any).checked;
+    assert.equal(ticked('fan'), true, 'read now, so the stale "off" from pairing does not hold it back');
+    assert.equal(ticked('supply'), true, 'a stored "on" is kept even when this pass missed it');
+    assert.equal(ticked('slot'), false, 'still not read');
+    assert.equal(ticked('plain'), false, 'an ordinary register keeps the owner\'s "off"');
+    f.dom.window.close();
+});
+
+test('pairing stores no "off" for the ERS efficiency figure, which has no switch of its own', () => {
+    const driver = new DriverClass();
+    Object.assign(driver, {profile: sProfile, getDevices: () => [], log: () => {}, error: () => {},
+        homey: {__: (key: string) => key, i18n: {getLanguage: () => 'en'}}});
+    const samples: Record<string, any> = {};
+    for (const register of sProfile.registers)
+        samples[register.name] = {read: !register.optIn, moved: false, value: 20};
+    const recommendations = {ventilation: {recommended: true, evidence: 'plausible'}};
+    const detection = {recommendations, samples, addresses: {}, choices: {}};
+    const main = driver.pairingCandidates('10.0.0.5', detection, {}).find((candidate: any) => candidate.role === 'main');
+    assert.ok(!('measure_percentage_NIBE.heat_recovery' in main.device.store.selection.overrides));
+    assert.ok(!driver.unsupportedCapabilities('main', detection).includes('measure_percentage_NIBE.heat_recovery'));
+});
+

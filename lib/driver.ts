@@ -548,12 +548,16 @@ export abstract class NibePumpDriver extends Driver {
                 && detection.samples[register.name]
                 && !detection.samples[register.name].read)
             .map((register) => register.name);
-        const support = extraCapabilitySupport(this.profile, role,
-            (name) => detection.samples[name]);
-        for (const name of possibleExtraCapabilities(this.profile, role))
-            if (support[name] === false)
-                names.push(name);
-        return names;
+        return [...names, ...this.unsupportedExtras(role, detection.samples)];
+    }
+
+    // The derived capabilities whose source registers detection did not read. Heat recovery is
+    // left out: it has no switch of its own and follows its three sources (see
+    // buildExtraCapabilities() in roles.ts), so an "off" for it would be stored and never read.
+    private unsupportedExtras(role: Role, samples: Record<string, RegisterSample>): string[] {
+        const support = extraCapabilitySupport(this.profile, role, (name) => samples[name]);
+        return possibleExtraCapabilities(this.profile, role)
+            .filter((name) => name !== HEAT_RECOVERY_CAPABILITY && support[name] === false);
     }
 
     private groupInfo(role?: Role) {
@@ -834,12 +838,9 @@ export abstract class NibePumpDriver extends Driver {
         // pump whose power source register is absent (S320/S325, S330/S332, S2125 have no
         // 2166) is paired carrying "Energy used", "Current power" and a COP that can never
         // hold a value. Re-running detection via repair re-enables them if that changes.
-        if (Object.keys(samples).length) {
-            const support = extraCapabilitySupport(this.profile, role, (name) => samples[name]);
-            for (const name of possibleExtraCapabilities(this.profile, role))
-                if (support[name] === false)
-                    selection.overrides[name] = false;
-        }
+        if (Object.keys(samples).length)
+            for (const name of this.unsupportedExtras(role, samples))
+                selection.overrides[name] = false;
         // Group first, then the model's declared reading order within it. Anything the model does
         // not name keeps its table position, after everything named — so an unlisted register
         // lands at the end of its group rather than somewhere arbitrary.

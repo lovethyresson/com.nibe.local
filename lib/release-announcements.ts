@@ -5,6 +5,9 @@ export interface Announcement {
     // Stable across copy edits and patch releases; replace when announcing a new feature release.
     id: string;
     snippets: {
+        // Only on a snippet added after its announcement shipped (a patch release). It is handled
+        // on its own, so an owner who already got the announcement still gets this snippet, once.
+        id?: string;
         driverIds?: string[];
         roles?: Role[];
         text: {en: string; [language: string]: string};
@@ -32,6 +35,7 @@ export const CURRENT_ANNOUNCEMENT: Announcement | null = {
             }
         },
         {
+            "id": "1.6.1-ers",
             "driverIds": [
                 "nibe_s"
             ],
@@ -63,8 +67,9 @@ export async function deliverAnnouncement(
     if (!announcement) return;
     const stored = services.settings.get(ANNOUNCEMENT_SETTING);
     const handled = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : [];
-    if (handled.includes(announcement.id)) return;
-    const excerpts = announcement.snippets.filter(snippet => devices.some(device =>
+    const pending = announcement.snippets.filter(snippet => !handled.includes(snippet.id ?? announcement.id));
+    if (!pending.length) return;
+    const excerpts = pending.filter(snippet => devices.some(device =>
         (!snippet.driverIds || snippet.driverIds.includes(device.driverId))
         && (!snippet.roles || snippet.roles.includes(device.role as Role))
     )).map(snippet => snippet.text[language] || snippet.text.en);
@@ -74,7 +79,8 @@ export async function deliverAnnouncement(
     }
     // No paired/relevant devices: consume silently, including fresh installs. Pairing later
     // should not turn old release news into a delayed notification.
-    services.settings.set(ANNOUNCEMENT_SETTING, [...handled, announcement.id]);
+    const ids = [announcement.id, ...pending.flatMap(snippet => (snippet.id ? [snippet.id] : []))];
+    services.settings.set(ANNOUNCEMENT_SETTING, [...new Set([...handled, ...ids])]);
 }
 
 export function announcementDevices(devices: Record<string, any>, appId: string): Device[] {

@@ -12,6 +12,8 @@ Set `CURRENT_ANNOUNCEMENT` in `lib/release-announcements.ts` to an `Announcement
 
 - `id`: a unique, stable feature-release identifier. Keep it across patches and copy edits.
 - `snippets`: short messages, each with `text.en` and translated language keys (English fallback).
+- A snippet added in a patch, after its announcement has shipped, gets an `id` of its own. It is
+  then handled separately: an owner who already got the announcement still gets that snippet, once.
 - Optional `driverIds` and `roles`: both filters must match the same paired device. Omit them for
   general app news (still requires at least one paired device).
 
@@ -22,7 +24,8 @@ Translate into the app's supported languages before enabling a release message.
 
 App startup launches delivery in the background, reads Homey's persisted paired-device inventory through the existing Homey API permission without waiting for a live pump connection. Matching snippets are combined into one notification;
 multiple pumps/devices don't duplicate snippets. A persisted list of handled IDs prevents repeat delivery
-on normal restarts, patches and rollbacks. Fresh installs and unrelated devices consume the ID silently,
+on normal restarts, patches and rollbacks. A snippet with its own `id` is tracked by that ID, the rest
+by the announcement's. Fresh installs and unrelated devices consume the ID silently,
 so adding a device later doesn't produce stale release news. Skipping releases produces only current news.
 
 Notification errors are logged and retry on the next app start. Delivery and settings persistence are not
@@ -31,9 +34,9 @@ This is a timeline entry; phone push behavior follows Homey's notification setti
 
 ## Announcement in 1.6.1
 
-`1.6.0-update` keeps its ID and gains a second snippet, for the ERS readings 1.6.1 added. An owner
-coming from live 1.5.1 gets both snippets in one message. An owner who already received the 1.6.0
-message gets nothing more: the ID is handled, and the ERS news is in the changelog.
+`1.6.0-update` keeps its ID and gains a second snippet, for the ERS readings 1.6.1 added. The
+snippet has its own ID, `1.6.1-ers`. An owner coming from live 1.5.1 gets both snippets in one
+message. An owner who already received the 1.6.0 message gets the ERS snippet alone.
 
 ### S-series Main device
 

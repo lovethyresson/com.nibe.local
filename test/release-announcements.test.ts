@@ -57,6 +57,29 @@ test('only current news is sent; retained IDs prevent replay after downgrade', a
     assert.equal(h.messages.length, 2);
 });
 
+test('a snippet added in a patch reaches owners who already got the announcement, once', async () => {
+    const patched: Announcement = {...announcement, snippets: [...announcement.snippets,
+        {id: 'patch-news', driverIds: ['nibe_s'], roles: ['heating'], text: {en: 'Patch news'}}]};
+    // Already on the feature release: only the new snippet arrives.
+    const updated = harness();
+    await deliverAnnouncement(updated, announcement, devices, 'en');
+    await deliverAnnouncement(updated, patched, devices, 'en');
+    await deliverAnnouncement(updated, patched, devices, 'en');
+    assert.deepEqual(updated.messages, ['Hot water setup\n\nHeating setup', 'Patch news']);
+    assert.deepEqual(updated.values.get(ANNOUNCEMENT_SETTING), ['feature-release', 'patch-news']);
+    // Skipped the feature release: everything in one message.
+    const skipped = harness();
+    await deliverAnnouncement(skipped, patched, devices, 'en');
+    await deliverAnnouncement(skipped, patched, devices, 'en');
+    assert.deepEqual(skipped.messages, ['Hot water setup\n\nHeating setup\n\nPatch news']);
+    // No matching device, or a fresh install: consumed silently, never replayed.
+    const fresh = harness();
+    await deliverAnnouncement(fresh, patched, [], 'en');
+    await deliverAnnouncement(fresh, patched, devices, 'en');
+    assert.deepEqual(fresh.messages, []);
+    assert.deepEqual(fresh.values.get(ANNOUNCEMENT_SETTING), ['feature-release', 'patch-news']);
+});
+
 test('disabled announcements leave state untouched', async () => {
     const h = harness();
     await deliverAnnouncement(h, null, devices, 'en');
@@ -106,6 +129,9 @@ test('configured announcement has an id, a valid audience and all supported tran
     if (!CURRENT_ANNOUNCEMENT) return;
     assert.ok(CURRENT_ANNOUNCEMENT.id.trim());
     assert.ok(CURRENT_ANNOUNCEMENT.snippets.length > 0);
+    const ids = CURRENT_ANNOUNCEMENT.snippets.flatMap((snippet) => (snippet.id === undefined ? [] : [snippet.id]));
+    assert.ok(ids.every((id) => id.trim() && id !== CURRENT_ANNOUNCEMENT!.id), 'a snippet id is its own');
+    assert.equal(new Set(ids).size, ids.length, 'snippet ids are unique');
     for (const snippet of CURRENT_ANNOUNCEMENT!.snippets) {
         if (snippet.driverIds) {
             assert.ok(snippet.driverIds.length > 0);

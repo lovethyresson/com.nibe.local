@@ -3809,12 +3809,12 @@
         "da": "Varmegenvindingen er mindre end [[percent]] %"
       },
       "hint": {
-        "en": "False while there is no figure, when outdoor and extract air are within 5 °C.",
-        "sv": "Falskt när inget värde finns, då ute- och frånluft skiljer mindre än 5 °C.",
-        "de": "Falsch, solange kein Wert vorliegt: Außen- und Abluft liegen weniger als 5 °C auseinander.",
-        "nl": "Onwaar zolang er geen waarde is: buiten- en afvoerlucht verschillen minder dan 5 °C.",
-        "no": "Usant når det ikke finnes noen verdi: ute- og avtrekksluft skiller mindre enn 5 °C.",
-        "da": "Falsk, når der ingen værdi er: ude- og udsugningsluft afviger mindre end 5 °C."
+        "en": "False while there is no figure, when outdoor and extract air are within 5 °C. Near 0 % while the bypass is open.",
+        "sv": "Falskt när inget värde finns, då ute- och frånluft skiljer mindre än 5 °C. Nära 0 % när bypassen är öppen.",
+        "de": "Falsch, solange kein Wert vorliegt: Außen- und Abluft liegen weniger als 5 °C auseinander. Nahe 0 %, solange der Bypass offen ist.",
+        "nl": "Onwaar zolang er geen waarde is: buiten- en afvoerlucht verschillen minder dan 5 °C. Rond 0 % zolang de bypass open is.",
+        "no": "Usant når det ikke finnes noen verdi: ute- og avtrekksluft skiller mindre enn 5 °C. Nær 0 % mens bypassen er åpen.",
+        "da": "Falsk, når der ingen værdi er: ude- og udsugningsluft afviger mindre end 5 °C. Tæt på 0 %, mens bypasset er åbent."
       },
       "$filter": "capabilities=measure_percentage_NIBE.heat_recovery",
       "args": [
