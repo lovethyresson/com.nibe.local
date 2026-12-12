@@ -790,3 +790,9 @@ the wrong one: the switch adds the expected solar export to the plan for hot wat
 Before writing or rewording a hint, read what the setting feeds in the code and name that, plus
 the one condition that decides whether to turn it on. Internal safeguards (the forecast pausing
 itself) stay in docs.
+
+## Test log day docs need every field the page reads (2026-12-12)
+The heating test log page sorts days by `date`; the 10 and 12 Dec docs were created by the first
+hourly check with only `notes` and `title`, so they sorted above the rest. When a check creates a
+day doc, write `date`, `title`, `phase`, `target`, `tone` and `verdict` with it; at midnight, close
+yesterday's `verdict`/`tone` along with mean, error and spread.
