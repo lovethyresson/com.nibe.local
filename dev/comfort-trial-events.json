@@ -246,5 +246,9 @@
   {
     "at": "2026-12-12T19:17:00Z",
     "text": "App restart, no install (crash at Homey's 150 MB; worker fit and probe in, Intl count flat at 8)"
+  },
+  {
+    "at": "2026-12-12T20:56:20Z",
+    "text": "Install b49fd19 (run log rotation + syslog, no behaviour change); app restart"
   }
 ]
