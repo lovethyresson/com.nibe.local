@@ -238,5 +238,9 @@
   {
     "at": "2026-12-12T16:43:25Z",
     "text": "Install 2cf58ba (house fit in a worker thread, same results); app restart"
+  },
+  {
+    "at": "2026-12-12T18:10:46Z",
+    "text": "Install 5791874 (memory probe only, no behaviour change); app restart"
   }
 ]
