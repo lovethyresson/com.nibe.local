@@ -192,11 +192,29 @@ Plan: [`docs/room-sensor-devices-plan.md`](../docs/room-sensor-devices-plan.md).
 
 ## ERS sensors BT22/BT23 — open after 1.6.0
 
-Input 42/107, opt-in on Main. Confirmed only on an S1155 with ERS S10 (jppun's 1.5.4 capture).
+Input 42/107, opt-in on Main. Confirmed on an S1155 with ERS S10 (jppun's 1.5.4 capture), and by an
+owner on live 1.6.0 (reported 2026-12-12, model not recorded).
 
 - [ ] S735: which of 81/82 (AZ2) or 2138/2139 (AZ20) answers, and what they answer without a supply
   air module. The Debug-logging sweep reads all four; add them as `altAddresses` once seen.
 - [ ] What input 107 answers on a pump with an exhaust air module and no ERS. A flat 0 passes
   BT23's band and would show a dead row.
 - [ ] Whether 42/107 answer on the S1156/S1256, whose CSV lists neither.
-- [ ] A derived heat recovery figure, (BT22 − BT23) / (BT20 − BT23), once an ERS owner can check it.
+- [x] A derived heat recovery figure, (BT22 − BT23) / (BT20 − BT23). Shipped in 1.6.1 with the two
+  fan speeds (2251/2252).
+
+## ERS — open after 1.6.1
+
+- [ ] An ERS owner compares "Heat recovery" with what they expect from the unit, in winter and with
+  the bypass open.
+- [ ] 2251/2252 on a model whose CSV does not list them (everything but S1155/S1255 and S320/S325).
+- [ ] A fresh pairing on a pump with an ERS, or with BT25/BT71, keeps those sensors after the first
+  init. The view fix is covered by `test/setup-ui.test.ts`, not yet seen on a Homey.
+- [ ] ERS settings, each needs one write test on hardware before it ships: humidity set point (997)
+  and demand-controlled ventilation (4067), bypass (1044, 4085, 4089), lowest supply air (1043),
+  night cooling thresholds (228, 229), return times (115–118), fan speed per mode (1021–1025,
+  1038–1042; stored settings, not for frequent writes).
+- [ ] Holding 109, the existing fan speed slider on Main, is not in the S1155/S1255 CSV. Check what
+  it does on a pump with an ERS.
+- [ ] A Flow card for "Heat recovery" (it is derived, so the generic comparison card cannot see it),
+  if an owner asks.

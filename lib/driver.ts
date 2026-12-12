@@ -8,7 +8,7 @@ import {
 } from './registers';
 import {
     ACTIVE_POWER_CAPABILITY, ENERGY_CAPABILITIES, FUNCTION_COP_CAPABILITY,
-    HOTWATER_VOLUME_CAPABILITY, METER_CAPABILITY, possibleExtraCapabilities,
+    HEAT_RECOVERY_CAPABILITY, HOTWATER_VOLUME_CAPABILITY, METER_CAPABILITY, possibleExtraCapabilities,
     Role, TOTAL_COP_CAPABILITY, allRoles, energyTitle, extraCapabilities, extraCapabilityOptions,
     extraCapabilitySupport, functionRoles, powerTitle, registersForRole, roleClass, roleGroups, deviceClass, roomThermostatActive,
     roleNames, roleOf, roleRegisters
@@ -981,6 +981,16 @@ export abstract class NibePumpDriver extends Driver {
                         ? extraCapabilitySupport(
                             this.profile, role, (name) => samples[name])[HOTWATER_VOLUME_CAPABILITY]
                         : true
+                });
+            // The ERS efficiency figure has no row of its own (it rides BT20, BT22 and BT23), but
+            // for the same reason as above it is listed where detection read all three, so a
+            // freshly paired Main shows it beside its sensors and not at the end of the tile.
+            if (id === 'ventilation' && role === 'main' && samples
+                && extraCapabilitySupport(this.profile, role, (name) => samples[name])[HEAT_RECOVERY_CAPABILITY])
+                caps.push({
+                    name: HEAT_RECOVERY_CAPABILITY,
+                    title: this.extraDisplayTitle(role, HEAT_RECOVERY_CAPABILITY, lang),
+                    detected: true
                 });
             return caps;
         };

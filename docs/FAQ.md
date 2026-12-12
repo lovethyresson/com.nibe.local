@@ -111,10 +111,23 @@ S1155/S1255 and SMO S40. Most pumps have neither, so they are off until detectio
 
 Yes, since 1.6.0, on the Main device as Supply air (BT22) and Outdoor air (BT23), next to Extract air
 (BT20) and Exhaust air (BT21). They exist only with an ERS heat recovery unit, so they are off until
-detection finds them: open **Main → Repair** and let it detect the pump. With all four you can work
-out the heat recovery in a Flow or in Insights: (BT22 − BT23) / (BT20 − BT23). Confirmed on an S1155
+detection finds them: open **Main → Repair** and let it detect the pump. Confirmed on an S1155
 with an ERS S10. The S735 keeps these sensors at other addresses and does not show them yet; a
 diagnostic report from an S735 with Debug logging on tells us which.
+
+### What else does the app show for an ERS?
+
+Since 1.6.1, on Main: the live speed of both fans, Extract air fan (GQ2) and Supply air fan (GQ3), in
+percent, and **Heat recovery**. Run **Main → Repair** to add the fan speeds. Heat recovery appears by
+itself once Extract air (BT20), Supply air (BT22) and Outdoor air (BT23) are all on the device.
+
+Heat recovery is how much of the temperature gap between outdoor air and the air leaving your rooms
+the supply air has closed: (BT22 − BT23) / (BT20 − BT23). With 22 °C extract air, 8.8 °C outdoor air
+and 20.8 °C supply air it reads 91 %. It shows no value while outdoor air is within 5 °C of the
+extract air, where there is too little difference to measure. It reads near 0 % while the bypass is
+open. Some ERS installations have no BT23, and then there is no figure.
+
+The ERS settings (fan speed per mode, bypass, humidity set point) are not in the app yet.
 
 ### My pump has two zones. Which one does the thermostat set?
 

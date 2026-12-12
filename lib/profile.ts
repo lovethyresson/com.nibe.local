@@ -268,6 +268,15 @@ export interface ModelProfile {
         tanks: {id: string; litres: number; name: LocalizedText}[];
     };
 
+    // The three air temperatures a heat recovery unit's efficiency is worked out from (see
+    // lib/heat-recovery.ts). Named like the tank sensors: which registers they are is model data.
+    // Omitting the field means this model gets no efficiency figure.
+    heatRecovery?: {
+        extractRegister: string;
+        supplyRegister: string;
+        outdoorRegister: string;
+    };
+
     // Bare capabilities fed from a register that already has a name of its own.
     //
     // Homey's thermostat tile and its Climate view key on the ROOT capability ids

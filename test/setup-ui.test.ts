@@ -245,3 +245,34 @@ test('skipping detection pairs each device with everything its role carries', ()
     });
     f.dom.window.close();
 });
+
+// Detection found an ERS: all four air temperatures and both fans answer. The pairing view rebuilds
+// the selection from its checkboxes, and an opt-in register is off without an explicit "on", so the
+// rebuilt selection has to carry the ones detection read or the device's first init removes them.
+test('pairing keeps the opt-in sensors detection read, and the ERS efficiency rides them', () => {
+    const driver = new DriverClass();
+    Object.assign(driver, {profile: sProfile, getDevices: () => [], log: () => {}, error: () => {},
+        homey: {__: (key: string) => key, i18n: {getLanguage: () => 'en'}}});
+    const ers = ['measure_temperature.i42_ers_supply_air', 'measure_temperature.i107_ers_outdoor_air',
+        'measure_percentage_NIBE.i2251_ers_extract_fan', 'measure_percentage_NIBE.i2252_ers_supply_fan'];
+    const samples: Record<string, any> = {};
+    for (const register of sProfile.registers)
+        samples[register.name] = {read: !register.optIn || ers.includes(register.name), moved: false, value: 20};
+    const recommendations = {ventilation: {recommended: true, evidence: 'plausible'}};
+    const offered = driver.pairingCandidates('10.0.0.5', {recommendations, samples, addresses: {}, choices: {}}, {});
+    const index = offered.findIndex((candidate: any) => candidate.role === 'main');
+    const f = fixture('pair', 'hotwater', 0, undefined, offered);
+    const box = f.win.document.querySelector(`input[data-index="${index}"]`);
+    if (!box.checked) box.click();
+    const built = JSON.parse(f.win.eval(`JSON.stringify(buildDevice(candidates[${index}], ${index}))`));
+    const plan = capabilitySyncPlan(sProfile, 'main', built.store.selection, built.capabilities);
+    for (const name of [...ers, 'measure_percentage_NIBE.heat_recovery']) {
+        assert.ok(built.capabilities.includes(name), `${name} is on the created device`);
+        assert.ok(plan.wanted.includes(name), `${name} survives the first init`);
+    }
+    assert.deepEqual(plan.toRemove, []);
+    // The efficiency figure sits with the ventilation sensors, not appended after everything else.
+    assert.ok(built.capabilities.indexOf('measure_percentage_NIBE.heat_recovery')
+        < built.capabilities.length - 1);
+    f.dom.window.close();
+});

@@ -6,7 +6,7 @@ import {sProfile} from '../drivers/nibe_s/profile';
 import {fProfile} from '../drivers/nibe_f/profile';
 import {Dir, encodeRegisterValue, Register} from '../lib/registers';
 import {PumpConnection} from '../lib/connection';
-import {HOTWATER_VOLUME_CAPABILITY, FUNCTION_COP_CAPABILITY, extraCapabilities} from '../lib/roles';
+import {HEAT_RECOVERY_CAPABILITY, HOTWATER_VOLUME_CAPABILITY, FUNCTION_COP_CAPABILITY, extraCapabilities} from '../lib/roles';
 import {sampleRegisters} from '../lib/detection';
 
 // Exercise the real device/driver methods. Only the Homey runtime boundary is mocked.
@@ -1036,4 +1036,43 @@ test('ventilation hands over from heating to main in either init order, and Repa
     await heating.d.migrateMovedGroups();
     assert.equal(main.store.get('selection').groups.ventilation, false);
     assert.equal(main.store.get('moved.ventilation'), 'set');
+});
+
+test('heat recovery is worked out once per poll, from the readings of that poll', () => {
+    const {d, caps} = device();
+    d.role = 'main';
+    const [extract, supply, outdoor] = ['measure_temperature.i19_return_air',
+        'measure_temperature.i42_ers_supply_air', 'measure_temperature.i107_ers_outdoor_air'];
+    const raw = new Map([[extract, 220], [supply, 208], [outdoor, 88]]);
+    d.connection = {lastRawFor: (name: string) => raw.get(name)};
+    let writes = 0;
+    const set = d.setCapabilityValue;
+    d.setCapabilityValue = async (name: string, value: any) => {
+        if (name === HEAT_RECOVERY_CAPABILITY) writes++;
+        return set(name, value);
+    };
+    const all = () => d.onPollComplete(new Set(raw.keys()));
+    all();
+    assert.equal(caps.get(HEAT_RECOVERY_CAPABILITY), 91);
+    all();
+    assert.equal(writes, 1, 'an unchanged figure is not written again');
+    // A poll that missed one sensor keeps the last figure, like the sensor's own row does.
+    raw.set(supply, 150);
+    d.onPollComplete(new Set([extract, outdoor]));
+    assert.equal(caps.get(HEAT_RECOVERY_CAPABILITY), 91);
+    all();
+    assert.equal(caps.get(HEAT_RECOVERY_CAPABILITY), 47);
+    // Outdoor air within 5 degrees of the house: nothing to recover, no figure.
+    raw.set(outdoor, 190);
+    all();
+    assert.equal(caps.get(HEAT_RECOVERY_CAPABILITY), null);
+    // BT23 answering the not-available sentinel is a missing reading, not -3276.8 degrees.
+    raw.set(outdoor, 0x8000);
+    all();
+    assert.equal(caps.get(HEAT_RECOVERY_CAPABILITY), null);
+    // No capability, no work: a Main without the ERS sensors is never written to.
+    d.hasCapability = () => false;
+    raw.set(outdoor, 88);
+    all();
+    assert.equal(writes, 3, '91, 47 and the cleared figure; nothing after the capability went');
 });

@@ -25,7 +25,7 @@ So each job gets its own device, with its own controls, its own energy meter, an
 
 | Device | What it's for |
 | --- | --- |
-| **Main** | The pump itself — what it's doing right now, operating mode, alarms in plain language, diagnostics and runtime stats. Ventilation, if fitted: air temperatures, fan speed, fan mode and night cooling. Carries the pump's total energy, **Total COP**, and the master switch for price adaption. |
+| **Main** | The pump itself — what it's doing right now, operating mode, alarms in plain language, diagnostics and runtime stats. Ventilation, if fitted: air temperatures, fan speed, fan mode and night cooling. With an ERS: both fan speeds and heat recovery. Carries the pump's total energy, **Total COP**, and the master switch for price adaption. |
 | **Heating** | A proper thermostat: room temperature and setpoint on one tile, in Homey's Climate view. Heat curve, supply temperatures, the outdoor cut-offs. |
 | **Hot Water** | Demand mode, the temperatures behind it, one-time boosts, periodic (anti-legionella) charging. |
 | **Pool** | A thermostat for pool water, if you have the POOL 40 accessory. |

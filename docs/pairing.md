@@ -3,7 +3,7 @@
 **Source of truth for what happens between "Add device" and a working device.** Update before a release that
 changes detection, the pairing views or how a selection is stored.
 
-Last verified against the code: **1.6.0**.
+Last verified against the code: **1.6.1**.
 
 ## The flow
 
@@ -21,7 +21,7 @@ flowchart TD
     E -- "no" --> G
     F --> G["Recommend feature groups (opt-in registers do not count)<br/>moved → moving · sane value → plausible · silent → unsupported"]
     G --> H["Choose devices & features<br/>groups pre-checked from the recommendation"]
-    H --> I["Capabilities that read nothing are unticked<br/>as per-capability overrides"]
+    H --> I["Capabilities that read nothing are unticked<br/>as per-capability overrides<br/>opt-in registers that read keep their explicit on"]
     I --> I1["Device Setup: Heating Setup, Hot Water Setup<br/>then review, with the analytics consent box"]
     I1 --> J["Create one device per role<br/>capabilities + store.selection"]
     J --> K["selection = groups + overrides + addresses"]

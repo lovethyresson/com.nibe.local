@@ -13,7 +13,7 @@ without reading the whole codebase, which is the exact question this file exists
 > This file keeps the privacy prose, the consent flow, and the call sites; it does not get to invent
 > a name.
 
-Last verified against the code: **1.6.0** (events, properties, call sites and the consent flow).
+Last verified against the code: **1.6.1** (events, properties, call sites and the consent flow).
 
 ## Why there is any of this
 
@@ -224,7 +224,7 @@ registered outside those sites is not: `hotwater_volume_below` is the one today.
 is precisely the signal worth having.
 
 **`Fired WHEN Card`** is bounded by how `checkTrigger` works: it fires only for **bool and enum**
-registers (about 25 of the table's 134), plus a register with its own `<name>.changed` card
+registers (28 of the table's 136), plus a register with its own `<name>.changed` card
 (`checkChangedTrigger`): operating mode (237), return fan step (1037) and heat curve displacement (30).
 The writable fan mode (104, since 1.5.6) has no `.changed` card; as an enum it fires the generic
 `capability_changed` only.

@@ -10,9 +10,9 @@ import {
 import {dropMovedSensors} from './room-sensors';
 import {
     ACTIVE_POWER_CAPABILITY, ALARM_ACTIVE_CAPABILITY, ALARM_TEXT_CAPABILITY,
-    FUNCTION_COP_CAPABILITY, HOTWATER_VOLUME_CAPABILITY, METER_CAPABILITY,
+    FUNCTION_COP_CAPABILITY, HEAT_RECOVERY_CAPABILITY, HOTWATER_VOLUME_CAPABILITY, METER_CAPABILITY,
     PUMP_ACTIVE_CAPABILITY, Role, SOLAR_METER_CAPABILITY, TOTAL_COP_CAPABILITY,
-    capabilitySyncPlan, extraCapabilities, extraCapabilityOptions, functionRoles, mirrorOptions,
+    capabilitySyncPlan, extraCapabilities, extraCapabilityOptions, functionRoles, heatRecoverySources, mirrorOptions,
     mirrorsForRole, registersForRole, roleClass, roleOf, roleRegisters, deviceClass, roomThermostatActive,
     GroupMove, adoptMovedGroup, movedGroups
 } from './roles';
@@ -22,6 +22,7 @@ import {
     TopPlateau, dayNumber, learnedInletC, usableLitres
 } from './hotwater';
 import {HotwaterRun, HotwaterRunRecorder, formatHotwaterDay} from './hotwater-runs';
+import {heatRecoveryEfficiency} from './heat-recovery';
 import type {LocalizedText, ModelProfile} from './profile';
 import {ConnectionProblem, PumpConnection, PumpSubscriber, POLL_SECONDS_DEFAULT, Transport,
     clampPollSeconds, inLanguage} from './connection';
@@ -826,6 +827,25 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         }
     }
 
+    // Worked out once per poll, and only from a poll that read all three temperatures: a sensor
+    // that missed this round still shows its last value, and a ratio of readings from different
+    // minutes is not the unit's efficiency. Read from the poll's own values, not the capabilities,
+    // which are still being written when the poll completes.
+    private updateHeatRecovery(readNames: Set<string>) {
+        if (!this.hasCapability(HEAT_RECOVERY_CAPABILITY))
+            return;
+        const sources = heatRecoverySources(this.profile);
+        if (!sources.length || !sources.every((name) => readNames.has(name)))
+            return;
+        const [extract, supply, outdoor] = sources.map((name) => {
+            const raw = this.connection?.lastRawFor(name);
+            return raw === undefined ? null : toNumericValue(this.profile.registerByName[name], raw);
+        });
+        const efficiency = heatRecoveryEfficiency(extract, supply, outdoor);
+        if (efficiency !== this.getCapabilityValue(HEAT_RECOVERY_CAPABILITY))
+            this.setCapabilityValue(HEAT_RECOVERY_CAPABILITY, efficiency).catch(this.error);
+    }
+
     private updateHotwaterVolume() {
         if (!this.hasCapability(HOTWATER_VOLUME_CAPABILITY))
             return;
@@ -1590,6 +1610,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             this.updateHotwaterVolume();
             this.recordHotwaterRun(readNames);
         }
+        this.updateHeatRecovery(readNames);
         const produced = this.profile.role.producedRegisterForRole[this.role];
         if (produced && !readNames.has(produced)) this.lastProducedSeen = null;
         const required = this.role === 'main'

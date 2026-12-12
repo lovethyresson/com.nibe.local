@@ -141,6 +141,17 @@ export const SOLAR_METER_CAPABILITY = "meter_power.solar";
 // group its two source sensors live in. See lib/hotwater.ts for what the number means.
 export const HOTWATER_VOLUME_CAPABILITY = "measure_volume_NIBE.hotwater_estimate";
 
+// Heat recovery efficiency of an ERS, in percent, on Main. Not a Modbus register: worked out from
+// the extract, supply and outdoor air temperatures (lib/heat-recovery.ts). It has no checkbox of
+// its own: it rides its three sources, two of which are opt-in, so it exists exactly where an
+// owner has asked for the ERS sensors and always has the readings it needs.
+export const HEAT_RECOVERY_CAPABILITY = "measure_percentage_NIBE.heat_recovery";
+
+export function heatRecoverySources(profile: ModelProfile): string[] {
+    const sources = profile.heatRecovery;
+    return sources ? [sources.extractRegister, sources.supplyRegister, sources.outdoorRegister] : [];
+}
+
 // Alarm state on the main device. `alarm_text_NIBE` is the profile's alarm *register* itself
 // (the raw code, rendered as text by lib/alarms.ts), so it comes from the register table.
 // `alarm_generic` is derived from the same register — Homey's official alarm boolean, so the
@@ -231,7 +242,9 @@ export function extraCapabilitySupport(
         [ACTIVE_POWER_CAPABILITY]: powerOk,
         [TOTAL_COP_CAPABILITY]: totalsOk,
         [FUNCTION_COP_CAPABILITY]: powerOk && !!produced && read(produced),
-        [HOTWATER_VOLUME_CAPABILITY]: tankOk
+        [HOTWATER_VOLUME_CAPABILITY]: tankOk,
+        [HEAT_RECOVERY_CAPABILITY]: role === 'main' && !!profile.heatRecovery
+            && heatRecoverySources(profile).every(read)
     };
     // A mirror is exactly as supported as the register behind it — offering a thermostat dial
     // for a pool the pump never reported would be a control over nothing.
@@ -326,6 +339,13 @@ function buildExtraCapabilities(
             caps.push(...ENERGY_CAPABILITIES.filter(enabled));
         if (hasTotalCounters && enabled(TOTAL_COP_CAPABILITY))
             caps.push(TOTAL_COP_CAPABILITY);
+        // On wherever all three of its sources are, and nowhere else: no checkbox and no override
+        // of its own, so there is no stored "off" to go stale when an ERS is fitted later.
+        if (profile.heatRecovery && (superset || heatRecoverySources(profile).every((name) => {
+            const source = profile.registerByName[name];
+            return !!source && isRegisterEnabled(source, selection, profile.pickerPrimary);
+        })))
+            caps.push(HEAT_RECOVERY_CAPABILITY);
         return [...caps, ...mirrored];
     }
     // Function roles: the tile on/off is a real register (the "Allow X" enable capability), so
@@ -487,5 +507,9 @@ export function extraCapabilityOptions(role: Role, name: string, profile?: Model
                         de: "Verfügbares Warmwasser", nl: "Beschikbaar warmtapwater",
                         no: "Tilgjengelig varmtvann", da: "Tilgængeligt varmt vand"},
                 decimals: 1};
+    if (name === HEAT_RECOVERY_CAPABILITY)
+        return {title: {en: "Heat recovery", sv: "Värmeåtervinning", de: "Wärmerückgewinnung",
+                        nl: "Warmteterugwinning", no: "Varmegjenvinning", da: "Varmegenvinding"},
+                decimals: 0};
     return undefined;
 }

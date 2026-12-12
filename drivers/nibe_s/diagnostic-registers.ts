@@ -82,10 +82,9 @@ const ventilationWatch: Register[] = [
     // lets a normal poll's reading count as the minute's sample instead of logging it twice.
     registers.find((r) => r.address === 104 && r.direction === Dir.Out)!,
     registers.find((r) => r.address === 1037 && r.direction === Dir.In)!,
-    {address: 2251, name: 'diagnostic_NIBE.i2251_ers1_fan_gq2', direction: Dir.In, group: 'ventilation',
-     noAction: true, internal: true, info: info('ERS 1 fan speed GQ2, %', 'ERS 1 fläkthastighet GQ2, %')},
-    {address: 2252, name: 'diagnostic_NIBE.i2252_ers1_fan_gq3', direction: Dir.In, group: 'ventilation',
-     noAction: true, internal: true, info: info('ERS 1 fan speed GQ3, %', 'ERS 1 fläkthastighet GQ3, %')}
+    // In the table since 1.6.1, opt-in: watched by reference for the same reason.
+    registers.find((r) => r.address === 2251 && r.direction === Dir.In)!,
+    registers.find((r) => r.address === 2252 && r.direction === Dir.In)!
 ];
 
 // The RMU S40 humidity is in no CSV and in none of the candidates above. The hunt reads every

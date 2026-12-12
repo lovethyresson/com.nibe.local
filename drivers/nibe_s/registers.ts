@@ -226,6 +226,15 @@ export const registers: Register[] = [
      info: {en: "Supply air temperature into the house after heat recovery (BT22), where an ERS is fitted", sv: "Tilluftstemperatur in i huset efter värmeåtervinning (BT22), där en ERS är monterad"}},
     {address:  107, name: "measure_temperature.i107_ers_outdoor_air", direction: Dir.In,  group: "ventilation", scale:  10, optIn: true, plausible: {min: -50, max: 50}, // Uteluft (AZ30-BT23)
      info: {en: "Outdoor air temperature entering the ERS (BT23), where an ERS is fitted", sv: "Uteluftstemperatur in i ERS (BT23), där en ERS är monterad"}},
+    // The ERS's two fans, live, in percent (S1155/S1255 and S320/S325 CSVs; GQ2/GQ3 per the ERS S10-400
+    // installer manual). Measured 2026-12-07 on an S1155 with ERS S10: both 30 at Normal, 100 at
+    // Speed 4. An S1155 without an ERS answers exception 1 on both (read 2026-12-12). Opt-in like
+    // BT22: 0 is a real reading (a speed step set to 0 %), so no band can tell a stopped fan from a
+    // register that means something else on a model whose CSV does not list it.
+    {address: 2251, name: "measure_percentage_NIBE.i2251_ers_extract_fan", direction: Dir.In,  group: "ventilation", scale: 1, optIn: true, plausible: {min: 0, max: 100}, // Fläkthastighet ERS1 (AZ30-GQ2)
+     info: {en: "Live speed of the ERS extract air fan (GQ2), where an ERS is fitted", sv: "Aktuell hastighet för ERS frånluftsfläkt (GQ2), där en ERS är monterad"}},
+    {address: 2252, name: "measure_percentage_NIBE.i2252_ers_supply_fan",  direction: Dir.In,  group: "ventilation", scale: 1, optIn: true, plausible: {min: 0, max: 100}, // Fläkthastighet ERS1 (AZ30-GQ3)
+     info: {en: "Live speed of the ERS supply air fan (GQ3), where an ERS is fitted", sv: "Aktuell hastighet för ERS tilluftsfläkt (GQ3), där en ERS är monterad"}},
     // Rad 11 Frånluft status
     // scale 100 is a unit conversion, not the register's factor (which is 1): the register
     // holds a 0..100 percentage, and Homey's official `fan_speed` expects a 0..1 fraction,
