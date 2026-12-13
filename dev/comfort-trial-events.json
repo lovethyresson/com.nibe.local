@@ -258,5 +258,9 @@
   {
     "at": "2026-12-12T20:59:55Z",
     "text": "Install 61ec5c4 (syslog target from an app setting, no behaviour change); app restart"
+  },
+  {
+    "at": "2026-12-13T07:11:43Z",
+    "text": "App restart: install of 44d389b (dev logging to syslog, run log file removed)"
   }
 ]
