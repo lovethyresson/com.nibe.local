@@ -596,6 +596,8 @@ html.is-dark .setup-navigation button.setup-back { background: rgba(120, 120, 12
 .setup-success h2 { font-size: 1.5em; margin: 0 0 .65em; }
 .setup-success > p { margin: 0 auto; max-width: 26em; line-height: 1.5; opacity: .8; }
 .setup-success-reading { margin: 1.5em 0 .75em; }
+.setup-success-reading + .setup-success-reading { margin-top: .9em; }
+.setup-shell .setup-success p + p { margin-top: .6em; }
 .setup-success-reading strong { display: block; font-size: 2em; font-weight: 500; }
 .setup-success-reading span { display: block; margin-top: .3em; font-size: .85em; opacity: .65; }
 .setup-success-sensors { font-size: .85em; }
@@ -1087,7 +1089,8 @@ html.is-dark .setup-shared { background: rgba(120, 120, 128, .32); color: #ebebf
 
 /* Heating curve step (setup.js `curveStep`): what the recommendation stands on, then the
    recommendation on a scale of curve offsets. */
-.setup-shell .cv-facts-h { margin: .2em 0 .1em; font-size: .82em; font-weight: 600; opacity: .6; }
+.setup-shell .cv-details { margin: .35em 0 1em; }
+.setup-shell .cv-details summary { color: var(--sel); font-size: .92em; padding: .8em 0; cursor: pointer; }
 .setup-shell .cv-facts b { font-weight: 600; }
 .setup-shell .cv-skel { display: block; height: .95em; width: 7.5em; margin: .2em 0 .1em; border-radius: 6px; background: rgba(128, 128, 128, .18); }
 .setup-shell .cv-skel.is-label { height: .75em; width: 13em; }
@@ -1132,19 +1135,9 @@ html.is-dark .setup-shell .cv-rec { --need: #ff9f45; --meas-b: rgba(64, 156, 255
     @keyframes cv-in { from { opacity: 0; transform: translateY(3px); } }
 }
 
-/* Curve step: each row's loader, and the check once its value has counted up. */
-.setup-shell .cv-facts li { position: relative; }
-.setup-shell .cv-spin { display: inline-block; width: .9em; height: .9em; vertical-align: -.1em; border-radius: 50%;
-    border: 2px solid var(--sel); border-right-color: transparent; animation: cv-spin .7s linear infinite; }
-@keyframes cv-spin { to { transform: rotate(360deg); } }
-.setup-shell .cv-check { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: .85em; font-weight: 700;
-    color: #168447; animation: cv-pop .32s cubic-bezier(.34, 1.56, .64, 1) both; }
-html.is-dark .setup-shell .cv-check { color: #4cc38a; }
-@keyframes cv-pop { from { opacity: 0; transform: translateY(-50%) scale(.4); } to { opacity: 1; transform: translateY(-50%) scale(1); } }
 .setup-shell .cv-facts b { font-variant-numeric: tabular-nums; }
 .setup-shell .cv-rec-value .to { font-variant-numeric: tabular-nums; }
 .setup-shell svg.cv-chart .cv-dot.is-sliding { transition: transform 1.6s cubic-bezier(.65, 0, .35, 1); }
-@media (prefers-reduced-motion: reduce) { .setup-shell .cv-spin, .setup-shell .cv-check { animation: none; } }
 
 /* The Heating setup summary's group titles (setup.js `summary`). */
 .setup-shell .setup-group-title { font-size: .78em; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
@@ -1208,9 +1201,6 @@ html.is-dark .setup-shell .cv-check { color: #4cc38a; }
 /* Tank: a 44 px picker in the household questions' look, its label like theirs. */
 .setup-shell .tank-select, .setup-shell .tank-field { min-height: 44px; font-size: 1em; border-radius: 10px; border-color: var(--hair); }
 .setup-shell .tank-head { font-size: 1em; font-weight: 600; padding: 0; margin: 0 0 .65em; }
-/* Change on Review and the summary: a 44 px target, the row's height unchanged. */
-#nibe-pair-setup .hw-row button.setup-small-action, #nibe-repair-setup .hw-row button.setup-small-action {
-    display: flex; align-items: center; min-height: 44px; margin: -.5em 0; padding: 0 0 0 .8em; }
 /* A wrapped answer row: an even two-column grid. */
 .hwp-chips.is-wrapped { display: grid; grid-template-columns: 1fr 1fr; }
 /* Comfort: the label-to-control gap of the household questions, then room between the control,
@@ -1241,14 +1231,23 @@ html.is-dark .setup-shell { --sel: #76c1ff; }
     outline: 2px solid var(--sel); outline-offset: 2px;
 }
 
-.setup-shell .ap-settings .setup-check { padding: .55em 0; }
+/* Heating and hot water share a row-wide target, including the space around the value. */
+.setup-shell .ap-settings .setup-check, .setup-shell .hw-row { position: relative; padding: .75em 0; }
 .setup-shell .ap-settings .setup-check-mark { display: none; }
-.setup-shell .ap-settings .setup-check > div {
-    flex: 1; display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto; gap: .1em .75em;
+.setup-shell .ap-settings .setup-check > div { flex: 1; padding-right: 1.5em; }
+.setup-shell .hw-row:has(.ap-row-action) { padding-right: 1.5em; }
+.setup-shell .ap-settings .setup-check p { margin: .15em 0 0; }
+#nibe-pair-setup .setup-shell button.ap-row-action,
+#nibe-repair-setup .setup-shell button.ap-row-action {
+    position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0;
+    display: flex; justify-content: flex-end; align-items: center; border-radius: 6px;
 }
-.setup-shell .ap-settings .setup-check p { grid-column: 1; margin: 0; }
-.setup-shell .ap-settings .setup-check button:first-of-type { grid-column: 2; grid-row: 1 / span 2; }
-.setup-shell .ap-settings .setup-check button:nth-of-type(2) { grid-column: 1 / -1; }
+.ap-row-action span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.ap-row-action::after { content: ''; width: .5em; height: .5em; margin-right: .25em;
+    border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.setup-shell .ap-settings .setup-check button.ap-row-action + button.setup-small-action {
+    position: relative; z-index: 1; margin: .2em 0 0;
+}
 .setup-shell .setup-option:has(input[type=checkbox]) { min-height: 44px; }
 .setup-shell .setup-option input[type=checkbox] { width: 20px; height: 20px; flex-shrink: 0; }
 .setup-shell .hw-row > small { text-align: right; max-width: 57%; }

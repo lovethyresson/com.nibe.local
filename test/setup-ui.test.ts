@@ -304,6 +304,7 @@ test('Autopilot, first time: tank, household, comfort and Review, and Turn on Au
     f.click(sm.range_comfortable);
     f.click('Continue'); await ticks();
     assert.equal(heading(f), sm.hw_review_title);
+    assert.ok(body(f).includes(sm.hw_review_lead));
     assert.equal(steps(f), sm.hw_step.replace('__n__', '5').replace('__total__', '5'));
     const rows = [...f.win.document.querySelectorAll('.hw-row')].map((r: any) => r.firstChild.textContent);
     assert.deepEqual(rows, [sm.hw_row_tank + '275 L', sm.hw_row_comfort + sm.range_comfortable,
@@ -384,7 +385,8 @@ test('Repair with Autopilot on opens on the summary; a change there saves at onc
         legionella: {choice: 'custom', c: 60}}, {solar_scan: {...P1, live: true, forecast: true}, hotwater_learned: learned});
     await ticks();
     assert.equal(heading(f), sm.hw_title);
-    assert.ok(body(f).includes(sm.hw_review_lead));
+    assert.ok(body(f).includes(sm.is_on));
+    assert.ok(!body(f).includes(sm.hw_review_lead));
     const rows = () => [...f.win.document.querySelectorAll('.hw-row')].map((r: any) => r.firstChild.textContent);
     assert.deepEqual(rows(), [sm.row_smart + sm.choose_on, sm.hw_row_tank + '275 L', sm.hw_row_comfort + sm.range_save_most,
         sm.hw_household + sm.hw_row_people.replace('__n__', '2') + ' · ' + sm.hw_row_morning.replace('__time__', '07:00') + ' · ' + sm.hw_row_learned.replace('__time__', '06:00'),
@@ -432,6 +434,7 @@ test('Review: solar where a meter is found, on for solar excess and off for tomo
     c.value = '68'; c.dispatchEvent(new f.win.Event('change'));
     f.click(sm.done); await ticks();
     assert.equal(heading(f), sm.hw_review_title);
+    assert.ok(body(f).includes(sm.hw_review_lead));
     assert.equal(sent(f).length, 0, 'nothing saved before Turn on Autopilot');
     f.click(sm.hw_turn_on); await ticks();
     assert.deepEqual(sent(f).map((e: any) => e.name), ['hotwater_household', 'hotwater_comfort', 'hotwater_legionella', 'solar_save', 'smart_choose']);
@@ -449,6 +452,7 @@ test('Review: a custom tank size left out of range keeps Turn on Autopilot off',
     litres.value = '5'; litres.dispatchEvent(new f.win.Event('input', {bubbles: true}));
     f.click('Back'); await ticks();
     assert.equal(heading(f), sm.hw_review_title);
+    assert.ok(body(f).includes(sm.hw_review_lead));
     assert.equal(button(f, sm.hw_turn_on).disabled, true);
     f.dom.window.close();
 });
@@ -531,7 +535,7 @@ test('Heating Repair saves only the range and previews a curve adjustment before
         context: {smart: true},
         results: {smart_status: {role: 'heating', mode: 'autopilot', spa: true, autopilot: true, verified: true, roomControl: 0,
             indoor: 21.3, prices: true, range: 'save_some', target: 21, ranges: {comfortable: {band: 0.5}, save_some: {band: 1.5}}},
-        heating_curve_status: null, heating_curve_preview: {from: 3, to: 7}}});
+        heating_curve_status: {wait: {days: 4, needed: 7}}, heating_curve_preview: {from: 3, to: 7}}});
     f.click('Continue'); await ticks(); f.menu('Heating setup'); await tick();
     const changes = () => [...f.win.document.querySelectorAll('button')].filter((b: any) => b.textContent === sm.change) as any[];
     changes()[2].click();
@@ -541,7 +545,10 @@ test('Heating Repair saves only the range and previews a curve adjustment before
     assert.equal(f.emitted.filter(e => e.name === 'heating_range').length, 1);
     assert.ok(f.win.document.querySelector('[role=status]').textContent.includes('20.5–21.5 °C'));
     changes()[3].click(); await ticks();
-    await new Promise((r) => setTimeout(r, 600));
+    const details = f.win.document.querySelector('details.cv-details');
+    assert.equal(details.open, false);
+    assert.ok(details.textContent.includes(sm.curve_fact_history));
+    assert.equal(button(f, sm.save_now.replace('__name__', sm.row_curve)).disabled, false);
     f.win.document.querySelector('input[name=ap-curve][value=auto]').click();
     f.click(sm.save_now.replace('__name__', sm.row_curve)); await ticks();
     assert.ok(body(f).includes(sm.saved_curve.replace('__from__', '+3').replace('__to__', '+7')));

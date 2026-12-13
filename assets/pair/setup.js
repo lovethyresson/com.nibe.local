@@ -802,10 +802,7 @@ function NibeSetup(options) {
     }
     function signed(v) { return v > 0 ? '+' + v : String(v); }
     /** Who changes the curve offset (curve-advice.ts): Autopilot or the owner, told in the Timeline.
-     *  The step reads the curve status afresh (`heating_curve_status`): grey rows while it does,
-     *  then what the recommendation stands on, row by row, then the recommendation on a scale of
-     *  offsets, then the choice. Only facts the status has are shown; with reduced motion all at
-     *  once. Without enough history it says how many days are left. */
+     *  Show the choice as soon as the status arrives. Keep the calculations optional. */
     var CURVE_WINDOW_DAYS = 14;
     var OFFSET_RANGE = [-10, 10];
     function curveStep(next, from) {
@@ -829,7 +826,8 @@ function NibeSetup(options) {
             readingsList.appendChild(prices);
             shell.append(readingsList, el('h3', a('curve_title'), 'setup-group-title'));
         }
-        var head = el('p', a('curve_based_on'), 'cv-facts-h');
+        var head = el('details', undefined, 'cv-details');
+        head.appendChild(el('summary', a('curve_based_on')));
         var list = el('ul', undefined, 'setup-range-facts cv-facts');
         // Pairing has no history to read: nothing to wait for.
         var waiting = options.mode === 'pair' ? 0 : 4;
@@ -838,7 +836,7 @@ function NibeSetup(options) {
             li.append(el('i', undefined, 'cv-skel is-label'), el('i', undefined, 'cv-skel'));
             list.appendChild(li);
         }
-        shell.append(head, list);
+        shell.appendChild(list);
         var go = button(editing ? a('save_now', {name: a('row_curve')}) : t('next'), function () {
             if (!editing) {
                 ap.curve = choice;
@@ -890,33 +888,23 @@ function NibeSetup(options) {
         }
         requestAnimationFrame(step);
     }
-    /** The curve step once the status is in: rows 150 ms apart, then the rest. */
     function curveReveal(curve, list, head, go, run, still, pick, choice) {
         var rec = run.rec = curve && curve.recommend;
         var wait = !rec && curve && curve.wait;
-        var later = function (ms, fn) {
-            if (still) { fn(); return; }
-            setTimeout(function () { if (curveStep.run === run) fn(); }, ms);
-        };
         var rows = [], intro, choices, fits = false, left = 0;
         if (rec) {
             var target = num(rec.target, 1) + ' °C';
             var to = signed(rec.to);
             fits = rec.to === rec.from;
             intro = a(fits ? 'curve_fits_intro' : rec.to > rec.from ? 'curve_low_intro' : 'curve_high_intro', {target: target});
-            // Each value with how it counts up (from, to, as written) once its row is read.
-            if (typeof rec.readings === 'number') rows.push([a('curve_fact_readings', {n: rec.days}), a('curve_fact_readings_value', {count: count(rec.readings)}), null, '',
-                {from: 0, to: rec.readings, fmt: function (v) { return a('curve_fact_readings_value', {count: count(Math.round(v))}); }}]);
-            if (typeof rec.heatLoss === 'number') rows.push([a('curve_fact_heatloss'), a('curve_fact_heatloss_value', {w: count(rec.heatLoss)}), null, '',
-                {from: 0, to: rec.heatLoss, fmt: function (v) { return a('curve_fact_heatloss_value', {w: count(Math.round(v))}); }}]);
+            if (typeof rec.readings === 'number') rows.push([a('curve_fact_readings', {n: rec.days}), a('curve_fact_readings_value', {count: count(rec.readings)})]);
+            if (typeof rec.heatLoss === 'number') rows.push([a('curve_fact_heatloss'), a('curve_fact_heatloss_value', {w: count(rec.heatLoss)})]);
             rows.push([!rec.measured ? a('curve_fact_step_default') : rec.offsets ? a('curve_fact_step_at', {offsets: offsetList(rec.offsets)}) : a('curve_fact_step_measured'),
-                a('curve_fact_step_value', {k: num(rec.stepK, 1)}), null, '',
-                {from: 0, to: rec.stepK, fmt: function (v) { return a('curve_fact_step_value', {k: num(v, 1)}); }}]);
+                a('curve_fact_step_value', {k: num(rec.stepK, 1)})]);
             var change = rec.needed !== rec.from;
             rows.push([!change ? a('curve_fact_hold', {target: target})
                 : a(rec.supplyK > 0 ? 'curve_fact_need_up' : 'curve_fact_need_down', {target: target, k: num(Math.abs(rec.supplyK), 1)}),
-                signed(rec.needed), null, '',
-                change ? {from: rec.from, to: rec.needed, fmt: function (v) { return signed(Math.round(v)); }} : undefined]);
+                signed(rec.needed)]);
             choices = fits ? [
                 {id: 'auto', title: a('curve_auto'), description: a('curve_fits_auto_desc')},
                 {id: 'self', title: a('curve_self'), description: a('curve_fits_self_desc')},
@@ -941,36 +929,11 @@ function NibeSetup(options) {
             ];
         }
         view.querySelector('.pair-hero-sub').textContent = run.compact && !rec && !wait ? '' : intro;
-        var waiting = Array.from(list.children);
-        waiting.slice(rows.length).forEach(function (n) { n.remove(); });
-        if (!rows.length) head.remove();
-        // One row at a time: its label with a loader, then its value counting up, then a check.
-        var ROW = 1220, LOAD = 380, COUNT = 1040;
-        rows.forEach(function (r, k) {
-            var li = waiting[k] || list.appendChild(el('li'));
-            var value = el('b', still ? r[1] : '');
-            var settle = function () {
-                value.textContent = r[1];
-                if (r[2]) li.appendChild(r[2]);
-                if (!still && !r[3]) li.appendChild(el('span', '✓', 'cv-check'));
-            };
-            later(k * ROW, function () {
-                li.className = (r[3] || '') + (still ? '' : ' cv-in');
-                li.removeAttribute('aria-hidden');
-                li.replaceChildren(el('span', r[0]), value);
-                if (still) { settle(); return; }
-                value.appendChild(el('i', undefined, 'cv-spin'));
-                later(LOAD, function () {
-                    if (!r[4]) { settle(); return; }
-                    countUp(value, r[4], COUNT, settle);
-                });
-            });
-        });
-        var at = rows.length ? (rows.length - 1) * ROW + LOAD + COUNT + 200 : 0;
-        var box = rec ? curveBox(rec, fits, still) : null;
-        if (box) {
-            later(at, function () { list.after(box.node); box.slide(); });
-            at += fits ? 300 : 1000;
+        list.remove();
+        if (rec) {
+            var box = curveBox(rec, fits, still);
+            go.before(box.node);
+            box.slide();
         }
         // The titles as shown, for Repair's review of what was saved.
         run.titles = {}; choices.forEach(function (c) { run.titles[c.id] = c.title; });
@@ -979,12 +942,20 @@ function NibeSetup(options) {
             if (run.compact) ap.curve = v;
         });
         var note = wait ? el('p', a(left === 1 ? 'curve_wait_note_one' : 'curve_wait_note', {n: left}), 'cv-note cv-wait-note') : null;
-        later(at, function () {
-            if (!still) radiosBox.classList.add('cv-in');
-            if (note) { if (!still) note.classList.add('cv-in'); go.before(note); }
-            go.before(radiosBox);
-            go.disabled = false;
-        });
+        if (note) go.before(note);
+        go.before(radiosBox);
+        if (rows.length) {
+            list.replaceChildren();
+            rows.forEach(function (r) {
+                var li = el('li', undefined, r[3] || '');
+                li.append(el('span', r[0]), el('b', r[1]));
+                if (r[2]) li.appendChild(r[2]);
+                list.appendChild(li);
+            });
+            head.appendChild(list);
+            go.before(head);
+        }
+        go.disabled = false;
     }
     /** The recommendation and its scale of offsets: now, the offsets the step was measured at,
      *  the offset needed (unrounded) and the one recommended, which slides there from now. */
@@ -1224,7 +1195,13 @@ function NibeSetup(options) {
             reading.append(el('strong', r[0]), el('span', r[1])); success.appendChild(reading);
         });
         if (started && options.mode === 'repair') {
-            success.append(el('p', a('exp_learning') + ' · ' + a('exp_learning_sub')),
+            var range = rangeOf(ap.range || ap.status.range);
+            if (RANGE_IDS.includes(range)) {
+                var comfort = el('div', undefined, 'setup-success-reading');
+                comfort.append(el('strong', rangeText(range)), el('span', a('row_range')));
+                success.appendChild(comfort);
+            }
+            success.append(el('p', a('learning_next')),
                 el('p', a('exp_follow', {widget: a('exp_widget')})), smallAction(a('exp_title'), expect));
         }
         if (leftAutopilot) success.appendChild(el('p', a('row_smart') + ' · ' + apBadge(ap.status)));
@@ -1252,7 +1229,7 @@ function NibeSetup(options) {
         var autopilotList = el('ul', undefined, 'setup-checklist ap-settings');
         var list = heatingList;
         function row(title, value, go) {
-            list.appendChild(checkRow(true, title, value, smallAction(a('change'), go)));
+            list.appendChild(checkRow(true, title, value, rowAction(go)));
         }
         if (heating.zones) row(a('row_zone'), zoneLabel() || '—', zones);
         row(a('row_smart'), apBadge(st), steer);
@@ -1279,7 +1256,7 @@ function NibeSetup(options) {
                     summary(a('saved_curve_choice', {choice: a('curve_self')}));
                 });
             }) : null;
-            var curveRow = checkRow(true, a('row_curve'), text, smallAction(a('change'), function () {
+            var curveRow = checkRow(true, a('row_curve'), text, rowAction(function () {
                 curveStep(function () { summary(); }, summary);
             }));
             if (undo) curveRow.lastChild.appendChild(undo);
@@ -1295,7 +1272,7 @@ function NibeSetup(options) {
         if (runsNow) solarScan().then(function () {
             if (!autopilotList.isConnected || !solarFound()) return;
             autopilotList.after(el('h3', a('group_home'), 'setup-group-title'), homeList);
-            sharedTag(homeList.appendChild(checkRow(true, a('hw_row_solar'), solarText(), smallAction(a('change'), function () {
+            sharedTag(homeList.appendChild(checkRow(true, a('hw_row_solar'), solarText(), rowAction(function () {
                 solarScreen(summary, function (go, solar) { busy(go, async function () {
                     await emit('solar_save', solar); solarDraft.solar = solar; solarDraft.dirty = false;
                     summary(options.mode === 'repair' ? a('hw_row_solar') : '');
@@ -1887,11 +1864,18 @@ function NibeSetup(options) {
             hwSave(go, 'solar_save', solar, ret, function () { solarDraft.solar = solar; solarDraft.dirty = ret !== hwSummary || !hwRuns(); });
         });
     }
-    /** A setting with its value and Change, as Review and the summary list them. */
+    /** The button stretches over the row. Keep Undo a separate keyboard and touch target. */
+    function rowAction(go) {
+        var action = smallAction(undefined, go);
+        action.classList.add('ap-row-action');
+        action.appendChild(el('span', a('change')));
+        return action;
+    }
+    /** A setting and its value in Review or the summary. */
     function hwRow(list, title, value, go) {
         var row = el('div', undefined, 'hw-row');
         var copy = el('div'); copy.append(el('strong', title), el('small', value));
-        var change = smallAction(a('change'), go);
+        var change = rowAction(go);
         change.setAttribute('aria-label', a('change') + ' · ' + title);
         row.append(copy, change);
         list.appendChild(row);
@@ -1952,7 +1936,7 @@ function NibeSetup(options) {
     }
     /** The last step: everything Autopilot will run with, and Turn on Autopilot to save it all. */
     function hwReview() {
-        hwScreen(a('hw_review_title'), a(options.mode === 'pair' ? 'when_added' : 'hw_review_lead'), 'review');
+        hwScreen(a('hw_review_title'), a('hw_review_lead'), 'review');
         var list = el('div', undefined, 'hw-rows'); shell.appendChild(list);
         var loading = el('p', t('checking')); list.appendChild(loading);
         var go = button(a(options.mode === 'pair' ? 'when_added' : 'hw_turn_on'), function () { busy(go, async function () {
@@ -1983,7 +1967,7 @@ function NibeSetup(options) {
     function hwSummary(note) {
         var st = ap.status || {};
         var mode = st.mode;
-        hwScreen(a('hw_title'), mode === 'autopilot' ? a(options.mode === 'pair' ? 'when_added' : 'hw_review_lead') : mode === 'spa' ? a('hw_summary_spa') : a('choose_off_desc_hotwater'));
+        hwScreen(a('hw_title'), mode === 'autopilot' ? a(options.mode === 'pair' ? 'when_added' : 'is_on') : mode === 'spa' ? a('hw_summary_spa') : a('choose_off_desc_hotwater'));
         // A string only: Back and the buttons call it with their click.
         if (typeof note === 'string' && note) {
             var message = el('p', note, 'hw-note ap-saved'); message.setAttribute('role', 'status'); shell.appendChild(message);
