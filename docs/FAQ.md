@@ -66,6 +66,29 @@ can differ if your heat pump combines BT50 with other room sensors.
 
 ## Autopilot
 
+### How does the Savings widget work?
+
+Homey Energy supplies the prices. The heat pump's meter supplies the electricity use.
+The estimate compares the same dates at those prices with your earlier routine.
+Heating holds kWh constant, so you see the effect of timing. It cannot tell you whether
+preheating increased overall consumption. Hot water holds estimated litres constant,
+using your previous electricity per litre. A higher cost appears as **more**.
+
+We need at least three earlier days and 14 qualifying days with Autopilot across months.
+Days count after setup when Autopilot ran for at least 80% of the day. We skip the
+switch-on date, known meter gaps, nonpositive daily average prices, and water boosts.
+Water also needs a known boost status and an estimate of litres used. Main compares
+only days that qualify for both functions. Pick Heating or Hot water separately if only
+one has a usable history.
+
+The bars cover the same qualifying days. Recorded spending includes other days too,
+including any partial readings. Without an earlier reference, you can still see the
+price paid per kWh and the daily average weighted by use. We withhold the estimate
+when a separate heating model points the other way across at least 14 matching days.
+An apparent reduction above 30% prompts a settings check before you rely on it.
+This comparison covers the selected functions. Your electricity bill also covers other
+devices and may include other charges.
+
 ### Can I try the comfort ranges before I start?
 
 Yes. Open **Heating → Repair → Heating setup**, choose **Autopilot** and open **Example day**.

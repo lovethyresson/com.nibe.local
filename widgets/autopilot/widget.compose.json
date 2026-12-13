@@ -1,11 +1,11 @@
 {
   "name": {
-    "en": "Autopilot",
-    "sv": "Autopilot",
-    "de": "Autopilot",
-    "nl": "Autopilot",
-    "no": "Autopilot",
-    "da": "Autopilot"
+    "en": "Hot water plan",
+    "sv": "Varmvattenplan",
+    "de": "Warmwasserplan",
+    "nl": "Warmwaterplan",
+    "no": "Varmtvannsplan",
+    "da": "Varmtvandsplan"
   },
   "height": 420,
   "transparent": false,

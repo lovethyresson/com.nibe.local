@@ -1,11 +1,11 @@
 {
   "name": {
-    "en": "Day plan",
-    "sv": "Dagsplan",
-    "de": "Tagesplan",
-    "nl": "Dagplanning",
-    "no": "Dagsplan",
-    "da": "Dagsplan"
+    "en": "Autopilot plan",
+    "sv": "Autopilotplan",
+    "de": "Autopilot-Plan",
+    "nl": "Autopilot-plan",
+    "no": "Autopilotplan",
+    "da": "Autopilotplan"
   },
   "height": 420,
   "transparent": false,

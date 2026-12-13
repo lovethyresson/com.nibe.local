@@ -151,14 +151,14 @@
 
 <section class="center" id="savings">
   <div class="wrap">
-    <h2 class="display reveal">How savings are counted</h2>
-    <p class="lead reveal">The savings widgets work them out from your heat pump's meter and the prices in Homey Energy, for heating and hot water separately.</p>
+    <h2 class="display reveal">How we estimate savings</h2>
+    <p class="lead reveal">Choose Main in the Savings widget for heating and hot water together. You can also choose just one.</p>
     <div class="how">
-      <div class="reveal"><div class="n">01</div><h3>Your starting point</h3><p>From the days before Autopilot shifted any heat, its learning days included: how your heat pump paid for electricity compared with each day's average price. If Homey has no readings from before, the learning days are the starting point.</p></div>
-      <div class="reveal"><div class="n">02</div><h3>Each day with Autopilot</h3><p>The electricity it used, priced the way your heat pump paid before. The saving is that, minus what it actually cost.</p></div>
-      <div class="reveal"><div class="n">03</div><h3>The year</h3><p>Whole days only, added up for this year so far. The widget adds the rest of the year at the same pace as the year's estimate. For heating, the rest is weighted by how much heating each month needed where you live over the last three years, so a winter pace isn't taken for the whole year. On Autopilot's first day, heating shows the share used in cheap hours instead.</p></div>
+      <div class="reveal"><div class="n">01</div><h3>Your starting point</h3><p>We need at least three days before Autopilot started shifting heat. We compare the price you paid per kWh with the average price on those days.</p></div>
+      <div class="reveal"><div class="n">02</div><h3>The same dates</h3><p>For each day we apply that earlier price pattern to the day's prices. Heating uses the same kWh. Hot water uses the same estimated litres at your earlier kWh per litre.</p></div>
+      <div class="reveal"><div class="n">03</div><h3>This month</h3><p>After 14 qualifying days across months, we show how much more or less you paid on comparable days this month. Both bars cover the same dates. Recorded costs also include days we couldn't compare.</p></div>
     </div>
-    <p class="reveal" style="margin-top:32px;opacity:.8">For heating, both sides use the same amount of electricity, so a cold week doesn't change the figure. If Autopilot uses a little more, for example to pre-heat, the figure doesn't take that off. For hot water, the starting point is priced per litre of hot water used, so heating it hotter or with the immersion heater counts as a cost.</p>
+    <p class="reveal" style="margin-top:32px;opacity:.8">We skip gaps, water boosts and days with less than 80% Autopilot activity. The heating estimate covers timing alone, so it misses any extra energy used to preheat. If the heating model disagrees on the direction over 14 or more matching days, we withhold the estimate.</p>
   </div>
 </section>
 
@@ -173,7 +173,7 @@
       <details><summary>What does it do while my heat pump is cooling?</summary><p>It pauses, and Autopilot now says so. It picks up again when heating does.</p></details>
       <details><summary>How do I hand heating back to my heat pump?</summary><p>Set Smart mode to Off in Heating setup, under Repair on the Heating device. Then turn off the external outdoor sensor on your heat pump, in menu 7.5.9.2. Setup reminds you.</p></details>
       <details><summary>Can I set it up while pairing?</summary><p>Yes. Choose Smart mode, pick a comfort range, check the readings and heating curve, then follow the instructions on your heat pump. You can revisit these choices in Heating → Repair → Heating setup.</p></details>
-      <details><summary>Where can I see the plan?</summary><p>Add <b>Day plan</b> to your Homey dashboard. For measured and predicted indoor temperatures, use <b>Heating performance</b>.</p></details>
+      <details><summary>Where can I see the plan?</summary><p>Add <b>Autopilot plan</b> to your Homey dashboard. For measured and predicted indoor temperatures, use <b>Heating performance</b>.</p></details>
     </div>
   </div>
 </section>

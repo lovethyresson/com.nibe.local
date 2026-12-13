@@ -1128,5 +1128,34 @@
   "sensor": {
     "stale": "Al 30 minuten geen meting van deze sensor. Controleer hem in menu 5.4 op je warmtepomp.",
     "invalid": "Deze sensor heeft geen plaats. Verwijder hem en voeg hem opnieuw toe."
+  },
+  "report": {
+    "empty": "Wachten op de eerste dag",
+    "inactive": "Nog geen Autopilot-geschiedenis",
+    "baseline": "Te weinig gegevens van vóór Autopilot",
+    "learning": "__count__ van __min__ dagen klaar",
+    "excluded": "Geen vergelijkbare dagen deze maand",
+    "unclear": "Schattingen spreken elkaar tegen",
+    "lower": "__value__ minder",
+    "higher": "__value__ meer",
+    "same": "Geen verschil",
+    "estimate": "Geschat verschil",
+    "coverage": "Vergelijkbare dagen · __count__ van __total__ gemeten",
+    "prior": "Vorig patroon (schatting)",
+    "actual": "Met Autopilot",
+    "heating": "Verwarming",
+    "hotwater": "Warm water",
+    "recorded": "Alle gemeten kosten · __value__",
+    "comfort": "__percent__% binnen bereik over __count__ dagen",
+    "how": "Hoe we vergelijken",
+    "heating_method": "Verwarming vergelijkt dezelfde kWh tegen dagprijzen met je oude tijdpatroon (__count__ dagen).",
+    "hotwater_method": "Warm water vergelijkt dezelfde geschatte liters met je oude kWh per liter en tijden (__count__ dagen).",
+    "rules": "We vergelijken dezelfde dagen met minstens 80% Autopilot zonder gaten of boosts. Je rekening kan afwijken.",
+    "usage": "__used__ l gebruikt · normaal nu __expected__ l",
+    "details": "Vat en verbruik vandaag",
+    "now": "Nu",
+    "rates": "Betaald __paid__/kWh · daggemiddelde __average__",
+    "partial": "Sommige kosten zijn onvolledig.",
+    "review": "Ongewoon hoge schatting. Controleer je instellingen."
   }
 }

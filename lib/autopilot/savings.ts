@@ -1,14 +1,5 @@
-/** The Autopilot savings widget's data (widgets/savings), read from the meter and the prices so an
- *  owner can check it (autopilot-plan.md §11 keeps the modelled figure for later).
- *
- *  Each day's hours are split into the cheapest, middle and most expensive third by that day's
- *  price, and the function's kWh are summed per third. The days before Autopilot first ran live are
- *  the baseline, frozen once found: how the heat pump used electricity on its own, as the share in
- *  the most expensive third and as its price paid against the day's average (the ratio). An
- *  Autopilot day's saving is what its kWh would have cost at the baseline's ratio, minus what they
- *  cost. Those add up into the last 7 days, this month and this year. Pure; the device gathers the
- *  inputs and the widget only draws. Strings arrive translated. */
-
+// The daily ledger powers both reports. Legacy forecast helpers below remain for
+// offline comparisons. User-facing results are produced only by report.ts.
 import {numberFormat} from '../intl';
 import {ShiftEffect, beforeAutopilotCost} from './shift-cost';
 
@@ -16,6 +7,8 @@ const HOUR = 3_600_000;
 
 /** One complete local day of one function. */
 export interface SavingsDay {
+    missingHours?: number;
+    comfort?: {slots: number; outside: number};
     /** Local date, 'YYYY-MM-DD'. */
     date: string;
     /** kWh used in the cheapest, middle and dearest third of the day's hours. */
@@ -102,6 +95,7 @@ export function savingsDay(date: string, hours: number[], use: Map<number, numbe
     });
     const mean = priced.reduce((s, at) => s + prices.get(at)!, 0) / priced.length;
     const day: SavingsDay = {date, tiers: tiers.map(round) as [number, number, number], cost: round(cost), mean: round(mean), live};
+    if (hours.length > metered.length) day.missingHours = hours.length - metered.length;
     if (shift) day.old = beforeAutopilotCost(shift, use, prices, hours, mean);
     if (withCharges) {
         const rank = new Map(ranked.map((at, i) => [at, ranked.length > 1 ? i / (ranked.length - 1) : 0]));
@@ -207,6 +201,8 @@ export interface Baseline {
     kwhPerLitre?: number;
     /** `kwhPerLitre` was made without the immersion heater's boost days (since 2026-11-21). */
     perLitreNoBoost?: true;
+    /** A separate, matched set for reporting water. Older ratios included boosts. */
+    matchedWater?: Omit<Baseline, 'matchedWater'>;
 }
 
 /** Days before Autopilot first ran live that the baseline uses, at most. */
@@ -216,17 +212,22 @@ export const BASELINE_MIN_DAYS = 3;
 
 /** The baseline from the days before `firstLiveDate` (local date), or undefined with too few. */
 export function baselineOf(days: SavingsDay[], firstLiveDate: string): Baseline | undefined {
-    const before = days.filter((d) => d.date < firstLiveDate).slice(-BASELINE_DAYS);
+    const before = days.filter((d) => d.date < firstLiveDate && !d.boost && !d.missingHours && d.mean > 0).slice(-BASELINE_DAYS);
     const t = totals(before);
-    if (!t || t.days < BASELINE_MIN_DAYS) return undefined;
+    if (!t || t.days < BASELINE_MIN_DAYS || !(t.mean > 0 && t.paid > 0)) return undefined;
     const perLitre = kwhPerLitreOf(before);
     return {days: t.days, dearShare: round(t.dearShare), ratio: round(t.paid / t.mean), shares: t.shares.map(round) as [number, number, number],
         kwhPerDay: round(t.kwh / t.days), ...perLitre !== undefined ? {kwhPerLitre: perLitre, perLitreNoBoost: true as const} : {}};
 }
 
+// Require known boost status and litres on BOTH sides of the comparison.
+export function waterReference(days: SavingsDay[], firstLiveDate: string): Baseline | undefined {
+    return baselineOf(days.filter(d => d.boost === false && Number.isFinite(d.litres) && d.litres! > 0), firstLiveDate);
+}
+
 /** kWh per litre over the days that know their litres; undefined with under BASELINE_MIN_DAYS. */
 export function kwhPerLitreOf(days: SavingsDay[]): number | undefined {
-    const known = days.filter((d) => (d.litres ?? 0) > 0 && d.tiers[0] + d.tiers[1] + d.tiers[2] > 0 && !d.boost);
+    const known = days.filter((d) => (d.litres ?? 0) > 0 && d.tiers[0] + d.tiers[1] + d.tiers[2] > 0 && !d.boost && !d.missingHours);
     if (known.length < BASELINE_MIN_DAYS) return undefined;
     const kwh = known.reduce((s, d) => s + d.tiers[0] + d.tiers[1] + d.tiers[2], 0);
     return Math.round(kwh / known.reduce((s, d) => s + d.litres!, 0) * 1e5) / 1e5;
@@ -529,8 +530,9 @@ export function liveAt(marks: ModeMark[], at: number): boolean | undefined {
  *  fewer than three quarters of the hours: not known. */
 export function liveShare(hours: number[], live: (at: number) => boolean | undefined): number | undefined {
     const known = hours.map(live).filter((v): v is boolean => v !== undefined);
-    if (known.length < hours.length * 0.75) return undefined;
-    return round(known.filter(Boolean).length / known.length);
+    if (!hours.length || known.length < hours.length * 0.75) return undefined;
+    // Unknown hours cannot count towards the 80% live threshold.
+    return round(known.filter(Boolean).length / hours.length);
 }
 
 /** Whether an hour counts as Autopilot's for savings. `shiftsFrom`: when heating first shifted heat

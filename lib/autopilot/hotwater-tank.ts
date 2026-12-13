@@ -72,6 +72,8 @@ export interface TankWidgetData {
     loading?: boolean;
     status?: string;
     reason?: string;
+    usage?: string;
+    details?: string;
     chart?: TankChart;
     /** Slots on the axis, the slot now, and the hours to label at their slots. */
     slots?: number;

@@ -1128,5 +1128,34 @@
   "sensor": {
     "stale": "No reading from this sensor for 30 minutes. Check it in menu 5.4 on your heat pump.",
     "invalid": "This sensor has no slot. Delete it and add it again."
+  },
+  "report": {
+    "empty": "Waiting for the first day",
+    "inactive": "No Autopilot history yet",
+    "baseline": "Too little history before Autopilot",
+    "learning": "__count__ of __min__ days ready",
+    "excluded": "No comparable days this month",
+    "unclear": "Estimates disagree",
+    "lower": "__value__ less",
+    "higher": "__value__ more",
+    "same": "No difference",
+    "estimate": "Estimated difference",
+    "coverage": "Comparable days · __count__ of __total__ recorded",
+    "prior": "Previous pattern (est.)",
+    "actual": "With Autopilot",
+    "heating": "Heating",
+    "hotwater": "Hot water",
+    "recorded": "All recorded costs · __value__",
+    "comfort": "__percent__% of readings in range over __count__ days",
+    "how": "How we compare",
+    "heating_method": "Heating uses the same kWh at each day’s prices and your old timing pattern (__count__ days).",
+    "hotwater_method": "Hot water uses the same estimated litres at your old kWh per litre and timing (__count__ days).",
+    "rules": "We compare matching days with at least 80% Autopilot activity. We skip gaps and boosts. Your bill may differ.",
+    "usage": "__used__ L used · usually __expected__ L by now",
+    "details": "Tank and usage today",
+    "now": "Now",
+    "rates": "Paid __paid__/kWh · daily average __average__",
+    "partial": "Some costs are incomplete.",
+    "review": "Unusually high estimate. Check your settings."
   }
 }

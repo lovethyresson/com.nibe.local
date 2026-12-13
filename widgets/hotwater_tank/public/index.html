@@ -30,6 +30,9 @@
       @media (prefers-color-scheme: dark) {
         :root:not([data-theme="light"]) { --tk-tank: #4da3ff; --tk-done: rgba(77, 163, 255, 0.35); --tk-use: #a48cff; }
       }
+      .tk-status { font-size: 1.8em; letter-spacing: -.025em; }
+      summary { cursor: pointer; padding: 14px 0; font-size: .92em; font-weight: 600; }
+      details { border-top: 1px solid rgba(128,128,128,.25); margin-top: 12px; }
     </style>
   </head>
 
@@ -240,16 +243,8 @@
       // hours line up on a dashboard: 00:00, now and 18:00 at the same x in every card.
       var GUTTER = 34;
       var TOP = 22, EXTRA = 0;
-      function cardTarget() { return Math.max(340, Math.min(560, Math.round(150 + chartWidth() * 0.78))); }
-      function renderFitted(data) {
-        EXTRA = 0;
-        render(data);
-        if (data.empty) return;
-        var gap = cardTarget() - document.getElementById('tk').scrollHeight;
-        if (gap > 4) { EXTRA = gap; render(data); }
-      }
-
-      var last = null;
+      var last = null, expanded = false;
+      function renderFitted(data) { render(data); }
       function fit(Homey) {
         if (Homey && Homey.setHeight) Homey.setHeight(Math.ceil(document.getElementById('tk').scrollHeight) + 16);
       }
@@ -267,14 +262,20 @@
           return;
         }
         if (!data.chart) return;
-        root.appendChild(tankChart(data));
+        if (data.usage) root.appendChild(el('p', 'tk-reason', data.usage));
+        var details = el('details');
+        details.open = expanded;
+        details.appendChild(el('summary', '', data.details || data.labels.tank));
+        root.appendChild(details);
+        details.appendChild(tankChart(data));
         var lg = data.legend || {};
-        root.appendChild(legend([
+        details.appendChild(legend([
           {text: lg.done, style: 'background: var(--tk-done);'},
           {text: lg.planned, style: 'background: var(--tk-tank);'}]));
       }
 
       function onHomeyReady(Homey) {
+        document.getElementById('tk').addEventListener('toggle', function (e) { expanded = e.target.open; fit(Homey); }, true);
         var settings = Homey.getSettings() || {};
         var device = settings.device && settings.device.id;
         // Widgets share one storage: the key names this one (its path) and the device it shows.

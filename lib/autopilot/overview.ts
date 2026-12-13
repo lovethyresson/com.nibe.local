@@ -2,8 +2,7 @@
  *  (2026-11-23, after the owner found the ring-and-savings card unclear about what mattered):
  *  1. what needs the owner (a band: offline, an alarm, a warning) and what the pump does now;
  *  2. a tile per function: indoor temperature against target, hot water litres and the next run;
- *  3. quiet facts: power now, today so far and by midnight, the month's savings, the price paid
- *     against the market's.
+ *  3. current power, today's spend and setup progress.
  *  Pure: the device gathers the figures, already worded. */
 
 export type OverviewKind = 'heating' | 'hotwater' | 'pool' | 'cooling';

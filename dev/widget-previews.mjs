@@ -26,7 +26,9 @@ const THEMES = {
 };
 const WIDGETS = {
     autopilot: 'Hot water',
-    savings: 'Heating',
+    overview: 'Nibe Live',
+    day_plan: 'Heat pump',
+    savings: 'Heat pump',
     savings_hotwater: 'Hot water',
     hotwater_use: 'Hot water',
     hotwater_tank: 'Hot water',

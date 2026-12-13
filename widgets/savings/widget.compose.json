@@ -1,11 +1,11 @@
 {
   "name": {
-    "en": "Heating savings",
-    "sv": "Besparing uppvärmning",
-    "de": "Ersparnis Heizung",
-    "nl": "Besparing verwarming",
-    "no": "Besparelse oppvarming",
-    "da": "Besparelse på opvarmning"
+    "en": "Savings",
+    "sv": "Besparing",
+    "de": "Ersparnis",
+    "nl": "Besparing",
+    "no": "Besparelse",
+    "da": "Besparelse"
   },
   "height": 360,
   "transparent": false,

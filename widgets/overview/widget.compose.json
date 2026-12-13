@@ -1,11 +1,11 @@
 {
   "name": {
-    "en": "Heat pump overview",
-    "sv": "Värmepumpsöversikt",
-    "de": "Wärmepumpe im Überblick",
-    "nl": "Overzicht warmtepomp",
-    "no": "Varmepumpeoversikt",
-    "da": "Varmepumpeoversigt"
+    "en": "Heat pump",
+    "sv": "Värmepump",
+    "de": "Wärmepumpe",
+    "nl": "Warmtepomp",
+    "no": "Varmepumpe",
+    "da": "Varmepumpe"
   },
   "height": 380,
   "transparent": false,

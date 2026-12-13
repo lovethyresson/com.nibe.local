@@ -144,6 +144,16 @@ Autopilot starts when the device is added.
 The main Smart Price Adaption switch on Main applies to all functions using that planner.
 Pool follows the main switch. You can also adjust the available controls in Flows.
 
+### Choose a dashboard widget
+
+Start with **Heat pump** for alerts, indoor temperature, hot water and today's spend.
+Add **Autopilot plan** to see when heating eases off, or **Hot water** to see how much
+is left and when it will heat again. Tap **Tank and usage today** for the charts.
+
+**Savings** compares this month's recorded costs with an estimate based on your earlier
+routine. Choose Main for heating and hot water together, or pick one function.
+[How the estimate works](docs/FAQ.md#how-does-the-savings-widget-work)
+
 ## Understand alarms and changes
 
 **Alarm details.** The pump reports faults as a bare code like `438`. The app ships NIBE's own

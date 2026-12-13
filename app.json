@@ -9127,12 +9127,12 @@
   "widgets": {
     "autopilot": {
       "name": {
-        "en": "Autopilot",
-        "sv": "Autopilot",
-        "de": "Autopilot",
-        "nl": "Autopilot",
-        "no": "Autopilot",
-        "da": "Autopilot"
+        "en": "Hot water plan",
+        "sv": "Varmvattenplan",
+        "de": "Warmwasserplan",
+        "nl": "Warmwaterplan",
+        "no": "Varmtvannsplan",
+        "da": "Varmtvandsplan"
       },
       "height": 420,
       "transparent": false,
@@ -9193,12 +9193,12 @@
     },
     "day_plan": {
       "name": {
-        "en": "Day plan",
-        "sv": "Dagsplan",
-        "de": "Tagesplan",
-        "nl": "Dagplanning",
-        "no": "Dagsplan",
-        "da": "Dagsplan"
+        "en": "Autopilot plan",
+        "sv": "Autopilotplan",
+        "de": "Autopilot-Plan",
+        "nl": "Autopilot-plan",
+        "no": "Autopilotplan",
+        "da": "Autopilotplan"
       },
       "height": 420,
       "transparent": false,
@@ -9358,12 +9358,12 @@
     },
     "overview": {
       "name": {
-        "en": "Heat pump overview",
-        "sv": "Värmepumpsöversikt",
-        "de": "Wärmepumpe im Überblick",
-        "nl": "Overzicht warmtepomp",
-        "no": "Varmepumpeoversikt",
-        "da": "Varmepumpeoversigt"
+        "en": "Heat pump",
+        "sv": "Värmepump",
+        "de": "Wärmepumpe",
+        "nl": "Warmtepomp",
+        "no": "Varmepumpe",
+        "da": "Varmepumpe"
       },
       "height": 380,
       "transparent": false,
@@ -9391,12 +9391,12 @@
     },
     "savings": {
       "name": {
-        "en": "Heating savings",
-        "sv": "Besparing uppvärmning",
-        "de": "Ersparnis Heizung",
-        "nl": "Besparing verwarming",
-        "no": "Besparelse oppvarming",
-        "da": "Besparelse på opvarmning"
+        "en": "Savings",
+        "sv": "Besparing",
+        "de": "Ersparnis",
+        "nl": "Besparing",
+        "no": "Besparelse",
+        "da": "Besparelse"
       },
       "height": 360,
       "transparent": false,

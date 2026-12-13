@@ -7,10 +7,9 @@ import {IndoorConfig, averageSensors, cleanIndoorConfig, readOnlyIndoorConfig, s
 import {Controls, AutopilotCollector, LOCATION_SETTING, OUTDOOR_SENSOR_SETTING} from './autopilot/collector';
 import {BACKFILL_FIELDS, BackfillField, LogSource, anyLogRead, backfillSources, fetchHeatingInsights} from './autopilot/heating-insights';
 import {appendLine, newHistoryFileName, trimLines} from './autopilot/store-file';
-import {DEFAULT_BASE_C, seasonCurve} from './autopilot/season';
-import {priceHistoryFor} from './gateway-price-history';
-import {weatherFor} from './gateway-weather';
-import {BASELINE_DAYS, Baseline, LEDGER_DAYS, daySaving, boostDays, kwhPerLitreOf, moneyText, partialDay, ModeMark, SavingsData, SavingsDay, baselineOf, dayHours, firstLiveFrom, hourlyPrices, hourlyUse, liveAt, liveShare, mergeDays, savingsData, savingsDay, savingsLive} from './autopilot/savings';
+import {Ledger, monthReport} from './autopilot/report';
+import {reportCard} from './autopilot/report-card';
+import {Baseline, LEDGER_DAYS, daySaving, boostDays, waterReference, moneyText, partialDay, ModeMark, SavingsDay, baselineOf, dayHours, firstLiveFrom, hourlyPrices, hourlyUse, liveAt, liveShare, mergeDays, savingsDay, savingsLive} from './autopilot/savings';
 import {LEGIONELLA_DATES_KEY, HotwaterAutopilot, HotwaterMode, LEGIONELLA_STATE_KEY, TankView, ownDeviceId} from './autopilot/hotwater-shadow';
 import {DEFAULT_INTERVAL_DAYS, MAX_FAILURES, OwnerHotwater, RestoreKey, TakeoverRecord, TakeoverWrite, gaveUp, noteFailure, noteRestored, noteTaken,
     noteWrite, readTakeover, restoreAll, restorePlan, retryDelayMs, same, takeoverPlan} from './autopilot/hotwater-takeover';
@@ -35,9 +34,9 @@ import {HotwaterUseData, TodayRow, hotwaterWeek, useRuns} from './autopilot/hotw
 import {TankWidgetData, tankChart} from './autopilot/hotwater-tank';
 import {ComfortDay, ComfortSlot, addComfortSlot, readComfortDays} from './autopilot/comfort-days';
 import {ENERGY_ROLES, EnergyWidgetData, HeatingGraph, dayCostText, energyChart, heatingSeries, useToday} from './autopilot/energy';
-import {NowKind, OVERVIEW_KINDS, OverviewData, OverviewFact, OverviewKind, OverviewNow, OverviewTile, overviewData, plannedAhead} from './autopilot/overview';
+import {NowKind, OVERVIEW_KINDS, OverviewData, OverviewFact, OverviewKind, OverviewNow, OverviewTile, overviewData} from './autopilot/overview';
 import {SLOT_MS, localDate, localMinutes, slotOf} from './autopilot/prices';
-import {CarnotError, PlanCharge, dayPayload, heatingReason, monthPayload, planPayload, slotsOfDate} from './carnot';
+import {CarnotError, PlanCharge, dayPayload, heatingReason, planPayload, slotsOfDate} from './carnot';
 import {DailyCounters, InsightsWindow, OlderLogs, Point, SensorSeries, coolestRoom, hotwaterCostPerDay, insightsPayload, perDay, seasonStart} from './carnot-insights';
 
 interface InsightsLogs { counters: DailyCounters; sensors: SensorSeries[]; older: OlderLogs }
@@ -142,11 +141,6 @@ const FIRST_LIVE_STORE = 'autopilotFirstLive';
 const BASELINE_STORE = 'autopilotSavingsBaseline';
 /** Hot water's immersion heater hours (1069): a rise is a legionella boost day. */
 const IMMERSION_HOURS_CAPABILITY = 'measure_hour_NIBE.i1069_additive_usage_hotwater';
-/** Heating's season where the heat pump is (season.ts): the curve, the base it was made with, when. */
-const SEASON_STORE = 'autopilotSeason';
-/** The stored season is asked for again daily: the weather book goes to the network only when the
- *  place or the year's window changed, or a month passed, so a moved Homey gets its own season. */
-const SEASON_KEEP_MS = 86_400_000;
 /** This device's Homey id, for Insights URIs: looked up once (homeyDeviceId), it never changes. */
 const HOMEY_ID_STORE = 'homeyDeviceId';
 /** The indoor sensor read or feed set the device warning (clearIndoorWarning). */
@@ -2414,9 +2408,15 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         const feed = heating?.heatingFeed?.state;
         const heatingPrices = feed?.slot === undefined || !feed.forecast ? undefined
             : Array.from({length: day.n}, (_, k) => feed.forecast![day.from + k - feed.slot!]?.price);
-        return dayPlanData({title: this.getName(), status: this.roundStatusText(), hotwater: hotwater?.autopilotWidget(),
+        const result = dayPlanData({title: this.getName(), status: this.roundStatusText(), hotwater: hotwater?.autopilotWidget(),
             heating: heating?.autopilotWidget(), heatingPrices, ticks: ticks(day.from * SLOT_MS, day.n, this.clock),
             n: day.n, now, t, w});
+        const next = result.lanes.hotwater && hotwater?.hotwaterAutopilot?.tank(day.from, day.n)?.next;
+        if (next && next.at >= (day.from + day.n) * SLOT_MS) {
+            result.next = this.nextChargeText(next, localClock(this.homey.clock.getTimezone()));
+        }
+        result.nowLabel = this.homey.__('report.now');
+        return result;
     }
 
     private register(name: string): Register {
@@ -3652,10 +3652,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
 
     // ---- The Overview widget (widgets/overview) ----
 
-    /** One heat pump at a glance, from its Main device: today's use by price third, this month's
-     *  savings, a row per function and what needs the owner. Each figure is the one another widget
-     *  or tile shows, so they agree: the ring and cost from Energy today, the month from the two
-     *  savings widgets, the rows from the devices' own capabilities. */
+    /** Pump status and alerts, room and tank readings, today's spend and setup progress. */
     overviewWidget(): OverviewData {
         const t = (key: string, tokens?: Record<string, string | number>) => this.homey.__(`autopilot.overview.${key}`, tokens);
         // The app's name, not a device's (2026-11-23, the owner's choice).
@@ -3672,7 +3669,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         if (!kinds.length) return {title, empty: this.homey.__('autopilot.energy.no_functions'), tiles: [], facts: []};
         // Its numbers only: the heating graph is not drawn here.
         const energy = this.energyWidget(false);
-        if (energy.loading && !offline) return {title, loading: true, tiles: [], facts: []};
+
 
         // Hot water's plan: the run in progress (its end and reason) and the next one.
         const water = byRole.get('hotwater');
@@ -3686,8 +3683,8 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             const mode = d.smartMode() as SmartMode;
             const spa = mode === 'spa' ? t('mode_spa') : undefined;
             if (kind === 'heating') {
-                const indoor = Number(d.getCapabilityValue('measure_temperature'));
-                const set = Number(d.getCapabilityValue('target_temperature'));
+                const indoor = d.getCapabilityValue('measure_temperature');
+                const set = d.getCapabilityValue('target_temperature');
                 return {kind, label: t('indoor'), ...Number.isFinite(indoor) ? {value: `${one(indoor)} °C`} : {},
                     ...Number.isFinite(set) ? {sub: t('target', {target: `${one(set)} °C`})} : spa ? {sub: spa} : {}};
             }
@@ -3738,22 +3735,22 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
 
         // Level 3: quiet facts.
         const facts: OverviewFact[] = [];
-        const watts = siblings.reduce((a, d) => {
-            const v = d.hasCapability(ACTIVE_POWER_CAPABILITY) ? Number(d.getCapabilityValue(ACTIVE_POWER_CAPABILITY)) : NaN;
-            return Number.isFinite(v) ? a + v : a;
-        }, 0);
-        if (!offline) facts.push({label: t('power_now'), value: `${one(watts / 1000)} kW`});
+        const readings = siblings.filter(d => d.hasCapability(ACTIVE_POWER_CAPABILITY))
+            .map(d => d.getCapabilityValue(ACTIVE_POWER_CAPABILITY));
+        if (!offline && readings.length && readings.every(Number.isFinite)) {
+            facts.push({label: t('power_now'), value: one(readings.reduce((a, v) => a + v, 0) / 1000) + ' kW'});
+        }
         // Today for the whole heat pump, as Homey Energy has it (Heating performance counts heating alone).
         const currency = String(siblings.map((d) => d.energyToday?.()?.currency).find(Boolean) ?? '');
-        if (energy.chart) facts.push({label: t('today'),
+        if (energy.chart && Number.isFinite(energy.chart.cost) && Number.isFinite(energy.chart.kwh)) facts.push({label: t('today'),
             value: `${numberFormat(language, {maximumFractionDigits: 1}).format(energy.chart.kwh)} kWh · ${dayCostText(energy.chart.cost, language, currency)}`});
-        const ahead = this.restOfToday(energy, siblings);
-        if (ahead) facts.push({label: t('by_midnight'), value: t('by_midnight_value', {kwh: one(ahead.kwh), cost: dayCostText(ahead.cost, language, currency)})});
-        const month = this.monthFigures(byRole, language);
-        // The month's figures as a group of their own, a little apart from today's.
-        const split = facts.length > 0 ? {split: true} : {};
-        if (month.saved) facts.push({label: month.saved.label, value: month.saved.value, good: month.saved.good, ...split});
-        if (month.price) facts.push({label: t('your_price'), value: month.price, ...month.saved ? {} : split});
+        const heater = byRole.get('heating');
+        if (!offline && heater?.heatingMode === 'live') {
+            const setup = heater.settleWidget();
+            if (setup.help && setup.big && !setup.empty) {
+                facts.push({label: setup.step || heater.getName(), value: setup.big});
+            }
+        }
 
         const alarm = this.hasCapability(ALARM_ACTIVE_CAPABILITY) && this.getCapabilityValue(ALARM_ACTIVE_CAPABILITY) === true
             ? String(this.getCapabilityValue(ALARM_TEXT_CAPABILITY) ?? '') || undefined : undefined;
@@ -3765,61 +3762,6 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         const type = dayTypeAt(readDayType(this.homey.settings.get(DAY_TYPE_SETTING)), Date.now(), local);
         return overviewData({title, ...type !== 'working' ? {dayType: this.homey.__(`autopilot.hotwater_use.${type}`)} : {},
             offline, alarm, warnings, ...now ? {now} : {}, tiles, facts}, t);
-    }
-
-    /** Today by midnight: what today cost so far (Energy today's figure) plus what each function's
-     *  first plan of the day (Plan vs actual, kept on the Heating and Hot water devices) expects for
-     *  the hours still ahead, priced at each hour's price for the kWh. Undefined without a plan. */
-    private restOfToday(energy: EnergyWidgetData, siblings: any[]): {kwh: number; cost: number} | undefined {
-        const timeZone = this.homey.clock.getTimezone();
-        const date = localDate(Date.now(), timeZone);
-        const plans = siblings.map((d) => (d.costLedger() as CostDay[]).find((x) => x.date === date)).filter((x): x is CostDay => !!x);
-        const hours = energy.chart?.hours;
-        if (!plans.length || !hours || energy.chart?.kwh === undefined || energy.chart?.cost === undefined) return undefined;
-        const at = dayHours(date, (ms) => localDate(ms, timeZone));
-        const nowHour = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
-        const {kwh, cost} = plannedAhead(plans, nowHour, (ms) => hours[at.indexOf(ms)]?.price);
-        return {kwh: energy.chart.kwh + kwh, cost: energy.chart.cost + cost};
-    }
-
-    /** The month's savings (the savings widgets' own figures, added up as before) and the price
-     *  paid per kWh against the market's mean over the same days (the savings records). */
-    private monthFigures(byRole: Map<string, any>, language: string): {saved?: {label: string; value: string; good: boolean}; price?: string} {
-        const t = (key: string, tokens?: Record<string, string | number>) => this.homey.__(`autopilot.overview.${key}`, tokens);
-        const devices = (['heating', 'hotwater'] as const).map((role) => byRole.get(role)).filter(Boolean);
-        const figures = devices.flatMap((d) => {
-            const data = d.savingsWidget() as SavingsData;
-            const currency = String(d.getStoreValue(SAVINGS_CURRENCY_STORE) ?? '');
-            return data.yearValue === undefined && data.monthValue === undefined ? [] : [{data, currency}];
-        });
-        // The savings widgets' own figures: the year's estimates once every function has one (a
-        // widget then shows no month), else this month's. Each part as its widget shows it (one
-        // decimal under 10, whole above), so 11 + 2.4 reads 13, not 14.
-        const years = figures.length > 0 && figures.every((f) => f.data.yearValue !== undefined);
-        const parts = figures.filter((f) => (years ? f.data.yearValue : f.data.monthValue) !== undefined);
-        const shown = (v: number) => (Math.abs(v) < 10 ? Math.round(v * 10) / 10 : Math.round(v));
-        const sum = parts.reduce((a, f) => a + shown((years ? f.data.yearValue : f.data.monthValue)!), 0);
-        const currency = parts[0]?.currency ?? '';
-        const money = moneyText(Math.abs(sum), Math.abs(sum) < 10 ? 1 : 0, language, currency);
-        const saved = parts.length ? {label: parts[0].data.valueNote ?? '',
-            value: years ? `~${moneyText(sum, Math.abs(sum) < 10 ? 1 : 0, language, currency)}` : t(sum >= 0 ? 'saved' : 'lost', {money}),
-            good: sum >= 0} : undefined;
-        const month = localDate(Date.now(), this.homey.clock.getTimezone()).slice(0, 7);
-        let kwh = 0, cost = 0;
-        const means = new Map<string, number>();
-        for (const d of devices) {
-            const days: SavingsDay[] = Array.isArray(d.getStoreValue(SAVINGS_STORE)) ? d.getStoreValue(SAVINGS_STORE) : [];
-            for (const day of days.filter((x) => x.date.startsWith(month))) {
-                kwh += day.tiers[0] + day.tiers[1] + day.tiers[2];
-                cost += day.cost;
-                if (Number.isFinite(day.mean)) means.set(day.date, day.mean);
-            }
-        }
-        const priceCurrency = String(devices[0]?.getStoreValue(SAVINGS_CURRENCY_STORE) ?? currency);
-        const market = means.size ? [...means.values()].reduce((a, b) => a + b, 0) / means.size : NaN;
-        const price = kwh > 1 && Number.isFinite(market) ? t('price_value', {paid: moneyText(cost / kwh, 2, language, priceCurrency),
-            market: moneyText(market, 2, language, priceCurrency)}) : undefined;
-        return {...saved ? {saved} : {}, ...price ? {price} : {}};
     }
 
     /** The tank now, as its tile shows it (read every poll). The planner's own figure is from the
@@ -3863,7 +3805,10 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         return {title, chart, slots: n, now, bands, reserve: reserve > 0 ? reserve : undefined,
             ticks: ticks(start, n, this.clock),
             status: litres === undefined ? undefined : t('now', {l: litres}),
-            reason: [t('used', {used: chart.usedTotal, expected: chart.expectedTotal}), next].filter(Boolean).join(' · '),
+            reason: next, details: this.homey.__('report.details'),
+            usage: this.homey.__('report.usage', {used: chart.usedTotal,
+                expected: Math.round(view.forecast.reduce((total, l, h) =>
+                    total + (l ?? 0) * Math.max(0, Math.min(1, now / 4 - h)), 0) / 5) * 5}),
             labels: {tank: t('panel_tank'), used: t('panel_used'), usual: t('usual', {l: chart.expectedTotal}), reserve: t('reserve')},
             legend: {done: t('done'), planned: t('planned')}};
     }
@@ -3990,7 +3935,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
      *  the baseline's ratio (what the widget counts) and the house model's before-Autopilot cost (shift-cost.ts). */
     private logBothSavings(date: string, day: SavingsDay) {
         const base = this.getStoreValue(BASELINE_STORE) as Baseline | null;
-        const ratio = base && typeof base.ratio === 'number' ? Math.round(daySaving(day, base) * 100) / 100 : 'no baseline';
+        const ratio = base && base.days > 0 && typeof base.ratio === 'number' ? Math.round(daySaving(day, base) * 100) / 100 : 'no baseline';
         this.log(`Savings: ${date} saved ${ratio} by the baseline, ${Math.round((day.old! - day.cost) * 100) / 100} by the model `
             + `(paid ${day.cost}, the model's before Autopilot ${day.old}).`);
     }
@@ -4179,11 +4124,16 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             return days;
         });
         if (!result) return 6 * HOUR_MS;
-        // The year's price swings are read in the background (gateway-price-history.ts), not only
-        // when a widget is drawn; one shared read, whichever device asks first.
-        if (this.role !== 'main') priceHistoryFor(this.homey, (...args) => this.log(...args)).spreads();
         const merged = result.length ? mergeDays(stored, result) : stored;
-        const ledger = this.withBoosts(this.withLitres(merged));
+        let ledger = this.withBoosts(this.withLitres(merged));
+        // Retain just the counts when the detailed 14-day comfort log rolls over.
+        if (this.role === 'heating') {
+            const log = new Map(this.comfortLog().map(c => [c.date, c]));
+            if (ledger.some(d => !d.comfort && log.has(d.date))) ledger = ledger.map(d => {
+                const c = log.get(d.date);
+                return c && !d.comfort ? {...d, comfort: {slots: c.slots, outside: c.outside}} : d;
+            });
+        }
         if ((result.length || ledger !== merged) && !this.savingsStopped) await this.setStoreValue(SAVINGS_STORE, ledger);
         if (!this.savingsStopped) await this.freezeBaseline(ledger);
         return HOUR_MS;
@@ -4213,21 +4163,16 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         const firstLive = this.getStoreValue(FIRST_LIVE_STORE);
         if (typeof firstLive !== 'number') return;
         const kept = this.getStoreValue(BASELINE_STORE) as Baseline | null;
-        if (kept) {
-            // A baseline frozen before kWh per litre was kept gets it once, from the same days
-            // (2026-11-21); the rest of it stays as frozen.
-            // ...and again without the immersion heater's boost days, once (2026-11-21).
-            if (this.role === 'hotwater' && kept.days > 0 && (kept.kwhPerLitre === undefined || !kept.perLitreNoBoost)
-                && ledger.some((d) => d.boost !== undefined)) {
-                const firstDate = localDate(firstLive, this.homey.clock.getTimezone());
-                const perLitre = kwhPerLitreOf(ledger.filter((d) => d.date < firstDate).slice(-BASELINE_DAYS));
-                if (perLitre !== undefined) await this.setStoreValue(BASELINE_STORE, {...kept, kwhPerLitre: perLitre, perLitreNoBoost: true});
-            }
-            return;
-        }
-        const found = baselineOf(ledger, localDate(firstLive, this.homey.clock.getTimezone()));
-        if (found) await this.setStoreValue(BASELINE_STORE, found);
-        else if (Date.now() - firstLive > SAVINGS_BACK_DAYS * 86_400_000) await this.setStoreValue(BASELINE_STORE, {days: 0, ratio: 1});
+        if (kept && (this.role !== 'hotwater' || kept.matchedWater)) return;
+        const firstDate = localDate(firstLive, this.homey.clock.getTimezone());
+        const found = kept ?? baselineOf(ledger, firstDate);
+        const water = this.role === 'hotwater' ? waterReference(ledger, firstDate) : undefined;
+        // Never rewrite the old ratio. Old installations can add a verified water
+        // reference if the matching pre-live rows are still available.
+        if (found && water) await this.setStoreValue(BASELINE_STORE, {...found, matchedWater: water});
+        else if (!kept && found) await this.setStoreValue(BASELINE_STORE, found);
+        else if (!kept && Date.now() - firstLive > SAVINGS_BACK_DAYS * 86_400_000)
+            await this.setStoreValue(BASELINE_STORE, {days: 0, ratio: 1});
     }
 
     /** Plan vs actual: hold the day to its first plan, from local midnight (the night's pre-heating
@@ -4269,78 +4214,14 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         return Array.isArray(v) ? v : [];
     }
 
-    /** Heating's season where the heat pump is, from the store; fetched again (in the background)
-     *  when missing, a month old, or made with another base. The base is the heat pump's own
-     *  "stop heating" temperature (184) when it reads, else DEFAULT_BASE_C. Undefined until the
-     *  first fetch lands: the widget shows the month meanwhile, never a guessed season. */
-    private heatingSeason(today: string): number[] | undefined {
-        const stop = this.hasCapability('target_temperature.h184_auto_stop_heating')
-            ? Number(this.getCapabilityValue('target_temperature.h184_auto_stop_heating')) : NaN;
-        const base = Number.isFinite(stop) && stop > 0 && stop < 30 ? stop : DEFAULT_BASE_C;
-        const kept = this.getStoreValue(SEASON_STORE) as {curve?: number[]; base?: number; at?: number} | null;
-        const fresh = kept?.curve?.length === 12 && kept.base === base && Date.now() - (kept.at ?? 0) < SEASON_KEEP_MS;
-        if (!fresh && !this.seasonAsking) {
-            this.seasonAsking = true;
-            weatherFor(this.homey, LOCATION_SETTING).seasonDays(today)
-                .then(async (days) => {
-                    const curve = days && seasonCurve(days, base);
-                    if (curve) {
-                        this.seasonTold = false;
-                        await this.setStoreValue(SEASON_STORE, {curve, base, at: Date.now()});
-                    } else if (!this.seasonTold) {
-                        // Once, not at every widget refresh, until a season lands.
-                        this.seasonTold = true;
-                        this.log('Heating savings: no season for this location yet; the month is shown.');
-                    }
-                })
-                .catch((error) => this.log('Heating savings: season not read:', error?.message ?? error))
-                .finally(() => { this.seasonAsking = false; });
-        }
-        return kept?.curve?.length === 12 && kept.base === base ? kept.curve : undefined;
-    }
-    private seasonAsking = false;
-    private seasonTold = false;
-
-    /** What the Autopilot savings widget draws. Every string translated here. */
-    savingsWidget(): SavingsData {
-        const t = (key: string, tokens?: Record<string, string | number>) => this.homey.__(`autopilot.savings.${key}`, tokens);
-        const title = this.getName();
-        if (this.role !== 'heating' && this.role !== 'hotwater') return {title, empty: t('pick')};
-        const days: SavingsDay[] = Array.isArray(this.getStoreValue(SAVINGS_STORE)) ? this.getStoreValue(SAVINGS_STORE) : [];
-        // The first read of the last two weeks is still running: say so, and hold the chart's place.
-        if (!days.length && !this.savingsReadOnce) return {title,
-            status: this.homey.__('autopilot.widget.starting_title'), reason: t('loading'), loading: true};
-        const timeZone = this.homey.clock.getTimezone();
-        const language = this.homey.i18n.getLanguage();
-        const currency = String(this.getStoreValue(SAVINGS_CURRENCY_STORE) ?? '');
-        const amount = (v: number, digits: number) => moneyText(v, digits, language, currency);
-        const firstLive = this.getStoreValue(FIRST_LIVE_STORE);
-        const baseline = this.getStoreValue(BASELINE_STORE) as Baseline | null;
-        const dayLabel = dateFormat(language, {weekday: 'short', timeZone: 'UTC'});
-        const monthName = dateFormat(language, {month: 'long', timeZone: 'UTC'});
-        const dayMonth = dateFormat(language, {day: 'numeric', month: 'short', timeZone: 'UTC'});
-        const today = localDate(Date.now(), timeZone);
-        const stored = this.getStoreValue(SAVINGS_TODAY_STORE) as SavingsDay | null;
-        // Today so far, up to now as Energy today counts it; the stored one (as of the hourly
-        // refresh) gives how much of the day ran live, and stands in when the meter is not read yet.
-        const sofarUse = this.energyToday();
-        const sofar = (sofarUse?.prices && partialDay(today, dayHours(today, (ms) => localDate(ms, timeZone)), sofarUse.use, sofarUse.prices,
-            stored?.date === today ? stored.live : undefined, this.role === 'hotwater')) || (stored?.date === today ? stored : undefined);
-        return savingsData(title, days, t, {
-            role: this.role,
-            sofar,
-            liveNow: this.smartMode() === 'autopilot',
-            firstLiveDate: typeof firstLive === 'number' ? localDate(firstLive, timeZone) : undefined,
-            baseline: baseline ?? undefined,
-            today: localDate(Date.now(), timeZone),
-            label: (date) => dayLabel.format(new Date(`${date}T12:00:00Z`)),
-            month: (date) => monthName.format(new Date(`${date}T12:00:00Z`)),
-            price: (v) => amount(v, 2),
-            money: (v) => amount(v, Math.abs(v) < 10 ? 1 : 0),
-            dayMonth: (date) => dayMonth.format(new Date(`${date}T12:00:00Z`)),
-            season: this.role === 'heating' ? this.heatingSeason(today) : undefined,
-            spread: priceHistoryFor(this.homey, (...args) => this.log(...args)).spreads(),
-        });
+    savingsWidget() {
+        const month = localDate(Date.now(), this.homey.clock.getTimezone()).slice(0, 7);
+        const data = this.carnotMonth(month, this.role === 'main');
+        const lang = this.homey.i18n.getLanguage();
+        return reportCard(this.getName(), data,
+            dateFormat(lang, {month: 'long', timeZone: 'UTC'}).format(new Date(month + '-01T12:00:00Z')),
+            (v) => moneyText(v, 2, lang, data.report.currency ?? ''),
+            (key, tokens) => this.homey.__('report.' + key, tokens));
     }
 
     // ---- Carnot API v1 (lib/carnot.ts, app.ts `carnot`): reads, and writes through the owner's paths ----
@@ -4444,13 +4325,24 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         return {hotwater, coolestRoom: coolest};
     }
 
-    carnotMonth(month: string) {
-        const days: SavingsDay[] = Array.isArray(this.getStoreValue(SAVINGS_STORE)) ? this.getStoreValue(SAVINGS_STORE) : [];
-        const firstLive = this.getStoreValue(FIRST_LIVE_STORE);
-        const baseline = this.getStoreValue(BASELINE_STORE) as Baseline | null;
-        const live = typeof firstLive === 'number' ? firstLive : undefined;
-        return monthPayload(days, month, baseline ?? undefined, live,
-            live === undefined ? undefined : localDate(live, this.homey.clock.getTimezone()));
+    private reportLedger(): Ledger {
+        const days = this.getStoreValue(SAVINGS_STORE);
+        const start = this.getStoreValue(FIRST_LIVE_STORE);
+        const firstLive = typeof start === 'number' ? start : undefined;
+        const frozen = this.getStoreValue(BASELINE_STORE) as Baseline | null;
+        return {
+            role: this.role === 'hotwater' ? 'hotwater' : 'heating',
+            days: Array.isArray(days) ? days : [],
+            currency: this.carnotCurrency(), firstLive,
+            firstLiveDate: firstLive === undefined ? undefined : localDate(firstLive, this.homey.clock.getTimezone()),
+            baseline: this.role === 'hotwater' ? frozen?.matchedWater : frozen ?? undefined,
+            comfort: this.role === 'heating' ? this.comfortLog() : [],
+        };
+    }
+
+    carnotMonth(month: string, combined = true) {
+        const devices = combined ? this.pumpDevices().filter(d => d.role === 'heating' || d.role === 'hotwater') : [this];
+        return monthReport(devices.map(d => d.reportLedger()), month, localDate(Date.now(), this.homey.clock.getTimezone()));
     }
 
     /** Heating: a local date's hours from the 15-minute history. */

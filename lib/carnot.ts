@@ -7,13 +7,13 @@ import {createHash} from 'crypto';
 import {FeedSnapshot} from './autopilot/live';
 import {HeatingStatus, Learning, SHIFT_K, heatingStatus, priceShift} from './autopilot/heating-status';
 import {SLOT_MS} from './autopilot/prices';
-import {Baseline, SavingsDay, daySaving, savingDays} from './autopilot/savings';
+import {monthReport} from './autopilot/report';
+import {Baseline, SavingsDay} from './autopilot/savings';
 import {Field} from './autopilot/history';
 import {ChargeReason} from './autopilot/hotwater-shadow';
 
 export const API_VERSIONS = [1];
-/** Savings are shown from this many active days (PRODUCT.md). */
-export const SAVING_MIN_DAYS = 14;
+export {SAVING_MIN_DAYS} from './autopilot/report';
 
 export type ErrorCode = 'not_found' | 'invalid' | 'starting' | 'unavailable';
 
@@ -155,31 +155,10 @@ export function priceSummary(prices: {at: number; price: number | undefined}[], 
     return {now: round(ahead[0].price, 4), peak: {at: peak.at, value: round(peak.price, 4)}, lowest: {at: lowest.at, value: round(lowest.price, 4)}};
 }
 
-/** GET `history/month`: the savings ledger's days in `month` (YYYY-MM). Savings only from
- *  `SAVING_MIN_DAYS` active days, counted as the savings widget counts them (`savingDays`). */
+// Single heating ledger adapter for older callers.
 export function monthPayload(days: SavingsDay[], month: string, baseline: Baseline | undefined, firstLive: number | undefined,
     firstLiveDate: string | undefined) {
-    const counted = firstLiveDate ? savingDays(days, firstLiveDate) : [];
-    const countedDates = new Set(counted.map((d) => d.date));
-    const canSave = !!baseline && baseline.days > 0;
-    const inMonth = days.filter((d) => d.date.slice(0, 7) === month);
-    const kwhOf = (d: SavingsDay) => d.tiers[0] + d.tiers[1] + d.tiers[2];
-    const saved = counted.filter((d) => d.date.slice(0, 7) === month).reduce((a, d) => a + (canSave ? daySaving(d, baseline!) : 0), 0);
-    return {
-        firstLive: firstLive ?? null,
-        activeDays: counted.length,
-        saving: canSave && counted.length >= SAVING_MIN_DAYS ? {value: round(saved, 2), band: null} : null,
-        kwh: {used: round(inMonth.reduce((a, d) => a + kwhOf(d), 0), 2), moved: null},
-        comfort: {share: null, coolest: null},
-        days: inMonth.map((d) => ({
-            date: d.date,
-            saving: canSave && countedDates.has(d.date) ? round(daySaving(d, baseline!), 2) : null,
-            kwh: round(kwhOf(d), 2),
-            cost: round(d.cost, 2),
-            comfortShare: null,
-            live: finite(d.live) ? round(d.live, 2) : null,
-        })),
-    };
+    return monthReport([{role: 'heating', days, firstLive, firstLiveDate, baseline}], month);
 }
 
 /** GET `history/day`: per hour of a local date, from the 15-minute history: kWh used, mean price

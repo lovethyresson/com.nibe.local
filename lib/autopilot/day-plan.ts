@@ -9,6 +9,8 @@ export interface DayPlanData {
     title: string;
     /** Main's status line: what runs next and why. */
     status?: string;
+    next?: string;
+    nowLabel?: string;
     chips: string[];
     badge?: string;
     /** The price per slot, where known. */

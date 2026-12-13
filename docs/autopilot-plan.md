@@ -1938,6 +1938,10 @@ never swallow them.
 
 ## 11. Savings (M3, pure `savings.ts`)
 
+**December 2026 update.** [The monthly comparison](ap-monthly-report.md) supersedes the
+earlier UI and scoring proposals below. Both clients read `report.ts` and use matched dates.
+The annual projection and uncertainty band are no longer part of the dashboard.
+
 - **Counterfactual:** each slot, simulate the model from the same initial state with **bias 0**
   (Nibe alone, on the real outdoor temperature) under the realised weather. That gives heat, then
   electricity via COP, then cost via price.
@@ -2387,6 +2391,9 @@ hot water ready before the usual peaks (for example morning showers), heated in 
 hours. No boosts while away.
 
 ### 19.5 Widgets (milestone MW, maintainer 2026-11-02)
+
+**December 2026 update.** See [the four recommended widgets and validation protocol](ap-monthly-report.md).
+The names and proposals below are the earlier design history.
 
 Widgets get a broader look across the whole app, not one per feature, so they are a milestone of
 their own rather than part of M3.

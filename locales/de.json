@@ -1128,5 +1128,34 @@
   "sensor": {
     "stale": "Seit 30 Minuten kein Messwert von diesem Fühler. Prüfen Sie ihn in Menü 5.4 an Ihrer Wärmepumpe.",
     "invalid": "Dieser Fühler ist keinem Anschluss zugeordnet. Entfernen Sie ihn und fügen Sie ihn erneut hinzu."
+  },
+  "report": {
+    "empty": "Erster Tag steht noch aus",
+    "inactive": "Noch kein Autopilot-Verlauf",
+    "baseline": "Zu wenig Daten vor Autopilot",
+    "learning": "__count__ von __min__ Tagen erfasst",
+    "excluded": "Diesen Monat keine vergleichbaren Tage",
+    "unclear": "Schätzungen widersprechen sich",
+    "lower": "__value__ weniger",
+    "higher": "__value__ mehr",
+    "same": "Kein Unterschied",
+    "estimate": "Geschätzter Unterschied",
+    "coverage": "Vergleichbare Tage · __count__ von __total__ erfasst",
+    "prior": "Bisheriges Muster (geschätzt)",
+    "actual": "Mit Autopilot",
+    "heating": "Heizung",
+    "hotwater": "Warmwasser",
+    "recorded": "Alle erfassten Kosten · __value__",
+    "comfort": "__percent__ % der Messwerte im Bereich an __count__ Tagen",
+    "how": "So vergleichen wir",
+    "heating_method": "Heizung vergleicht dieselben kWh zu Tagespreisen nach deinem alten Zeitmuster (__count__ Tage).",
+    "hotwater_method": "Warmwasser vergleicht die gleiche geschätzte Menge mit früheren kWh pro Liter und Zeiten (__count__ Tage).",
+    "rules": "Wir vergleichen gleiche Tage mit mindestens 80 % Autopilot ohne Lücken oder Boosts. Die Rechnung kann abweichen.",
+    "usage": "__used__ l verbraucht · sonst bisher __expected__ l",
+    "details": "Speicher und Verbrauch heute",
+    "now": "Jetzt",
+    "rates": "Bezahlt __paid__/kWh · Tagesmittel __average__",
+    "partial": "Einige Kosten sind unvollständig.",
+    "review": "Ungewöhnlich hohe Schätzung. Prüfe deine Einstellungen."
   }
 }

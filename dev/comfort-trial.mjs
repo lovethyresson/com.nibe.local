@@ -29,6 +29,7 @@ import {FLAG, History, applyJournal} from '../lib/autopilot/history.ts';
 import {electricityPerSlot} from '../lib/autopilot/heat.ts';
 import {SLOT_MS} from '../lib/autopilot/prices.ts';
 import {SHIFT_MISSING, shiftEffect} from '../lib/autopilot/shift-cost.ts';
+import {planShift} from '../lib/autopilot/planner.ts';
 import {PROFILE_LIMITS} from '../lib/autopilot/live.ts';
 
 const argv = process.argv.slice(2);
@@ -58,7 +59,7 @@ const journal = await read(`${source}.journal`);
 if (journal?.length) applyJournal(history, journal, History.fieldCount(file));
 const modelRaw = await read(source.replace(/\.bin$/, '.model.json'));
 const fit = modelRaw ? JSON.parse(modelRaw.toString('utf8')).fit : undefined;
-if (!fit?.params) console.warn('No house model beside the history: savings are left at 0.');
+if (!fit?.params) console.warn('No house model beside the history. Savings unavailable.');
 // The pump's response as the collector builds it (collector.ts `shiftEffect`).
 const pump = fit?.pump?.supply && fit.pump.heatPerSupplyK > 0
     ? {supply: fit.pump.supply, heatPerSupplyK: fit.pump.heatPerSupplyK, shiftOnly: true, ...(fit.pump.cop ? {cop: fit.pump.cop} : {})}
@@ -91,7 +92,7 @@ function scoreDay(first) {
     // Slots the history has reached: all of a past day, today up to the last slot read.
     const end = Math.max(0, Math.min(SLOTS, lastSlot - first + 1));
     const slots = [], shift = [];
-    let missing = 0, cost = 0, read = 0, broken = false;
+    let missing = 0, cost = 0, read = 0, broken = false, metered = 0, used = 0;
     const hourPrices = new Map();
     for (let k = 0; k < SLOTS; k++) {
         const slot = first + k, v = slot >= fromSlot ? history.get(slot) : undefined;
@@ -103,7 +104,12 @@ function scoreDay(first) {
         if (v) read++;
         if (v && fin(v.price)) {
             const kwh = electricity.get(slot);
-            if (fin(kwh)) cost += kwh * (1 - (fin(v.dhw) ? v.dhw : 0)) * v.price;
+            if (fin(kwh)) {
+                const heating = kwh * (1 - (fin(v.dhw) ? v.dhw : 0));
+                cost += heating * v.price;
+                used += heating;
+                metered++;
+            }
             const hour = Math.floor(slot * SLOT_MS / HOUR) * HOUR;
             hourPrices.set(hour, [...(hourPrices.get(hour) ?? []), v.price]);
         }
@@ -124,10 +130,40 @@ function scoreDay(first) {
         saved += effect.carry * mean(hourly);
     }
     return {
+        shift, metered, missing, flat: used * mean(hourly) - cost,
         slots, data: end >= 16 && read >= end * 0.75 && hourly.length >= end / 4 * 0.8, modelled: !!effect,
         ...end > 0 && end < SLOTS ? {upTo: (first + end) * SLOT_MS} : {},
         saved, cost, spread: hourly.length ? Math.max(...hourly) - Math.min(...hourly) : 0,
     };
+}
+
+// --audit is offline. Replay the planner with perfect price and weather knowledge,
+// the same starting state and the same steady offset as the recorded run. Score both
+// schedules against that one reference, including terminal heat at the daily mean.
+// The replay is a diagnostic, not an achievable promise or an optimum.
+function audit(s, limits, index, date) {
+    const next = new Date(Date.parse(date + 'T12:00Z') + 86400000).toISOString().slice(0, 10);
+    if (index < 2) return {skip: 'settling'};
+    if (midnight(next) - midnight(date) !== 24 * HOUR) return {skip: 'clock change'};
+    if (!s.modelled || s.upTo || s.missing || s.metered !== SLOTS || !s.slots.every(x => fin(x.indoor) && fin(x.setpoint)))
+        return {skip: 'incomplete', metered: s.metered};
+    const fed = s.shift.filter(x => x.fed);
+    if (fed.length < .8 * SLOTS) return {skip: 'insufficient control'};
+    const steady = mean(fed.map(x => x.te - x.bt1));
+    const first = s.shift[0];
+    const forecast = s.shift.map((x, i) => ({te: x.te, busy: x.busy, price: s.slots[i].price, sun: 0}));
+    const state = {ti: first.ti, tm: first.ti, curve: first.bt1, bias: first.te - first.bt1};
+    const plan = planShift(fit.params, s.slots.map(x => x.setpoint), state, forecast, limits, pump);
+    const centre = mean(plan.shift.filter((_, i) => s.shift[i].fed));
+    const replay = s.shift.map((x, i) => x.fed ? {...x, bt1: x.te - (steady + plan.shift[i] - centre)} : x);
+    const effect = shiftEffect(fit.params, pump, replay);
+    const prices = forecast.map(x => x.price);
+    let hindsight = effect.carry * mean(prices);
+    for (let h = 0; h < 24; h++) {
+        const hour = first.slot * SLOT_MS + h * HOUR;
+        hindsight -= effect.hours.get(hour) * mean(prices.slice(h * 4, h * 4 + 4));
+    }
+    return {thermal: round(s.saved, 2), hindsight: round(hindsight, 2), flatPriceDifference: round(s.flat, 2)};
 }
 
 const out = weeks.map(({key, date, label, days: len}) => {
@@ -142,7 +178,9 @@ const out = weeks.map(({key, date, label, days: len}) => {
             week.indoor.push(round(x.indoor, 2)); week.offset.push(round(x.offset, 2)); week.fed.push(x.fed);
             week.price.push(round(x.price, 3)); week.setpoint.push(round(x.setpoint, 1));
         }
-        week.days.push({at: Date.parse(`${day}T00:00:00Z`), date: day, saved: round(s.saved, 3), cost: round(s.cost, 3),
+        week.days.push({at: Date.parse(`${day}T00:00:00Z`), date: day, saved: s.modelled ? round(s.saved, 3) : null,
+            cost: s.metered ? round(s.cost, 3) : null,
+            ...argv.includes('--audit') ? {audit: audit(s, limits, d, day)} : {},
             spread: round(s.spread, 3), data: s.data, modelled: s.modelled, ...s.upTo ? {upTo: s.upTo} : {}});
     }
     return week;
@@ -161,9 +199,13 @@ for (const w of out) {
         const pre = off.reduce((a, v) => a + Math.max(0, -v) * 0.25, 0), ease = off.reduce((a, v) => a + Math.max(0, v) * 0.25, 0);
         const note = [!d.data ? 'too few slots' : k < 2 ? 'settling in' : !d.modelled ? 'no model run' : '',
             d.upTo ? `running, to ${new Date(d.upTo).toISOString().slice(11, 16)}Z` : ''].filter(Boolean).join(', ');
-        console.log(`${d.date} ${w.key.padEnd(12)} ${pad((d.saved ?? 0).toFixed(2), 7)} ${pad((d.cost ?? 0).toFixed(2), 7)} ${pad((d.spread ?? 0).toFixed(2), 7)} `
+        console.log(`${d.date} ${w.key.padEnd(12)} ${pad(d.saved?.toFixed(2) ?? '—', 7)} ${pad(d.cost?.toFixed(2) ?? '—', 7)} ${pad((d.spread ?? 0).toFixed(2), 7)} `
             + `${pad(pre.toFixed(0), 8)} ${pad(ease.toFixed(0), 9)} ${pad(ins.length ? `${Math.min(...ins).toFixed(1)}–${Math.max(...ins).toFixed(1)}` : '-', 12)}  ${note}`);
     });
+}
+
+if (argv.includes('--audit')) {
+    console.table(out.flatMap(w => w.days.map(d => ({date: d.date, ...d.audit}))));
 }
 
 // Events that may move the result: the curve, offset, thermostat and room control as the history

@@ -1128,5 +1128,34 @@
   "sensor": {
     "stale": "Inget värde från givaren på 30 minuter. Kontrollera den i meny 5.4 på din värmepump.",
     "invalid": "Givaren saknar plats. Ta bort den och lägg till den igen."
+  },
+  "report": {
+    "empty": "Väntar på första dagen",
+    "inactive": "Ingen historik för Autopilot än",
+    "baseline": "För lite historik före Autopilot",
+    "learning": "__count__ av __min__ dagar klara",
+    "excluded": "Inga jämförbara dagar den här månaden",
+    "unclear": "Beräkningarna går isär",
+    "lower": "__value__ mindre",
+    "higher": "__value__ mer",
+    "same": "Ingen skillnad",
+    "estimate": "Uppskattad skillnad",
+    "coverage": "Jämförbara dagar · __count__ av __total__ registrerade",
+    "prior": "Tidigare mönster (uppsk.)",
+    "actual": "Med Autopilot",
+    "heating": "Värme",
+    "hotwater": "Varmvatten",
+    "recorded": "Alla registrerade kostnader · __value__",
+    "comfort": "__percent__ % av värdena inom intervallet under __count__ dagar",
+    "how": "Så jämför vi",
+    "heating_method": "Värme jämför samma kWh med dagens priser och ditt tidigare tidsmönster (__count__ dagar).",
+    "hotwater_method": "Varmvatten jämför samma uppskattade liter med tidigare kWh per liter och tider (__count__ dagar).",
+    "rules": "Vi jämför samma dagar med minst 80 % aktiv Autopilot. Dagar med luckor eller extra värmning utgår. Fakturan kan skilja sig.",
+    "usage": "__used__ l använt · normalt __expected__ l hittills",
+    "details": "Tank och förbrukning idag",
+    "now": "Nu",
+    "rates": "Betalt __paid__/kWh · dagsmedel __average__",
+    "partial": "Vissa kostnader är ofullständiga.",
+    "review": "Ovanligt hög uppskattning. Kontrollera inställningarna."
   }
 }

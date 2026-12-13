@@ -261,7 +261,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
     w.days.forEach(function (d, k) {
       var pre = 0, ease = 0;
       for (var j = k * SLOTS; j < (k + 1) * SLOTS; j++) { var o = OFF(w)[j]; if (fin(o)) { if (o < 0) pre -= o * 0.25; else ease += o * 0.25; } }
-      d.pre = pre; d.ease = ease; d.scored = k >= SETTLE && d.data;
+      d.pre = pre; d.ease = ease; d.scored = k >= SETTLE && d.data && fin(d.saved) && fin(d.cost) && !d.upTo && !(d.audit && d.audit.skip);
     });
     var sc = w.days.filter(function (x) { return x.scored; });
     var sIdx = []; w.days.forEach(function (d, k) { if (d.scored) for (var q = k * SLOTS; q < (k + 1) * SLOTS; q++) sIdx.push(q); });
@@ -365,6 +365,7 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
         el('title', {}, r1).textContent = dmy(x.d.at) + ': eased off ' + fmt(x.d.ease, 0) + ' K·h';
         el('title', {}, r2).textContent = dmy(x.d.at) + ': pre-heated ' + fmt(x.d.pre, 0) + ' K·h';
       } else {
+        if (!fin(x.d.saved)) return;
         var v = x.d.saved, run = !!x.d.upTo, r = el('rect', {x: cx, y: y(Math.max(0, v)), width: w2, height: Math.abs(y(v) - y(0)), fill: x.w.color, 'fill-opacity': run ? 0.25 : x.d.scored ? 1 : 0.4, rx: 1.5}, g.svg);
         if (run) { r.setAttribute('stroke', x.w.color); r.setAttribute('stroke-width', 1.5); r.setAttribute('stroke-dasharray', '3 2'); }
         var p = share(v, x.d.cost || 0);

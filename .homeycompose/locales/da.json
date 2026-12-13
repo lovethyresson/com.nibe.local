@@ -697,5 +697,34 @@
   "sensor": {
     "stale": "Ingen værdi fra denne føler i 30 minutter. Tjek den i menu 5.4 på din varmepumpe.",
     "invalid": "Denne føler har ingen plads. Slet den, og tilføj den igen."
+  },
+  "report": {
+    "review": "Usædvanligt højt skøn. Tjek dine indstillinger.",
+    "rates": "Betalt __paid__/kWh · dagsgennemsnit __average__",
+    "partial": "Nogle udgifter er ufuldstændige.",
+    "empty": "Venter på første dag",
+    "inactive": "Ingen historik for Autopilot endnu",
+    "baseline": "For få data fra før Autopilot",
+    "learning": "__count__ af __min__ dage klar",
+    "excluded": "Ingen sammenlignelige dage denne måned",
+    "unclear": "Beregningerne er uenige",
+    "lower": "__value__ mindre",
+    "higher": "__value__ mere",
+    "same": "Ingen forskel",
+    "estimate": "Anslået forskel",
+    "coverage": "Sammenlignelige dage · __count__ af __total__ registreret",
+    "prior": "Tidligere mønster (skøn)",
+    "actual": "Med Autopilot",
+    "heating": "Varme",
+    "hotwater": "Varmt vand",
+    "recorded": "Alle registrerede udgifter · __value__",
+    "comfort": "__percent__ % inden for intervallet over __count__ dage",
+    "how": "Sådan sammenligner vi",
+    "heating_method": "Varme bruger samme kWh til dagens priser med dit gamle tidsmønster (__count__ dage).",
+    "hotwater_method": "Varmt vand bruger samme anslåede liter med tidligere kWh per liter og tider (__count__ dage).",
+    "rules": "Vi sammenligner samme dage med mindst 80 % Autopilot uden huller eller ekstra opvarmning. Regningen kan afvige.",
+    "usage": "__used__ l brugt · normalt __expected__ l nu",
+    "details": "Beholder og forbrug i dag",
+    "now": "Nu"
   }
 }
