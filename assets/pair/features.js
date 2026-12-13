@@ -251,8 +251,14 @@ function render() {
     if (context.smart && context.role === 'hotwater' && tankSection) tankSection.smart = 'hotwater';
     else if (context.smart && !heatingFlow) setupSections.push({id: 'smart', role: 'smart', title: Homey.__('pair.setup.' + context.role),
         description: Homey.__('pair.setup.smart.section_' + context.role)});
-    setup = new NibeSetup({mode: 'repair', role: context.role, smart: heatingFlow, indoorSensors: context.indoorSensors, indoorNativeAddress: context.indoorNativeAddress,
+    var initialSelection;
+    setup = new NibeSetup({mode: 'repair', role: context.role, smart: heatingFlow,
+        indoorSensors: context.indoorSensors, indoorNativeAddress: context.indoorNativeAddress,
+        unchanged: function () { return initialSelection === JSON.stringify(buildSelection()); },
         summary: function () { return setupSections.map(function (s) { return s.title; }); }, preview: previewFeatures, commit: commitFeatures});
+    // Include detached tank, indoor source and zone controls in the original selection.
+    setup.mount(setupSections);
+    initialSelection = JSON.stringify(buildSelection());
     document.getElementById('save').textContent = Homey.__('pair.setup.next');
     document.getElementById('save').style.display = 'block';
 }

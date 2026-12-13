@@ -317,6 +317,7 @@ async function commitDevices() {
             await Homey.createDevice(device);
             createdIds.add(device.data.id);
         }
+        await setup.applySolar();
         Homey.done();
     } finally { Homey.hideLoadingOverlay(); }
 }

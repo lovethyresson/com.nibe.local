@@ -22,7 +22,7 @@ function NibeSetup(options) {
         else if (!header && !navigation.parentNode) view.querySelector('.pair-hero').before(navigation);
     }
     placeNavigation();
-    // Hot water's "Step n of N", above the heading (hwStep); hidden by every new screen.
+    // Shared progress indicator, hidden by every new screen.
     var stepsBar = el('div', undefined, 'setup-steps'); stepsBar.hidden = true;
     view.querySelector('.pair-hero').prepend(stepsBar);
     var shell = document.createElement('div');
@@ -66,36 +66,39 @@ function NibeSetup(options) {
         view.querySelector('.pair-hero-sub').textContent = intro || '';
     }
     function clear(title, intro) {
-        sections.forEach(function (s) { if (s.sources) parking.appendChild(s.sources); if (s.zones) parking.appendChild(s.zones); if (s.content) parking.appendChild(s.content); });
+        sections.forEach(park);
         if (options.consent) parking.appendChild(options.consent);
         placeNavigation(); navigation.replaceChildren(); navigation.hidden = false;
         shell.replaceChildren();
+        shell.inert = false;
         shell.hidden = false;
         Array.from(form.children).forEach(function (n) { if (n !== shell) n.hidden = true; });
         view.querySelector('.pair-hero').classList.remove('setup-source-hero');
         view.querySelector('.pair-hero').classList.add('setup-hero');
         stepsBar.hidden = true;
         heading(title, intro);
+        var hero = view.querySelector('.pair-hero');
+        hero.tabIndex = -1;
+        hero.focus({preventScroll: true});
+        for (var node = hero.parentElement; node; node = node.parentElement) node.scrollTop = 0;
         error = el('p', '', 'setup-error'); error.setAttribute('role', 'alert'); shell.appendChild(error);
     }
     function fail(err) { error.textContent = err && err.message || String(err); }
-    /** Repair: Heating setup's settings chosen in this visit, sent only by Save changes (the review
-     *  lists them), so closing without saving changes nothing. In the order they are sent. */
-    var pending = {};
-    var DEFERRED = {heating_range: true, heating_curve: true};
-    var pendingCurve = null;
-    /** Repair: the settings waiting for Save, sent now, range then curve. Save sends them, and so
-     *  does any step that saves on its own before Save (Verify, Smart mode): Autopilot's start reads
-     *  the curve choice and the range, so they go first. */
-    async function sendPending() {
-        for (var ev of ['heating_range', 'heating_curve']) if (pending[ev]) { await emit(ev, pending[ev], true); delete pending[ev]; }
-        pendingCurve = null;
+    // Setup holds Heating drafts until the owner explicitly verifies. Summary edits save separately.
+    function resetDraft(state) {
+        state.picked = false;
+        state.choice = state.status ? state.status.mode : 'off';
+        state.range = state.saved && state.saved.range;
+        state.curve = state.saved && state.saved.curve;
     }
     var LOCAL = {smart_choose: true, hotwater_household: true, hotwater_comfort: true, hotwater_legionella: true, heating_range: true, heating_curve: true};
-    function emit(event, data, now) {
-        if (options.mode !== 'pair' && DEFERRED[event] && !now) { pending[event] = data; return Promise.resolve(true); }
+    function emit(event, data, commit) {
         // Pairing has no device, so no curve history: the status smart_status gave, if any.
         if (options.mode === 'pair' && event === 'heating_curve_status') return Promise.resolve(ap.status && ap.status.curve || null);
+        if (event === 'solar_save' && !commit && options.mode === 'pair') {
+            solarDraft.pending = ap.role;
+            return Promise.resolve(true);
+        }
         if (options.mode === 'pair' && LOCAL[event]) {
             var saved = ap.saved = ap.saved || {};
             if (event === 'smart_choose') saved.mode = data.value;
@@ -115,13 +118,22 @@ function NibeSetup(options) {
         });
     }
     function busy(b, job) {
+        // Leave the form values enabled for selection serialization. Re-enabling all controls
+        // after a read can also undo validation (e.g. a picker with no sensors selected).
+        var previous = navigation.querySelector('button');
+        if (previous) previous.disabled = true;
         b.disabled = true;
+        shell.inert = true;
         var caption = b.textContent; var message = error;
         b.textContent = t('checking'); message.textContent = '';
         return job().catch(function (err) {
             message.textContent = err && err.message || String(err);
             if (b.isConnected) { b.before(message); message.scrollIntoView?.({block: 'nearest'}); }
-        }).finally(function () { b.disabled = false; b.textContent = caption; });
+        }).finally(function () {
+            if (message === error) shell.inert = false;
+            if (previous) previous.disabled = false;
+            b.disabled = false; b.textContent = caption;
+        });
     }
     function back(fn) {
         // "‹ Back" in Homey's title row (the label is CSS, from aria-label). Not Homey's button
@@ -402,8 +414,7 @@ function NibeSetup(options) {
         shell.appendChild(stop); back(typeof then === 'function' ? then : temperature);
     }
     // ---- Heating Setup as one flow (Repair on Heating, where Smart mode is available): zone →
-    // indoor temperature → who steers (Smart mode) → one pump checklist for that combination →
-    // Verify. Later visits open on a summary with a Change link per step.
+    // planner → comfort → readings and curve → pump check. Later visits open on the summary.
     function flowing() { return !!options.smart; }
     function afterIndoor() {
         if (!flowing()) { ready[heating.id] = true; hub(); return; }
@@ -414,19 +425,42 @@ function NibeSetup(options) {
     async function steer() {
         useAp('heating');
         clear(t('heating'), a('steer_intro'));
-        view.querySelector('.pair-hero-title').textContent = a('steer_title');
+        heatingStep(a('steer_title'), 1);
         var loading = el('p', t('checking')); shell.appendChild(loading);
-        back(heating.zones ? zones : hub);
-        try { ap.status = await smartStatus(); } catch (err) { loading.remove(); fail(err); return; }
+        back(heating.zones ? zones : ap.status && ap.status.mode === 'autopilot' ? summary : hub);
+        try {
+            var status = await smartStatus();
+            if (!loading.isConnected) return;
+            ap.status = status;
+        } catch (err) { if (loading.isConnected) { loading.remove(); fail(err); } return; }
         loading.remove();
         var st = ap.status;
-        if (!ap.picked) { ap.choice = st.mode; ap.sim = undefined; }
-        shell.appendChild(smartPicker(st));
-        var how = smallAction(a('compare_link'), compare); shell.appendChild(how);
-        if (st.spaOn) shell.appendChild(el('p', a('spa_note'), 'register-desc'));
-        // Autopilot steers through BT1 with room-sensor control off, so its path never asks for
-        // the pump's own room control (the temperature source below sets that up for SPA and Off).
-        shell.appendChild(button(t('next'), function () { if (apMode()) apIndoor(); else temperature(); }, true));
+        if (!ap.picked) ap.choice = st.mode;
+        var current = el('p', a('row_smart') + ' · ' + apBadge(st), 'register-desc');
+        shell.append(current, smartPicker(st));
+        shell.appendChild(smallAction(a('range_example'), function () { rangeStep(steer, steer, true); }));
+        shell.appendChild(smallAction(a('compare_link'), compare));
+        var go = button(plannerAction(st), function () {
+            if (!apMode()) {
+                if (st.mode === 'autopilot' && st.verified && !active && !readHomey) pumpStep();
+                else temperature();
+                return;
+            }
+            if (st.mode === 'autopilot' && st.verified) { summary(); return; }
+            if (active && !apIndoor.seen) { readHomey = true; validated = true; }
+            rangeThenCurve();
+        }, true);
+        go.dataset.planner = 'heating';
+        go.disabled = ap.choice === 'test';
+        shell.appendChild(go);
+    }
+    function heatingStep(title, step) {
+        view.querySelector('.pair-hero').classList.add('setup-source-hero');
+        view.querySelector('.pair-hero-title').textContent = title;
+        if (step) progress(['planner', 'comfort', 'readings', 'pump'], step);
+    }
+    function startingHeating() {
+        return apMode() && !(ap.status && ap.status.mode === 'autopilot' && ap.status.verified);
     }
     /** Autopilot: which indoor temperature it holds at the thermostat. Read only either way. */
     function apIndoor() {
@@ -465,13 +499,10 @@ function NibeSetup(options) {
         shell.appendChild(button(t('next'), function () {
             if (readHomey && !picked) picker(); else afterApIndoor();
         }, true));
-        back(steer);
+        back(startingHeating() ? readings : summary);
     }
     function afterApIndoor() {
-        var st = ap.status || {};
-        // Coming to Autopilot from a mode where it did not run: say what to expect, once.
-        var starting = st.mode !== 'autopilot' && st.mode !== 'test';
-        if (starting) expect(); else pumpStep();
+        if (startingHeating()) readings(); else pumpStep();
     }
     // Small stroke icons for the explainers, drawn in currentColor.
     var ICONS = {
@@ -569,8 +600,8 @@ function NibeSetup(options) {
             tiles.appendChild(tile);
         });
         shell.appendChild(tiles);
-        shell.appendChild(button(t('next'), rangeThenCurve, true));
-        back(apIndoor);
+        shell.appendChild(button(a('done'), summary, true));
+        back(summary);
     }
     /** The four steps of Getting started (lib/autopilot/settling.ts) as indoor temperature over
      *  them: flat while learning, climbing into the band around the owner's temperature while
@@ -671,7 +702,7 @@ function NibeSetup(options) {
             top.textContent = '+' + num; bottom.textContent = '−' + num;
             var to = EXAMPLE_MOVE[id];
             if (frame) cancelAnimationFrame(frame);
-            if (!drawn || still) { draw(to); return; }
+            if (!drawn || still || !window.requestAnimationFrame) { draw(to); return; }
             var from = drawn.slice(), start = null, MS = 480;
             var ease = function (t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
             function step(now) {
@@ -690,13 +721,24 @@ function NibeSetup(options) {
     /** Choose the comfort range: the ranges side by side; the chosen one explained under them
      *  (an example day and what to expect). Saved (Repair) or kept for the new device (pairing).
      *  No Off: that is Smart mode Off, one step back. */
-    function rangeStep(next, from) {
+    function rangeText(id) {
+        var st = ap.status, fact = st.ranges && st.ranges[id];
+        if (!fact || !Number.isFinite(fact.band)) return rangeName(id);
+        var target = st.target;
+        var fmt = function (v) { return String(Number(v.toFixed(2))).replace('.', a('decimal')); };
+        return (Number.isFinite(target) && target > 0
+            ? fmt(target - fact.band) + '–' + fmt(target + fact.band) : '±' + fmt(fact.band)) + ' °C';
+    }
+    function rangeStep(next, from, example) {
+        var editing = from === summary && options.mode === 'repair';
         var st = ap.status || {};
         var facts = st.ranges || {};
         var stored = rangeOf(ap.range || st.range);
         var current = RANGE_IDS.indexOf(stored) >= 0 ? stored : 'comfortable';
         clear(setupTitle(), a('range_intro'));
-        view.querySelector('.pair-hero-title').textContent = a('range_title');
+        heatingStep(a('range_title'), !example && from !== summary ? 2 : 0);
+        var range = el('strong', '', 'ap-range-value');
+        range.setAttribute('aria-live', 'polite');
         var pills = el('div', undefined, 'setup-segment setup-range-tabs');
         var panel = el('div', undefined, 'setup-range');
         var use = button('', function () {}, true);
@@ -707,26 +749,22 @@ function NibeSetup(options) {
             var item = el('span'); item.append(el('span', undefined, 'setup-range-key ' + k[0]), document.createTextNode(a(k[1]))); legend.appendChild(item);
         });
         var details = el('div', undefined, 'setup-range-details');
-        panel.append(el('p', a('range_example'), 'setup-range-caption'), chart.svg, legend, details);
-        var num = function (v) { return String(v).replace('.', a('decimal')); };
+        panel.append(range, el('p', a('range_example'), 'setup-range-caption'), chart.svg, legend, details);
         function show(id) {
             current = id;
-            pills.querySelectorAll('button').forEach(function (b) { b.classList.toggle('is-on', b.dataset.range === id); });
+            pills.querySelectorAll('button').forEach(function (b) { var selected = b.dataset.range === id;
+                b.classList.toggle('is-on', selected); b.setAttribute('aria-pressed', String(selected)); });
             // A fresh block each time, so its fade-in runs on every switch.
             var fresh = el('div', undefined, 'setup-range-details');
             panel.replaceChild(fresh, details);
             details = fresh;
             var f = facts[id] || {};
             chart.show(id, f.band || 0.5);
-            var list = el('ul', undefined, 'setup-range-facts');
-            [[a('range_fact_band'), '±' + num(f.band) + ' °C'],
-             [a('range_fact_day'), a('range_fact_day_value')]].forEach(function (r) {
-                var li = el('li'); li.append(el('span', r[0]), el('b', r[1])); list.appendChild(li);
-            });
+            range.textContent = rangeText(id);
             var feel = el('div', undefined, 'setup-range-feel');
             feel.append(el('strong', a('range_feel_title')), el('p', a('range_feel_' + id)));
-            details.append(list, feel);
-            use.textContent = a('range_use', {name: rangeName(id)});
+            details.append(feel);
+            use.textContent = example ? t('back') : editing ? a('save_now', {name: a('row_range')}) : a('range_use', {name: rangeText(id)});
         }
         RANGE_IDS.forEach(function (id) {
             var pill = el('button', rangeName(id), 'setup-segment-option hy-nostyle');
@@ -736,7 +774,18 @@ function NibeSetup(options) {
         });
         use.onclick = function (e) {
             e.preventDefault();
-            emit('heating_range', {value: current}).then(function () { ap.range = current; next(); }).catch(fail);
+            if (example) { next(); return; }
+            if (!editing) {
+                ap.range = current;
+                if (from === summary) { ap.saved.range = current; st.range = current; }
+                next(); return;
+            }
+            if (current === st.range) { next(); return; }
+            busy(use, async function () {
+                await emit('heating_range', {value: current});
+                st.range = current; ap.range = current;
+                summary(a('saved_range', {name: rangeText(current)}));
+            });
         };
         shell.append(pills, panel);
         shell.appendChild(use);
@@ -744,7 +793,13 @@ function NibeSetup(options) {
         back(from);
     }
     /** Starting Autopilot: the comfort range, then the heating curve, then the pump's checklist. */
-    function rangeThenCurve() { rangeStep(function () { curveStep(pumpStep, rangeThenCurve); }, expect); }
+    function rangeThenCurve() { rangeStep(readings, steer); }
+    function readings() {
+        curveStep(function () {
+            if (readHomey && (!validated || !selected.length)) { apIndoor(); return; }
+            pumpStep();
+        }, rangeThenCurve);
+    }
     function signed(v) { return v > 0 ? '+' + v : String(v); }
     /** Who changes the curve offset (curve-advice.ts): Autopilot or the owner, told in the Timeline.
      *  The step reads the curve status afresh (`heating_curve_status`): grey rows while it does,
@@ -755,12 +810,25 @@ function NibeSetup(options) {
     var OFFSET_RANGE = [-10, 10];
     function curveStep(next, from) {
         var st = ap.status || {};
-        var choice = ap.curve || (st.curve && st.curve.choice) || 'auto';
-        var run = curveStep.run = {};
-        var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var editing = from === summary && options.mode === 'repair';
+        var choice = ap.curve || (st.curve && st.curve.choice) || 'self';
+        var run = curveStep.run = {compact: from !== summary};
+        var still = from !== summary || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
         var known = st.curve && st.curve.recommend;
         clear(setupTitle(), a('curve_checking', {n: known ? known.days : CURVE_WINDOW_DAYS}));
-        view.querySelector('.pair-hero-title').textContent = a('curve_title');
+        heatingStep(a(from === summary ? 'curve_title' : 'autopilot_uses'), from === summary ? 0 : 3);
+        if (from !== summary) {
+            var readingsList = el('div', undefined, 'hw-rows');
+            var source = readHomey ? a('indoor_homey', {n: selected.length}) : a('indoor_pump');
+            if (Number.isFinite(st.indoor) && !apIndoor.seen) source += ' · ' + st.indoor + ' °C';
+            hwRow(readingsList, a('row_indoor'), source, apIndoor);
+            if (active) shell.appendChild(el('p', a('indoor_bt50_note'), 'register-desc'));
+            hwRow(readingsList, a('row_outdoor'), outdoorText(st), function () { outdoorPicker(readings); });
+            var prices = el('div', undefined, 'hw-row');
+            prices.append(el('strong', a('prices')), el('small', a(st.prices ? 'prices_dynamic' : 'prices_fixed')));
+            readingsList.appendChild(prices);
+            shell.append(readingsList, el('h3', a('curve_title'), 'setup-group-title'));
+        }
         var head = el('p', a('curve_based_on'), 'cv-facts-h');
         var list = el('ul', undefined, 'setup-range-facts cv-facts');
         // Pairing has no history to read: nothing to wait for.
@@ -771,20 +839,34 @@ function NibeSetup(options) {
             list.appendChild(li);
         }
         shell.append(head, list);
-        var go = button(t('next'), function () {
-            emit('heating_curve', {value: choice}).then(function () {
-                // For Repair's review: the choice as shown (the curve Save sets is asked there).
-                pendingCurve = {title: (run.titles && run.titles[choice]) || a(choice === 'auto' ? 'curve_auto' : 'curve_self')};
-                ap.curve = choice; next();
-            }).catch(fail);
+        var go = button(editing ? a('save_now', {name: a('row_curve')}) : t('next'), function () {
+            if (!editing) {
+                ap.curve = choice;
+                if (from === summary) ap.saved.curve = choice;
+                next(); return;
+            }
+            var apply = async function () {
+                await emit('heating_curve', {value: choice});
+                ap.curve = choice;
+                if (st.curve) st.curve.choice = choice;
+                summary(a('saved_curve_choice', {choice: run.titles[choice]}));
+            };
+            if (choice !== 'auto') { busy(go, apply); return; }
+            busy(go, async function () {
+                var move = await emit('heating_curve_preview', {value: choice});
+                if (!move) { await apply(); return; }
+                confirmChange(a('row_curve'), a('saved_curve', {from: signed(move.from), to: signed(move.to)}),
+                    function () { curveStep(next, from); }, apply);
+            });
         }, true);
         go.disabled = true;
         shell.appendChild(go); back(from);
         emit('heating_curve_status').then(function (curve) {
+            if (!go.isConnected) return null;
             if (curve && ap.status) ap.status.curve = curve;
             return curve;
-        }, function (err) { fail(err); return st.curve; }).then(function (curve) {
-            if (curveStep.run === run) curveReveal(curve || null, list, head, go, run, still, function (id) { choice = id; }, choice);
+        }, function (err) { if (go.isConnected) fail(err); return st.curve; }).then(function (curve) {
+            if (go.isConnected && curveStep.run === run) curveReveal(curve || null, list, head, go, run, still, function (id) { choice = id; }, choice);
         });
     }
     function num(v, digits) { return Number(v).toFixed(digits).replace('.', a('decimal')); }
@@ -858,7 +940,7 @@ function NibeSetup(options) {
                     ? a(left === 1 ? 'curve_self_wait_desc_one' : 'curve_self_wait_desc', {n: left}) : a('curve_self_desc')},
             ];
         }
-        view.querySelector('.pair-hero-sub').textContent = intro;
+        view.querySelector('.pair-hero-sub').textContent = run.compact && !rec && !wait ? '' : intro;
         var waiting = Array.from(list.children);
         waiting.slice(rows.length).forEach(function (n) { n.remove(); });
         if (!rows.length) head.remove();
@@ -892,7 +974,10 @@ function NibeSetup(options) {
         }
         // The titles as shown, for Repair's review of what was saved.
         run.titles = {}; choices.forEach(function (c) { run.titles[c.id] = c.title; });
-        var radiosBox = radios('ap-curve', choices, choice, pick);
+        var radiosBox = radios('ap-curve', choices, choice, function (v) {
+            pick(v);
+            if (run.compact) ap.curve = v;
+        });
         var note = wait ? el('p', a(left === 1 ? 'curve_wait_note_one' : 'curve_wait_note', {n: left}), 'cv-note cv-wait-note') : null;
         later(at, function () {
             if (!still) radiosBox.classList.add('cv-in');
@@ -977,121 +1062,207 @@ function NibeSetup(options) {
         }
         return {node: node, slide: slide};
     }
-    /** What the pump needs for this combination of indoor source and Smart mode, in one list. */
+    function outdoorText(st) {
+        if (!st.outdoorSensor) return a('outdoor_forecast');
+        return (st.outdoorName || a('sensor')) + ' · ' + (Number.isFinite(st.outdoor) ? st.outdoor + ' °C' : a('no_reading'));
+    }
+    /** What the pump needs for this combination of indoor source and Smart mode. */
     function pumpStep() {
         var st = ap.status;
-        var runs = ap.choice === 'autopilot' || ap.choice === 'test';
+        var runs = apMode();
         var live = st.mode === 'autopilot' && st.verified;
         var verifyBt1 = ap.choice === 'autopilot' && !live;
-        clear(t('heating'), a('pump_intro'));
-        view.querySelector('.pair-hero-title').textContent = t('setup_pump');
+        var leaving = live && !runs;
+        clear(t('heating'), leaving ? a(ap.choice === 'spa' ? 'choose_spa_desc' : 'choose_off_desc_heating')
+            : verifyBt1 ? '' : a('pump_intro'));
+        heatingStep(leaving ? a('hand_back') : t('setup_pump'), verifyBt1 ? 4 : 0);
+        if (verifyBt1) {
+            var plan = el('div', undefined, 'hw-rows');
+            if (zoneLabel() || st.target > 0) {
+                var target = [zoneLabel(), st.target > 0 ? st.target + ' °C' : ''].filter(Boolean).join(' · ');
+                var thermostat = el('div', undefined, 'hw-row');
+                thermostat.append(el('strong', a('ctl_thermostat')), el('span', target));
+                plan.appendChild(thermostat);
+            }
+            hwRow(plan, a('row_range'), rangeText(ap.range || rangeOf(st.range) || 'comfortable'), rangeThenCurve);
+            hwRow(plan, a('row_curve'), a(ap.curve === 'auto' ? 'curve_auto' : 'curve_self'), readings);
+            shell.appendChild(plan);
+            if (st.spaOn) shell.appendChild(el('p', a('spa_note'), 'hw-note'));
+            if (options.mode === 'pair') shell.appendChild(el('p', a('pair_check'), 'register-desc'));
+        }
+        if (leaving) {
+            var change = el('div', undefined, 'hw-rows');
+            var planner = el('div', undefined, 'hw-row');
+            planner.append(el('strong', a('row_smart')), el('span', apBadge({mode: ap.choice})));
+            change.appendChild(planner);
+            shell.append(change, el('p', a('return_reminder'), 'hw-note'));
+        }
         var onPump = el('ul', undefined, 'setup-checklist');
         if (indoorPending()) {
             onPump.appendChild(checkRow(null, t('enable_title'), t('enable_detail')));
             onPump.appendChild(checkRow(null, t('zone_title'), t('zone_detail')));
             onPump.appendChild(checkRow(null, t('control_title'), t('control_detail')));
         }
-        var roomOk = st.roomControl === null ? null : st.roomControl === 0;
+        var roomOk = st.roomControl === null || st.roomControl === undefined ? null : st.roomControl === 0;
         if (runs) onPump.appendChild(checkRow(roomOk, a('room_control'),
             a(roomOk === false ? 'room_control_on' : roomOk ? 'room_control_off' : 'room_control_unknown')));
-        else onPump.appendChild(checkRow(null, a('room_control'), a('room_control_optional')));
-        if (ap.choice === 'autopilot') {
+        else if (!leaving) onPump.appendChild(checkRow(null, a('room_control'), a('room_control_optional')));
+        if (runs) {
             onPump.appendChild(checkRow(live ? true : null, a('bt1'), a('bt1_detail')));
         }
         var group = el('section', undefined, 'setup-task-group');
-        group.append(el('h3', t('on_pump')), onPump); shell.appendChild(group);
-        if (runs) {
-            var uses = el('ul', undefined, 'setup-checklist');
-            var outdoorText = st.outdoorSensor ? (st.outdoorName || a('sensor')) + (st.outdoor !== null ? ' · ' + st.outdoor + ' °C' : ' · ' + a('no_reading'))
-                : a('outdoor_forecast');
-            uses.appendChild(checkRow(st.outdoorSensor && st.outdoor !== null ? true : null, a('outdoor'), outdoorText,
-                smallAction(a('choose_outdoor'), function () { outdoorPicker(pumpStep); })));
-            uses.appendChild(checkRow(st.prices ? true : null, a('prices'), a(st.prices ? 'prices_dynamic' : 'prices_fixed')));
-            var usesGroup = el('section', undefined, 'setup-task-group');
-            usesGroup.append(el('h3', a('autopilot_uses')), uses); shell.appendChild(usesGroup);
+        if (verifyBt1) shell.append(el('h3', t('on_pump'), 'setup-group-title'), onPump);
+        else if (onPump.childElementCount) { group.append(el('h3', t('on_pump')), onPump); shell.appendChild(group); }
+        var blocked = runs && !roomOk;
+        if (blocked) {
+            var retry = button(a('retry_check'), function () {
+                busy(retry, async function () { ap.status = await smartStatus(); pumpStep(); });
+            }, true);
+            shell.appendChild(retry);
         }
-        var needsPump = indoorPending() || verifyBt1;
+        var needsPump = indoorPending() || verifyBt1 || leaving;
         var confirm;
         if (needsPump) {
             confirm = document.createElement('input'); confirm.type = 'checkbox';
-            var label = el('label', undefined, 'setup-option'); label.append(confirm, el('span', a('pump_confirm')));
+            var label = el('label', undefined, 'setup-option'); label.append(confirm, el('span', a(verifyBt1 ? 'verify_confirm' : leaving && !indoorPending() ? 'bt1_off' : 'pump_confirm')));
             shell.appendChild(label);
             if (indoorPending()) shell.appendChild(el('p', t('feed_short'), 'setup-feed-summary'));
         }
-        var go = button(needsPump ? t('verify') : t('save_section'), function () { busy(go, async function () {
+        var labelText = verifyBt1 ? a(options.mode === 'pair' ? 'check_pump' : 'start_live') :
+            leaving ? a('stop_live') : needsPump ? t('verify') : t('save_section');
+        var go = button(labelText, function () { busy(go, async function () {
+            if (blocked || (confirm && !confirm.checked)) return;
+            if (runs || leaving) {
+                var fresh = await smartStatus();
+                if ((runs && fresh.roomControl !== 0) || fresh.mode !== st.mode || fresh.verified !== st.verified) {
+                    ap.status = fresh;
+                    if (fresh.mode !== st.mode || fresh.verified !== st.verified) summary(); else pumpStep();
+                    return;
+                }
+                st = fresh;
+            }
+            try { await applySetup(); } catch (err) {
+                if (!verifyBt1 && !leaving) throw err;
+                interrupted(err);
+            }
+        }); }, true);
+        async function applySetup() {
             var results = [];
             // Autopilot's indoor temperature: Homey sensors read only, or the pump's own sensor.
             if (runs && options.mode === 'repair') {
-                if (readHomey) { await emit('read_indoor', {sensors: selected.slice()}); active = false; config = {sensors: selected.slice(), state: 'read'}; }
+                if (readHomey) {
+                    if (!config || config.state !== 'read' || JSON.stringify(config.sensors) !== JSON.stringify(selected))
+                        await emit('read_indoor', {sensors: selected.slice()});
+                    active = false; config = {sensors: selected.slice(), state: 'read'};
+                }
                 else if (config && (config.state === 'read' || config.state === 'active')) { await emit('stop_reading_indoor'); config = null; active = false; }
             }
-            // The range and curve chosen just before: Autopilot's start reads them.
-            if (options.mode === 'repair') await sendPending();
+            // No writes from browsing the example, changing planners or leaving setup.
+            if (verifyBt1) {
+                if (ap.range && (options.mode === 'pair' || st.range !== ap.range))
+                    await emit('heating_range', {value: ap.range});
+                if (ap.curve && (options.mode === 'pair' || !st.curve || st.curve.choice !== ap.curve))
+                    await emit('heating_curve', {value: ap.curve});
+            }
             if (indoorPending()) {
                 var indoor = await emit('activate_indoor', draft());
                 active = true; config.state = 'active'; validated = false;
                 results.push([indoor.measured + ' °C', t('success_received')]);
             }
             if (verifyBt1) {
-                await emit('activate_autopilot');
+                var checked = await emit('activate_autopilot');
+                if (checked && Number.isFinite(checked.fed)) results.push([checked.fed + ' °C', a('outdoor') + ' · BT1']);
                 // Pairing: verified on the pump now, saved on the new Heating device when it is added.
                 if (options.mode === 'pair') { ap.saved = ap.saved || {}; ap.saved.mode = 'autopilot'; ap.saved.verified = true; }
             } else if (ap.choice !== st.mode) {
                 await emit('smart_choose', {value: ap.choice});
             }
-            ap.status = await smartStatus().catch(function () { return ap.status; });
-            // Autopilot on: what matters to the owner is the house, and where it is going.
+            ap.status = await smartStatus();
+            if (ap.status.mode !== ap.choice || (verifyBt1 && !ap.status.verified)) throw new Error(a('unknown'));
             if (verifyBt1 && indoorReading(ap.status)) results.push(indoorReading(ap.status));
             ap.picked = false;
-            finished(results, live && ap.choice !== 'autopilot');
-        }); }, true);
-        if (confirm) { go.disabled = true; confirm.onchange = function () { go.disabled = !confirm.checked; }; }
-        if (runs && roomOk === false) go.disabled = true;
-        shell.appendChild(go); back(runs ? apIndoor : temperature);
+            finished(results, leaving, verifyBt1);
+        }
+        function sync() { go.disabled = blocked || !!(confirm && !confirm.checked); }
+        if (confirm) confirm.onchange = sync;
+        sync();
+        shell.appendChild(go); back(verifyBt1 ? readings : runs ? apIndoor : leaving && !active && !readHomey ? steer : temperature);
     }
-    function finished(results, leftAutopilot) {
+    function interrupted(err) {
+        clear(t('heating'), a('unknown'));
+        heatingStep(a('retry_check'));
+        fail(err);
+        var retry = button(a('retry_check'), function () {
+            busy(retry, async function () {
+                var st = await smartStatus();
+                ap.status = st;
+                var list = el('div', undefined, 'hw-rows');
+                function fact(key, value) {
+                    var item = el('div', undefined, 'hw-row');
+                    item.append(el('strong', a(key)), el('span', value)); list.appendChild(item);
+                }
+                fact('row_smart', apBadge(st));
+                if (st.range && RANGE_IDS.includes(rangeOf(st.range))) fact('row_range', rangeText(rangeOf(st.range)));
+                if (st.curve) fact('row_curve', a(st.curve.choice === 'auto' ? 'curve_auto' : 'curve_self'));
+                var complete = st.mode === ap.choice && (!apMode() || st.verified);
+                clear(t('heating'), complete ? '' : a('pump_intro'));
+                shell.appendChild(list);
+                if (apMode() && !complete) shell.appendChild(el('p', a('return_reminder'), 'hw-note'));
+                shell.appendChild(button(complete ? a('done') : t('setup_pump'), complete ? summary : pumpStep, true));
+                back(hub);
+            });
+        }, true);
+        shell.appendChild(retry); back(hub);
+    }
+    function finished(results, leftAutopilot, started) {
         clear(t('heating'), '');
         var success = el('section', undefined, 'setup-success'); success.setAttribute('role', 'status');
         var check = el('div', '✓', 'setup-success-check'); check.setAttribute('aria-hidden', 'true');
-        success.append(check, el('h2', a('saved_setup')));
+        success.append(check, el('h2', started ? a(options.mode === 'pair' ? 'when_added' : 'success_title') : a('saved_setup')));
         results.forEach(function (r) {
             var reading = el('div', undefined, 'setup-success-reading');
             reading.append(el('strong', r[0]), el('span', r[1])); success.appendChild(reading);
         });
-        if (ap.choice === 'autopilot' || ap.choice === 'test') success.appendChild(el('p', a('success_description')));
-        if (leftAutopilot) success.appendChild(el('p', a('return_reminder')));
+        if (started && options.mode === 'repair') {
+            success.append(el('p', a('exp_learning') + ' · ' + a('exp_learning_sub')),
+                el('p', a('exp_follow', {widget: a('exp_widget')})), smallAction(a('exp_title'), expect));
+        }
+        if (leftAutopilot) success.appendChild(el('p', a('row_smart') + ' · ' + apBadge(ap.status)));
         shell.appendChild(success);
         shell.appendChild(button(t('next'), summary, true));
     }
     /** Later visits: every step with what it is set to and a way to change it. */
-    function summary() {
+    function summary(receipt) {
         var st = ap.status || {};
-        clear(t('heating'), a('summary_intro'));
+        ap.choice = st.mode;
+        ap.picked = false;
+        clear(t('heating'), '');
+        heatingStep(st.mode === 'autopilot' && options.mode === 'repair' ? a('is_on') : a('summary_intro'));
+        if (typeof receipt === 'string') savedNote(receipt);
         if (st.mode === 'autopilot' && st.status) {
             var box = el('section', undefined, 'setup-temperature-summary');
-            box.append(el('h3', a('is_on')), el('p', st.status)); shell.appendChild(box);
+            box.appendChild(el('p', st.status)); shell.appendChild(box);
         }
         // Two groups: the heating's own steps, then Autopilot's, shown only while it runs (its
         // answers are kept when it is off).
-        var runsNow = st.mode === 'autopilot' || st.mode === 'test';
+        var runsNow = st.mode === 'autopilot';
         // Hot water on Smart price adaption picks the same cheap hours without telling heating's plan.
         if (runsNow && st.hotwaterSpa) shell.appendChild(el('p', a('hw_spa_hint'), 'setup-segment-note'));
-        var heatingList = el('ul', undefined, 'setup-checklist');
-        var autopilotList = el('ul', undefined, 'setup-checklist');
+        var heatingList = el('ul', undefined, 'setup-checklist ap-settings');
+        var autopilotList = el('ul', undefined, 'setup-checklist ap-settings');
         var list = heatingList;
         function row(title, value, go) {
             list.appendChild(checkRow(true, title, value, smallAction(a('change'), go)));
         }
         if (heating.zones) row(a('row_zone'), zoneLabel() || '—', zones);
-        row(a('row_smart'), runsNow ? a('choose_on') + ' · ' + a(st.mode === 'test' ? 'mode_simulated' : 'mode_live')
-            : a(st.mode === 'spa' ? 'choose_spa' : 'choose_off'), steer);
+        row(a('row_smart'), apBadge(st), steer);
         if (runsNow) row(a('row_indoor'), readHomey || active ? a('indoor_homey', {n: selected.length}) : a('indoor_pump'), apIndoor);
         else row(a('row_indoor'), useHomey ? a('indoor_homey', {n: selected.length}) : a('indoor_pump'), temperature);
         list = autopilotList;
         if (runsNow) {
             var range = rangeOf(ap.range || st.range);
-            row(a('row_range'), RANGE_IDS.indexOf(range) >= 0 ? rangeName(range) : '—',
-                function () { rangeStep(function () { st.range = ap.range; summary(); }, summary); });
+            row(a('row_range'), RANGE_IDS.indexOf(range) >= 0 ? rangeText(range) : '—',
+                function () { rangeStep(summary, summary); });
         }
         if (runsNow) {
             var curve = st.curve || {choice: 'self'};
@@ -1102,11 +1273,12 @@ function NibeSetup(options) {
             if (adjusted) text += ' · ' + a('curve_adjusted_row', {from: signed(adjusted.from), to: signed(adjusted.to)});
             else if (curve.advice && curve.advice.to !== undefined && curve.offset !== null)
                 text += ' · ' + a('curve_advice_row', {from: signed(curve.offset), to: signed(curve.advice.to)});
-            var undo = adjusted ? smallAction(a('curve_undo'), function () { busy(undo, async function () {
-                st.curve = await emit('heating_curve_undo'); ap.curve = 'self';
-                // Undo sets "Tell me": a choice still waiting for Save would undo the Undo.
-                delete pending.heating_curve; pendingCurve = null; summary();
-            }); }) : null;
+            var undo = adjusted ? smallAction(a('curve_undo'), function () {
+                confirmChange(a('curve_undo'), a('saved_curve', {from: signed(adjusted.to), to: signed(adjusted.from)}), summary, async function () {
+                    st.curve = await emit('heating_curve_undo'); ap.curve = 'self';
+                    summary(a('saved_curve_choice', {choice: a('curve_self')}));
+                });
+            }) : null;
             var curveRow = checkRow(true, a('row_curve'), text, smallAction(a('change'), function () {
                 curveStep(function () { summary(); }, summary);
             }));
@@ -1114,10 +1286,10 @@ function NibeSetup(options) {
             list.appendChild(curveRow);
         }
         if (runsNow)
-            row(a('row_outdoor'), st.outdoorSensor ? (st.outdoorName || a('sensor')) : a('outdoor_forecast'),
+            row(a('row_outdoor'), outdoorText(st),
                 function () { outdoorPicker(summary); });
         // Home settings: what every device that uses Autopilot shares. Solar, where there is a meter.
-        var homeList = el('ul', undefined, 'setup-checklist');
+        var homeList = el('ul', undefined, 'setup-checklist ap-settings');
         shell.append(el('h3', a('group_heating'), 'setup-group-title'), heatingList);
         if (runsNow) shell.append(el('h3', a('group_autopilot'), 'setup-group-title'), autopilotList);
         if (runsNow) solarScan().then(function () {
@@ -1125,11 +1297,20 @@ function NibeSetup(options) {
             autopilotList.after(el('h3', a('group_home'), 'setup-group-title'), homeList);
             sharedTag(homeList.appendChild(checkRow(true, a('hw_row_solar'), solarText(), smallAction(a('change'), function () {
                 solarScreen(summary, function (go, solar) { busy(go, async function () {
-                    await emit('solar_save', solar); solarDraft.solar = solar; solarDraft.dirty = false; summary();
+                    await emit('solar_save', solar); solarDraft.solar = solar; solarDraft.dirty = false;
+                    summary(options.mode === 'repair' ? a('hw_row_solar') : '');
                 }); });
             }))));
         });
-        shell.appendChild(button(t('next'), function () { ready[heating.id] = true; hub(); }, true));
+        if (runsNow && options.mode === 'repair' && (st.target > 0 || Number.isFinite(st.indoor))) {
+            var values = el('div', undefined, 'hw-rows');
+            if (st.target > 0) values.appendChild(readingRow(a('ctl_thermostat'), st.target));
+            if (Number.isFinite(st.indoor)) values.appendChild(readingRow(a('indoor'), st.indoor));
+            if (Number.isFinite(st.outdoor)) values.appendChild(readingRow(a('outdoor'), st.outdoor));
+            shell.appendChild(values);
+        }
+        if (runsNow && options.mode === 'repair') shell.appendChild(smallAction(a('exp_title'), expect));
+        shell.appendChild(finishButton(heating));
         back(hub);
     }
     // ---- Smart mode (pairing and Repair, a step of its function's setup): choose, then for
@@ -1142,44 +1323,36 @@ function NibeSetup(options) {
         return ap;
     }
     async function smartStatus() {
-        var st = await emit('smart_status', {role: ap.role});
-        if (options.mode === 'pair' && ap.saved) {
+        var state = ap;
+        var st = await emit('smart_status', {role: state.role});
+        if (!st) throw new Error(t('request_timeout'));
+        if (options.mode === 'pair' && state.saved) {
             st = Object.assign({}, st);
-            if (ap.saved.mode) st.mode = ap.saved.mode;
-            if (ap.saved.verified) st.verified = true;
-            if (ap.saved.household) st.household = ap.saved.household;
-            if (ap.saved.comfort) st.comfort = ap.saved.comfort;
-            if (ap.saved.legionella) st.legionella = ap.saved.legionella;
+            if (state.saved.mode) st.mode = state.saved.mode;
+            if (state.saved.verified) st.verified = true;
+            if (state.saved.household) st.household = state.saved.household;
+            if (state.saved.comfort) st.comfort = state.saved.comfort;
+            if (state.saved.legionella) st.legionella = state.saved.legionella;
         }
         return st;
     }
-    /** Autopilot as one choice, Live or Simulated inside it; then SPA and Off. */
+    // A previous test installation can be identified, never selected or silently promoted to live.
     function smartPicker(st) {
-        var soon = st.autopilot === false;
-        if (ap.sim === undefined) ap.sim = ap.choice === 'test';
-        var current = ap.choice === 'test' ? 'autopilot' : ap.choice;
-        var choices = [{id: 'autopilot', title: a('choose_on'), description: a('choose_on_desc_' + st.role),
-            badge: soon ? a('soon') : a('experimental'), disabled: soon}];
+        var choices = [];
+        if (st.autopilot !== false) choices.push({id: 'autopilot', title: a('choose_on'),
+            description: a('choose_on_desc_' + st.role), badge: a('experimental')});
         if (st.spa) choices.push({id: 'spa', title: a('choose_spa'), description: a('choose_spa_desc')});
         choices.push({id: 'off', title: a('choose_off'), description: a('choose_off_desc_' + st.role)});
-        var box = radios('smart-choice', choices, current, function (v) {
-            ap.choice = v === 'autopilot' ? (ap.sim ? 'test' : 'autopilot') : v; ap.picked = true; seg.hidden = v !== 'autopilot';
-            pills.querySelectorAll('button').forEach(function (b) { b.classList.toggle('is-on', b.dataset.mode === ap.choice); });
+        return radios('smart-choice', choices, ap.choice, function (v) {
+            ap.choice = v; ap.picked = true;
+            if (st.role === 'heating') {
+                var next = shell.querySelector('[data-planner]');
+                if (next) { next.disabled = false; next.textContent = plannerAction(st); }
+            }
         });
-        var seg = el('div', undefined, 'setup-segment-wrap'); seg.hidden = current !== 'autopilot' || soon;
-        var pills = el('div', undefined, 'setup-segment');
-        [['autopilot', 'mode_live'], ['test', 'mode_simulated']].forEach(function (m) {
-            var pill = el('button', a(m[1]), 'setup-segment-option hy-nostyle' + (ap.choice === m[0] ? ' is-on' : ''));
-            pill.type = 'button'; pill.dataset.mode = m[0];
-            pill.onclick = function (e) {
-                e.preventDefault(); ap.sim = m[0] === 'test'; ap.choice = m[0]; ap.picked = true;
-                pills.querySelectorAll('button').forEach(function (b) { b.classList.toggle('is-on', b === pill); });
-            };
-            pills.appendChild(pill);
-        });
-        seg.append(pills, el('p', a('mode_note'), 'setup-segment-note'));
-        box.querySelector('input[value="autopilot"]').closest('.setup-choice').querySelector('.setup-source-copy').appendChild(seg);
-        return box;
+    }
+    function plannerAction(st) {
+        return apMode() && st.mode !== 'autopilot' ? a('choose_comfort') : t('next');
     }
     /** Smart mode is a step of its function's setup, so its pages carry that setup's name. */
     function setupTitle() {
@@ -1191,7 +1364,7 @@ function NibeSetup(options) {
         if (!st || typeof st.indoor !== 'number') return null;
         return [st.indoor + ' °C', typeof st.target === 'number' ? a('success_indoor', {target: st.target}) : a('success_indoor_now')];
     }
-    function apMode() { return ap.choice === 'autopilot' || ap.choice === 'test'; }
+    function apMode() { return ap.choice === 'autopilot'; }
     function a(key, tokens) {
         var text = Homey.__('pair.setup.smart.' + key);
         Object.keys(tokens || {}).forEach(function (k) { text = text.split('__' + k + '__').join(tokens[k]); });
@@ -1244,34 +1417,40 @@ function NibeSetup(options) {
         row.appendChild(el('span', ok === true ? '✓' : ok === false ? '!' : '·', 'setup-check-mark'));
         var copy = el('div'); copy.appendChild(el('strong', title));
         if (detail) copy.appendChild(el('p', detail));
-        if (action) copy.appendChild(action);
+        if (action) {
+            action.setAttribute('aria-label', action.textContent + ' · ' + title);
+            copy.appendChild(action);
+        }
         row.appendChild(copy); return row;
     }
     async function smart() {
         clear(setupTitle(), a('intro'));
         var loading = el('p', t('checking')); shell.appendChild(loading); back(hub);
-        try { ap.status = await smartStatus(); } catch (err) { loading.remove(); fail(err); return; }
+        try {
+            var status = await smartStatus();
+            if (!loading.isConnected) return;
+            ap.status = status;
+        } catch (err) { if (loading.isConnected) { loading.remove(); fail(err); } return; }
         loading.remove();
         var st = ap.status;
         var heating = st.role === 'heating';
         var live = heating && st.mode === 'autopilot' && st.verified;
-        if (!ap.picked) { ap.choice = st.mode; ap.sim = undefined; }
+        if (!ap.picked) ap.choice = st.mode;
         if (live) {
             var box = el('section', undefined, 'setup-temperature-summary');
             box.append(el('h3', a('is_on')), el('p', st.status || ''));
             shell.appendChild(box);
             shell.appendChild(button(a('change_outdoor'), function () { outdoorPicker(smart); }));
         }
-        // Pool and cooling: Autopilot is coming; shown, not selectable (smartPicker).
         shell.appendChild(smartPicker(st));
         if (heating && st.spaOn) shell.appendChild(el('p', a('spa_note'), 'register-desc'));
         var next = button(t('next'), function () {
-            if (ap.choice === st.mode && (ap.choice !== 'autopilot' || !heating || live)) { hub(); return; }
-            if (heating && (ap.choice === 'autopilot' || ap.choice === 'test')) { checklist(); return; }
+            if (ap.choice === 'test' || (ap.choice === st.mode && (ap.choice !== 'autopilot' || !heating || live))) { hub(); return; }
+            if (heating && apMode()) { checklist(); return; }
             busy(next, async function () {
                 await emit('smart_choose', {value: ap.choice});
                 ap.picked = false;
-                done(ap.choice === 'test' ? a('saved_test') : a('saved'), live ? a('return_reminder') : '');
+                done(a('saved'), live ? a('return_reminder') : '');
             });
         }, true);
         shell.appendChild(next);
@@ -1333,7 +1512,10 @@ function NibeSetup(options) {
     }
     /** "Step n of N" with a bar per step, above the heading: only on the Autopilot path. */
     function hwStep(step) {
-        var all = hwSteps(), n = all.indexOf(step) + 1;
+        var all = hwSteps();
+        progress(all, all.indexOf(step) + 1);
+    }
+    function progress(all, n) {
         stepsBar.replaceChildren();
         all.forEach(function (s, k) { stepsBar.appendChild(el('i', undefined, k < n ? 'is-on' : '')); });
         stepsBar.appendChild(el('span', a('hw_step', {n: n, total: all.length})));
@@ -1345,7 +1527,11 @@ function NibeSetup(options) {
         useAp('hotwater');
         hwScreen(a('row_smart'), '');
         var loading = el('p', t('checking')); shell.appendChild(loading); back(hub);
-        try { ap.status = await smartStatus(); } catch (err) { loading.remove(); fail(err); return; }
+        try {
+            var status = await smartStatus();
+            if (!loading.isConnected) return;
+            ap.status = status;
+        } catch (err) { if (loading.isConnected) { loading.remove(); fail(err); } return; }
         loading.remove();
         if (!ap.picked) ap.choice = ap.status.mode;
         var hw = hwDraft();
@@ -1360,7 +1546,7 @@ function NibeSetup(options) {
                 if (l.free) hw.household.freeDay = l.free.freeDay;
             }).catch(function () {});
         }
-        if (hwRuns() || ready[section.id]) hwSummary(); else hwSmart();
+        if (hwRuns() || (ready[section.id] && options.mode === 'pair')) hwSummary(); else hwSmart();
     }
     /** Smart mode: Autopilot, Smart Price Adaption where the pump has it, or Off. */
     function hwSmart(from) {
@@ -1375,17 +1561,22 @@ function NibeSetup(options) {
                 return;
             }
             if (ap.choice === st.mode) { ap.picked = false; hwSummary(); return; }
-            busy(go, async function () {
+            async function change() {
                 var was = st.mode;
                 await emit('smart_choose', {value: ap.choice});
                 ap.status = await smartStatus(); ap.picked = false;
                 hwSummary(was === 'autopilot' ? a('hw_note_back') : '');
-            });
+            }
+            if (hwRuns() && options.mode === 'repair')
+                confirmChange(a('stop_live'), a(ap.choice === 'spa' ? 'choose_spa_desc' : 'choose_off_desc_hotwater'),
+                    function () { hwSmart(from); }, change);
+            else busy(go, change);
         }, true);
         function sync() {
             var starting = ap.choice === 'autopilot' && !hwRuns();
             if (starting) hwStep('smart'); else stepsBar.hidden = true;
-            go.textContent = starting ? t('next') : ap.choice === 'autopilot' ? a('done') : a('save');
+            go.textContent = starting ? t('next') : ap.choice === 'autopilot' ? a('done') :
+                hwRuns() && options.mode === 'repair' ? t('review_changes') : a('save');
         }
         shell.appendChild(radios('smart-choice', choices, ap.choice, function (v) { ap.choice = v; ap.picked = true; sync(); }));
         shell.appendChild(smallAction(a('compare_link'), function () { hwCompare(function () { hwSmart(from); }); }));
@@ -1473,7 +1664,7 @@ function NibeSetup(options) {
             hwQuestion(a('hw_free'), pillRow(['morning', 'daytime', 'evening'], function (id) { return a('hw_free_' + id); },
                 function (id) { return answers.freeDay === id; }, function (id) { answers.freeDay = id; })));
         showMorning();
-        var go = button(ret ? a('done') : t('next'), function () {
+        var go = button(hwAction(ret, 'hw_household'), function () {
             hwSave(go, 'hotwater_household', answers, ret, function () { hw.household = answers; hw.fresh = false; }, hwComfort);
         }, true);
         shell.appendChild(go);
@@ -1481,10 +1672,21 @@ function NibeSetup(options) {
     }
     /** Done on a screen opened from a row: from the summary, while Autopilot runs, it saves now;
      *  from Review it only keeps the answer for Turn on Autopilot. Without `ret`, the next step. */
+    function hwAction(ret, key) {
+        if (!ret) return t('next');
+        return ret === hwSummary && hwRuns() && options.mode === 'repair' ? a('save_now', {name: a(key)}) : a('done');
+    }
     function hwSave(b, event, data, ret, keep, next) {
         if (!ret) { keep(); next(); return; }
         if (ret !== hwSummary || !hwRuns()) { keep(); ret(); return; }
-        busy(b, async function () { await emit(event, data); keep(); ret(); });
+        busy(b, async function () {
+            await emit(event, data);
+            keep();
+            if (options.mode === 'pair') { ret(); return; }
+            var detail = {hotwater_household: hwHouseholdText(), hotwater_comfort: rangeName(hwDraft().comfort),
+                hotwater_legionella: hwLegionellaText(), solar_save: a('hw_row_solar')};
+            ret(a('saved_now', {name: detail[event]}));
+        });
     }
     var HW_LINES = {
         comfortable: '0,62 40,62 62,24 85,24 100,57 180,62 200,27 260,31 282,74 292,74 300,48 330,52',
@@ -1534,7 +1736,8 @@ function NibeSetup(options) {
         var panel = el('div', undefined, 'hw-panel');
         function show(id) {
             current = id;
-            pills.querySelectorAll('button').forEach(function (b) { b.classList.toggle('is-on', b.dataset.comfort === id); });
+            pills.querySelectorAll('button').forEach(function (b) { var selected = b.dataset.comfort === id;
+                b.classList.toggle('is-on', selected); b.setAttribute('aria-pressed', String(selected)); });
             panel.replaceChildren(el('p', a('hw_comfort_line_' + id), 'hw-panel-line'), el('p', a('hw_comfort_example'), 'hw-panel-caption'), hwChart(id));
         }
         HW_COMFORTS.forEach(function (id) {
@@ -1545,7 +1748,8 @@ function NibeSetup(options) {
         });
         shell.append(el('p', a('hw_comfort_label'), 'hw-question-label'), pills, panel);
         show(current);
-        var go = button(ret ? a('done') : t('next'), function () {
+        var go = button(hwAction(ret, 'hw_row_comfort'), function () {
+            if (ret === hwSummary && current === hw.comfort) { ret(); return; }
             hwSave(go, 'hotwater_comfort', {value: current}, ret, function () { hw.comfort = current; }, hwReview);
         }, true);
         shell.appendChild(go);
@@ -1566,7 +1770,7 @@ function NibeSetup(options) {
         var picker = el('div', undefined, 'hw-inline'); picker.appendChild(own); picker.hidden = choice !== 'custom';
         box.querySelector('input[value="custom"]').closest('.setup-choice').appendChild(picker);
         shell.append(box, el('p', a('hw_legionella_note'), 'register-desc'));
-        var go = button(a('done'), function () {
+        var go = button(hwAction(ret, 'hw_legionella_title'), function () {
             var value = choice === 'custom' ? {choice: 'custom', c: Number(own.value)} : {choice: 'recommended', c: LEGIONELLA_RECOMMENDED};
             hwSave(go, 'hotwater_legionella', value, ret, function () { hw.legionella = value; });
         }, true);
@@ -1592,6 +1796,19 @@ function NibeSetup(options) {
         });
         return solarLoad;
     }
+    // Pairing can be cancelled or a device deselected before Add. Only commit the
+    // shared setting after the selected Autopilot devices have actually been added.
+    function pendingSolar() {
+        return solarDraft && solarDraft.pending && sections.some(function (s) {
+            var state = aps[fnOf(s)];
+            return state && state.role === solarDraft.pending && state.saved && state.saved.mode === 'autopilot';
+        });
+    }
+    api.applySolar = async function () {
+        if (!pendingSolar()) return;
+        await emit('solar_save', solarDraft.solar, true);
+        solarDraft.pending = false;
+    };
     function solarFound() { return !!solarDraft && solarDraft.scan.meters.length > 0; }
     function solarText() {
         var s = solarDraft.solar;
@@ -1659,7 +1876,8 @@ function NibeSetup(options) {
         box.append(toggle('solar-live', a('solar_live'), a('solar_live_hint'), solar.live, function (v) { solar.live = v; }),
             toggle('solar-forecast', a('solar_forecast'), a('solar_forecast_hint'), solar.forecast, function (v) { solar.forecast = v; }));
         shell.appendChild(box);
-        var go = button(a('done'), function () { save(go, solar); }, true);
+        var go = button(options.mode === 'repair' && (ret === summary || ret === hwSummary)
+            ? a('save_now', {name: a('hw_row_solar')}) : a('done'), function () { save(go, solar); }, true);
         shell.appendChild(go);
         back(ret);
     }
@@ -1673,16 +1891,45 @@ function NibeSetup(options) {
     function hwRow(list, title, value, go) {
         var row = el('div', undefined, 'hw-row');
         var copy = el('div'); copy.append(el('strong', title), el('small', value));
-        row.append(copy, smallAction(a('change'), go));
+        var change = smallAction(a('change'), go);
+        change.setAttribute('aria-label', a('change') + ' · ' + title);
+        row.append(copy, change);
         list.appendChild(row);
         return row;
     }
+    function readingRow(title, temp) {
+        var row = el('div', undefined, 'hw-row');
+        row.append(el('strong', title), el('span', String(temp).replace('.', a('decimal')) + ' °C'));
+        return row;
+    }
+    function savedNote(text) {
+        var note = el('p', '✓ ' + a('saved_now', {name: text}), 'hw-note ap-saved');
+        note.setAttribute('role', 'status');
+        shell.appendChild(note);
+    }
+    function confirmChange(title, detail, cancel, apply) {
+        hwScreen(title, detail);
+        var save = button(a('save'), function () { busy(save, apply); }, true);
+        shell.appendChild(save); back(cancel);
+    }
+    function finishButton(section) {
+        var single = options.mode === 'repair' && sections.length === 1;
+        var close = single && options.unchanged && options.unchanged();
+        var label = section === hwCurrent || close ? a('done') : t('next');
+        if (single && !close) label = t('review_changes');
+        return button(label, function () {
+            ready[section.id] = true;
+            if (close && options.unchanged()) Homey.done();
+            else if (single) review();
+            else hub();
+        }, true);
+    }
     function hwHouseholdText() {
         var hw = hwDraft(), h = hw.household;
-        if (hwRuns() && hw.learned && hw.learned.work) return a('hw_row_learned', {time: hwHour(hw.learned.work.morningHour)});
+        var learned = hwRuns() && hw.learned && hw.learned.work;
         var people = h.people === 1 ? a('hw_row_person') : a('hw_row_people', {n: h.people});
         var when = h.workShower === 'morning' || h.workShower === 'both' ? a('hw_row_morning', {time: hwHour(h.morningHour)}) : a('hw_work_' + h.workShower);
-        return people + ' · ' + when;
+        return people + ' · ' + when + (learned ? ' · ' + a('hw_row_learned', {time: hwHour(learned.morningHour)}) : '');
     }
     function hwLegionellaText() {
         var l = hwDraft().legionella;
@@ -1705,10 +1952,10 @@ function NibeSetup(options) {
     }
     /** The last step: everything Autopilot will run with, and Turn on Autopilot to save it all. */
     function hwReview() {
-        hwScreen(a('hw_review_title'), a('hw_review_lead'), 'review');
+        hwScreen(a('hw_review_title'), a(options.mode === 'pair' ? 'when_added' : 'hw_review_lead'), 'review');
         var list = el('div', undefined, 'hw-rows'); shell.appendChild(list);
         var loading = el('p', t('checking')); list.appendChild(loading);
-        var go = button(a('hw_turn_on'), function () { busy(go, async function () {
+        var go = button(a(options.mode === 'pair' ? 'when_added' : 'hw_turn_on'), function () { busy(go, async function () {
             var hw = hwDraft();
             await emit('hotwater_household', hw.household);
             await emit('hotwater_comfort', {value: hw.comfort});
@@ -1736,18 +1983,19 @@ function NibeSetup(options) {
     function hwSummary(note) {
         var st = ap.status || {};
         var mode = st.mode;
-        hwScreen(a('hw_title'), mode === 'autopilot' ? a('hw_review_lead') : mode === 'spa' ? a('hw_summary_spa') : a('choose_off_desc_hotwater'));
+        hwScreen(a('hw_title'), mode === 'autopilot' ? a(options.mode === 'pair' ? 'when_added' : 'hw_review_lead') : mode === 'spa' ? a('hw_summary_spa') : a('choose_off_desc_hotwater'));
         // A string only: Back and the buttons call it with their click.
-        if (typeof note === 'string' && note) shell.appendChild(el('p', note, 'hw-note'));
+        if (typeof note === 'string' && note) {
+            var message = el('p', note, 'hw-note ap-saved'); message.setAttribute('role', 'status'); shell.appendChild(message);
+        }
         // Heating plans around hot water only when Autopilot runs both.
-        var heatingRuns = options.mode === 'pair' ? !!aps.heating && (aps.heating.choice === 'autopilot' || aps.heating.choice === 'test') : !!st.heatingAutopilot;
+        var heatingRuns = options.mode === 'pair' ? !!aps.heating && aps.heating.choice === 'autopilot' : !!st.heatingAutopilot;
         if (mode === 'spa' && heatingRuns) shell.appendChild(el('p', a('hw_spa_note'), 'hw-note'));
         var list = el('div', undefined, 'hw-rows'); shell.appendChild(list);
         hwRow(list, a('row_smart'), a(mode === 'autopilot' ? 'choose_on' : mode === 'spa' ? 'choose_spa' : 'choose_off'),
             function () { ap.choice = mode; hwSmart(hwSummary); });
         if (hwSection()) hwRow(list, a('hw_row_tank'), hwTankText(), function () { ap.choice = mode; hwTank(hwSummary); });
-        var done = button(a('done'), function () { ready[hwCurrent.id] = true; hub(); }, true);
-        shell.appendChild(done);
+        shell.appendChild(finishButton(hwCurrent));
         back(hub);
         if (mode !== 'autopilot') return;
         var more = el('div'); list.appendChild(more);
@@ -1788,18 +2036,13 @@ function NibeSetup(options) {
         list.appendChild(checkRow(st.outdoorSensor && st.outdoor !== null ? true : null, a('outdoor'), outdoorText,
             smallAction(a('choose_outdoor'), function () { outdoorPicker(checklist); })));
         list.appendChild(checkRow(st.prices ? true : null, a('prices'), a(st.prices ? 'prices_dynamic' : 'prices_fixed')));
-        var roomOk = st.roomControl === null ? null : st.roomControl === 0;
+        var roomOk = st.roomControl === null || st.roomControl === undefined ? null : st.roomControl === 0;
         list.appendChild(checkRow(roomOk, a('room_control'), a(roomOk === false ? 'room_control_on' : roomOk ? 'room_control_off' : 'room_control_unknown')));
         if (ap.choice === 'autopilot') list.appendChild(checkRow(null, a('bt1'), a('bt1_detail')));
         shell.appendChild(list);
-        var next = button(ap.choice === 'autopilot' ? t('next') : a('start_test'), function () {
-            if (ap.choice === 'autopilot') { verifyStep(); return; }
-            busy(next, async function () {
-                if (options.mode === 'repair') await sendPending();
-                await emit('smart_choose', {value: 'test'}); done(a('saved_test'));
-            });
-        }, true);
-        next.disabled = !indoorOk || roomOk === false;
+        var next = button(t('next'), verifyStep, true);
+        next.disabled = !indoorOk || !roomOk;
+        if (!roomOk) shell.appendChild(smallAction(a('retry_check'), smart));
         shell.appendChild(next); back(smart);
     }
     function verifyStep() {
@@ -1818,7 +2061,6 @@ function NibeSetup(options) {
         var label = el('label', undefined, 'setup-option'); label.append(confirm, el('span', a('verify_confirm')));
         shell.appendChild(label);
         var verify = button(t('verify'), function () { busy(verify, async function () {
-            if (options.mode === 'repair') await sendPending();
             await emit('activate_autopilot');
             ap.status = await smartStatus().catch(function () { return ap.status; });
             var now = indoorReading(ap.status);
@@ -1859,10 +2101,12 @@ function NibeSetup(options) {
         var search = document.createElement('input'); search.type = 'search'; search.placeholder = t('search');
         search.setAttribute('aria-label', t('search')); search.className = 'setup-search';
         var results = el('div'); results.setAttribute('aria-live', 'polite');
-        var save = button(t('save_section'), function () { busy(save, async function () {
+        var save = button(a('save_now', {name: a('row_outdoor')}), function () { busy(save, async function () {
+            if (choice === (current ? key(current) : 'forecast')) { then(); return; }
             var ref = choice === 'forecast' ? null : list.find(function (s) { return key(s) === choice; });
+            if (!ref && choice !== 'forecast') throw new Error(t('unavailable'));
             await emit('set_outdoor_sensor', ref ? {deviceId: ref.deviceId, capabilityId: ref.capabilityId} : null);
-            ap.status = await smartStatus(); then();
+            ap.status = await smartStatus(); then(then === summary ? a('row_outdoor') : undefined);
         }); }, true);
         shell.append(search, results, save); back(then);
         var list = [];
@@ -1895,6 +2139,19 @@ function NibeSetup(options) {
         if (section.role === 'heating') {
             heating = section;
             useAp('heating');
+            // A fast tap can beat the hub's background status request.
+            if (flowing() && options.mode === 'repair' && !ap.status) {
+                clear(t('heating'), t('checking'));
+                var request = error;
+                back(hub);
+                smartStatus().then(function (st) {
+                    if (request !== error) return;
+                    ap.status = st;
+                    ap.choice = st.mode;
+                    open(section);
+                }).catch(function (err) { if (request === error) fail(err); });
+                return;
+            }
             // Later visits open on the summary: in Repair once something is set, in pairing once done.
             var set = options.mode === 'repair' ? active || readHomey || (ap.status && ap.status.mode !== 'off') : ready[section.id];
             if (flowing() && set) { summary(); return; }
@@ -1916,6 +2173,7 @@ function NibeSetup(options) {
         return section.smart || null;
     }
     function hub() {
+        if (aps.heating) resetDraft(aps.heating);
         clear(t('title'), t('intro'));
         sections.forEach(function (section) {
             var menu = button('', function () { open(section); }); menu.className = 'setup-menu hy-nostyle';
@@ -1941,28 +2199,7 @@ function NibeSetup(options) {
     function review() {
         var pair = options.mode === 'pair';
         clear(t(pair ? 'gets_added' : 'what_changes'), t(pair ? 'gets_added_intro' : 'what_changes_intro'));
-        // Heating setup's own settings, sent by Save changes below. The curve move is the device's
-        // own answer to what Save would write (`heating_curve_preview`), never a guess from here.
-        var settings = [];
-        if (!pair && pending.heating_range) settings.push(a('saved_range', {name: rangeName(pending.heating_range.value)}));
-        if (!pair && pending.heating_curve && pendingCurve) settings.push(a('saved_curve_choice', {choice: pendingCurve.title}));
-        var box = null;
-        function settingRow(text) {
-            var row = el('div', undefined, 'setup-change is-add');
-            row.append(el('span', '+', 'setup-change-mark'), el('strong', text));
-            box.appendChild(row);
-        }
-        if (settings.length) {
-            box = el('section', undefined, 'setup-change-device');
-            box.appendChild(el('h3', a('saved_title')));
-            settings.forEach(settingRow);
-            shell.appendChild(box);
-            if (pending.heating_curve && pending.heating_curve.value === 'auto') {
-                emit('heating_curve_preview', {value: 'auto'}).then(function (move) {
-                    if (move && box.isConnected) settingRow(a('saved_curve', {from: signed(move.from), to: signed(move.to)}));
-                }).catch(function () {});
-            }
-        }
+        if (pair && pendingSolar()) shell.appendChild(el('p', a('group_home') + ' · ' + a('hw_row_solar') + ' · ' + solarText(), 'hw-note'));
         var list = el('div', undefined, 'setup-changes'); shell.appendChild(list);
         var loading = el('p', t('checking')); list.appendChild(loading);
         if (zoneLabel()) shell.appendChild(el('p', t('thermostat_zone_review').replace('__zone__', zoneLabel()), 'register-desc'));
@@ -1970,13 +2207,18 @@ function NibeSetup(options) {
         if (options.consent) { options.consent.hidden = false; options.consent.style.display = 'block'; shell.appendChild(options.consent); }
         var save = button(pair ? Homey.__('pair.devices.add') : t('save_changes'), function () {
             busy(save, async function () {
-                // The settings first (the curve is written here), then the devices.
-                if (pending.heating_range || pending.heating_curve) await sendPending();
                 await options.commit();
             });
         }, true);
+        save.disabled = true;
         shell.appendChild(save); back(hub);
-        (options.preview ? options.preview() : Promise.resolve([])).then(function (devices) {
+        var preview = options.preview ? options.preview() : Promise.resolve([]);
+        var timer;
+        var timeout = new Promise(function (resolve, reject) {
+            timer = setTimeout(function () { reject(new Error(t('request_timeout'))); }, 20000);
+        });
+        Promise.race([preview, timeout]).then(function (devices) {
+            if (!save.isConnected) return;
             loading.remove();
             var any = false;
             devices.forEach(function (d) {
@@ -1994,29 +2236,45 @@ function NibeSetup(options) {
                 });
                 list.appendChild(card);
             });
-            if (!any && !settings.length) list.appendChild(el('p', t('changes.none')));
-        }).catch(function (err) { loading.remove(); fail(err); });
+            if (!any) list.appendChild(el('p', t('changes.none')));
+            save.disabled = false;
+        }).catch(function (err) {
+            if (!save.isConnected) return;
+            loading.remove(); fail(err);
+            save.before(button(a('retry_check'), review));
+        }).finally(function () { clearTimeout(timer); });
     }
+    function park(s) {
+        if (s.sources) parking.appendChild(s.sources);
+        if (s.zones) parking.appendChild(s.zones);
+        if (s.content) parking.appendChild(s.content);
+    }
+    api.mount = function (entries) { entries.forEach(park); };
     api.start = function (entries) {
         sections = entries;
-        // Smart mode acts on its own (a mode, Verify and Undo save at once, sending any range and
-        // curve chosen before them first); it never holds up Save changes. Heating setup's range
-        // and curve otherwise wait for Save changes (`pending`).
         sections.forEach(function (s) { if (s.role === 'smart') ready[s.id] = true; });
         // Repair: Heating is already set up. Pairing: it is done when the owner has been through it.
         if (options.smart && options.mode === 'repair') sections.forEach(function (s) { if (s.role === 'heating') ready[s.id] = true; });
-        if (options.smart || sections.some(function (s) { return s.role === 'smart'; }))
+        if (sections.some(fnOf))
             sections.forEach(function (s) {
                 var fn = fnOf(s);
                 if (!fn) return;
                 var mine = useAp(fn);
-                smartStatus().then(function (st) { mine.status = st; mine.choice = st.mode; if (shell.querySelector('.setup-menu')) hub(); }).catch(function () {});
+                smartStatus().then(function (st) {
+                    if (!st || mine.status || mine.picked) return;
+                    mine.status = st; mine.choice = st.mode;
+                    if (options.mode === 'repair' && fn === 'hotwater' && st.tank) ready[s.id] = true;
+                    if (!shell.querySelector('.setup-menu')) return;
+                    if (options.mode === 'repair' && sections.length === 1 && st.mode === 'autopilot' &&
+                        (fn === 'hotwater' || s.role === 'heating')) open(s);
+                    else hub();
+                }).catch(function () {});
             });
-        sections.forEach(function (s) { if (s.sources) parking.appendChild(s.sources); if (s.zones) parking.appendChild(s.zones); if (s.content) parking.appendChild(s.content); });
+        sections.forEach(park);
         hub();
     };
     api.indoorConfig = function () {
-        if (aps.heating && (aps.heating.choice === 'autopilot' || aps.heating.choice === 'test') && flowing())
+        if (aps.heating && aps.heating.choice === 'autopilot' && flowing())
             return readHomey && validated ? {sensors: selected.slice(), state: 'read'} : null;
         return useHomey && validated ? draft() : null;
     };
