@@ -27,7 +27,7 @@
     "not_connected": "Geen verbinding met je warmtepomp",
     "detect": {
       "title": "Functies detecteren",
-      "intro": "Er wordt verbinding gemaakt met je warmtepomp en gekeken welke waarden veranderen. Dit duurt ongeveer een halve minuut.",
+      "intro": "We controleren welke waarden je warmtepomp doorgeeft. Dit duurt ongeveer 30 seconden.",
       "status": "Je warmtepomp wordt gecontroleerd",
       "failed": "Kan jouw warmtepomp niet uitlezen",
       "no_data": "Geen NIBE-gegevens op dit adres. Controleer het IP-adres en of Modbus TCP aan staat (menu 7.5.9).",
@@ -36,7 +36,7 @@
     },
     "features": {
       "title": "Functies selecteren",
-      "intro": "Kies wat je wilt zien. Aangevinkte items hebben gegevens van je warmtepomp.",
+      "intro": "Kies wat je op dit apparaat wilt zien. Homey heeft de functies die je warmtepomp doorgeeft alvast geselecteerd.",
       "insights_note": "Als je een functie uitzet, wordt ook de geschiedenis ervan in Inzichten verwijderd."
     },
     "evidence": {
@@ -51,7 +51,7 @@
     },
     "devices": {
       "title": "Apparaten toevoegen",
-      "intro": "Elke functie van je warmtepomp krijgt een eigen apparaat in Homey. Aangevinkte apparaten hebben live gegevens.",
+      "intro": "Kies de apparaten die je wilt toevoegen. Homey heeft de apparaten met metingen van je warmtepomp alvast geselecteerd.",
       "add": "Geselecteerde apparaten toevoegen",
       "detected": "Data gedetecteerd",
       "notdetected": "Geen data",
@@ -118,7 +118,7 @@
       "flows": "Flows hebben het nieuwe apparaat nodig",
       "flows_desc": "Pas Flows aan die deze metingen van Verwarming gebruiken.",
       "no_pump_title": "Voeg eerst je warmtepomp toe",
-      "no_pump_intro": "Ruimtesensoren worden via je warmtepomp gelezen. Voeg hem toe met Nibe S-Series en daarna de sensoren.",
+      "no_pump_intro": "Ruimtesensoren worden via je warmtepomp gelezen. Voeg hem toe met NIBE S-serie en daarna de sensoren.",
       "not_responding_title": "Je warmtepomp reageert niet",
       "not_responding_intro": "Controleer of hij aanstaat en met je netwerk is verbonden.",
       "not_responding_short": "Reageert niet",
@@ -391,19 +391,19 @@
         "done": "Autopilot instellen is klaar.",
         "settled_short": "Je huis houdt __target__ vast."
       },
-      "away_no_return": "Afwezig staat aan. Gebruik de Flow-kaart \"Afwezig aanzetten tot …\" om een terugkomsttijd in te stellen, dan is je huis warm als je terug bent."
+      "away_no_return": "Afwezig is aan. Geef met de Flow-kaart ‘Afwezig aanzetten tot …’ aan wanneer je terugkomt, zodat Autopilot op tijd kan verwarmen."
     },
     "smart": {
       "no_spa": "Je warmtepomp heeft geen Smart Price Adaption.",
       "no_heating": "Voeg eerst het apparaat Verwarming toe.",
-      "verify_first": "Zet eerst Autopilot aan via Verwarming → Repareren → Slimme modus. Daarbij wordt gecontroleerd of je warmtepomp de buitentemperatuur overneemt.",
+      "verify_first": "Zet eerst Autopilot aan via Verwarming → Repareren → Verwarming instellen → Slimme modus. Daarbij wordt gecontroleerd of je warmtepomp de buitentemperatuur overneemt.",
       "spa_took_over": {
         "heating": "Smart Price Adaption is aangezet voor verwarming, dus Autopilot voor verwarming is gestopt.",
         "hotwater": "Smart Price Adaption is aangezet voor warm water, dus Autopilot voor warm water is gestopt."
       },
       "soon": "Autopilot hiervoor komt binnenkort.",
       "paired_failed": "Kan Slimme modus uit de installatie niet toepassen. Rond het af via Repareren. __reason__",
-      "no_simulated": "Warm water heeft geen modus Gesimuleerd. Kies Autopilot, Smart price adaption of Uit."
+      "no_simulated": "Deze modus is niet beschikbaar voor warm water. Kies een andere optie bij Warm water instellen."
     },
     "widget": {
       "price": "Prijs",
@@ -439,7 +439,7 @@
       "offset": "Verschuiving buitentemperatuur (BT1)",
       "axis_indoor": "Binnen °C",
       "axis_offset": "Verschuiving buiten °C",
-      "learning": "Autopilot start na minstens 5 dagen gegevens, zodra hij je binnentemperatuur tot op 0,35 °C voorspelt en zijn beeld van je huis 3 dagen gelijk blijft.",
+      "learning": "Autopilot heeft vijf dagen aan metingen nodig, inclusief die uit Inzichten. De voorspellingen moeten binnen 0,35 °C blijven en het model moet drie dagen stabiel zijn.",
       "charge_grid": "Opwarmen met netstroom",
       "charge_solar": "Opwarmen met zonnestroom",
       "axis_price": "Prijs per kWh",
@@ -475,7 +475,7 @@
       "away": "Afwezig",
       "typical": "Gebruikelijke dag",
       "learning": "Leert je warmwatergebruik kennen",
-      "off": "Autopilot voor warm water staat uit. Zet hem aan via Repareren → Slimme modus.",
+      "off": "Autopilot voor warm water staat uit. Zet hem aan via Repareren → Warm water instellen → Slimme modus.",
       "pick": "Kies een apparaat Warm water.",
       "away_keeps": "Autopilot houdt alleen je minimum warm.",
       "away_until": "Tot __until__",

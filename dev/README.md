@@ -1,9 +1,20 @@
-# dev/ — maintainer tools (not shipped)
+# Nibe Live maintainer tools
 
-This directory is excluded from the built Homey app (see `.homeyignore`). Some tools here
-maintain the register and alarm tables; the rest are **probes** — read-only scripts that answer one question
-each against a live pump, written when reasoning from the register table had already produced a
-wrong answer.
+Homey excludes this directory from the app build. See [the packaging rules](../.homeyignore).
+
+## Check setup copy locally
+
+Run these commands from the repository root with the project dependencies installed.
+
+- `node dev/hw-setup-preview.mjs` rebuilds the two offline Hot water previews from the pairing
+  scripts, styles and English strings. Open [pairing](hw-setup-preview-pair.html) or
+  [Repair](hw-setup-preview.html?mode=repair) in a browser. Both use sample data.
+- After rebuilding the Homey manifest, run `node --import tsx dev/build-help-setup.ts` to refresh
+  the device and feature list on [Your setup](../help/your-setup.html).
+- Run `node --import tsx --test test/setup-ui.test.ts test/help-setup.test.ts` to check the
+  setup flows and the generated catalogue.
+
+These checks run without a heat pump. The probes below can connect to real equipment.
 
 ## The probes
 

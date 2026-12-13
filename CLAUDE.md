@@ -144,12 +144,10 @@ Flow cards, timeline messages, status lines, widgets) and the store changelog. T
   electric backup is always the immersion heater word (immersion heater, elpatron, elektrisch element,
   Elektroheizpatrone, elkolbe), never NIBE's "additional heat"/"tillsats", operating mode included
   (maintainer: "Tillsats is super weird").
-- Smart mode lists Autopilot once, with **Live** or **Simulated** inside it: "Autopilot · Simulated"
-  plans without acting (code value `test`; it was "Simulation", and before that "Test run").
-  Smart mode is a step of Heating setup and Hot water setup (and Pool or Cooling setup), never a
-  setup of its own. The comfort ranges are Comfort, Save and Save more. The safety net setting is "Always
-  enough for a shower" with 20 L (a rinse or the dishes), 40 L (one quick shower, the default) and
-  60 L (a longer shower).
+- Smart mode is part of Heating setup and Hot water setup. List Autopilot once. The example day
+  compares comfort ranges without controlling the heat pump. Only describe Simulated when showing
+  a legacy stored `test` state. Use Prioritize comfort, Balanced and Prioritize savings. Hot water
+  has no separate minimum setting. Distinguish starting control in Repair from adding a device.
 - **Dutch is informal**: "je", "jouw", "jij", never "u"/"uw" (maintainer, 2026-11-14). German
   stays formal "Sie", as Homey's own German does. The Nordic languages have no formal form.
 - **Away** is for a holiday of a week or more, not for leaving the house for the day. Never

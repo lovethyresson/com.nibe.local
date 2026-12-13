@@ -27,7 +27,7 @@
     "not_connected": "Inte ansluten till din värmepump",
     "detect": {
       "title": "Identifierar funktioner",
-      "intro": "Ansluter till din värmepump och tittar på vilka värden som ändras. Det tar ungefär en halv minut.",
+      "intro": "Kontrollerar vilka värden värmepumpen visar. Det tar ungefär 30 sekunder.",
       "status": "Kontrollerar din värmepump",
       "failed": "Kan inte läsa från din värmepump",
       "no_data": "Ingen NIBE-data på den här adressen. Kontrollera IP-adressen och att Modbus TCP är på (meny 7.5.9).",
@@ -36,7 +36,7 @@
     },
     "features": {
       "title": "Välj funktioner",
-      "intro": "Välj vad som ska visas. Ikryssade objekt har data från din värmepump.",
+      "intro": "Välj vad som ska visas på enheten. Homey har markerat funktionerna som värmepumpen rapporterar.",
       "insights_note": "Om du stänger av en funktion raderas även dess historik i Insikter."
     },
     "evidence": {
@@ -55,7 +55,7 @@
     },
     "devices": {
       "title": "Lägg till enheter",
-      "intro": "Varje funktion i din värmepump får en egen enhet i Homey. Ikryssade enheter har aktuell data.",
+      "intro": "Välj vilka enheter du vill lägga till. Homey har markerat de som har mätvärden från värmepumpen.",
       "add": "Lägg till valda enheter",
       "detected": "Data hittad",
       "notdetected": "Ingen data",
@@ -118,7 +118,7 @@
       "flows": "Flows behöver den nya enheten",
       "flows_desc": "Uppdatera Flows som använder de här värdena på Värme.",
       "no_pump_title": "Lägg till värmepumpen först",
-      "no_pump_intro": "Rumsgivarna läses via din värmepump. Lägg till den med Nibe S-Series och lägg sedan till givarna.",
+      "no_pump_intro": "Rumsgivarna läses via din värmepump. Lägg till den med NIBE S-serien och lägg sedan till givarna.",
       "not_responding_title": "Din värmepump svarar inte",
       "not_responding_intro": "Kontrollera att den är på och ansluten till nätverket.",
       "not_responding_short": "Svarar inte",
@@ -391,19 +391,19 @@
         "done": "Autopilot-inställningen är klar.",
         "settled_short": "Ditt hus håller __target__."
       },
-      "away_no_return": "Borta är på. Använd Flow-kortet \"Slå på Borta till …\" för att ange när du kommer hem, så är det varmt när du är tillbaka."
+      "away_no_return": "Borta är på. Ange när du kommer hem med Flow-kortet ”Slå på Borta till …” så att Autopilot kan börja värma i förväg."
     },
     "smart": {
       "no_spa": "Din värmepump har ingen Smart Price Adaption.",
       "no_heating": "Lägg till enheten Värme först.",
-      "verify_first": "Slå först på Autopilot i Värme → Reparera → Smart läge. Där kontrolleras att din värmepump tar emot utetemperaturen.",
+      "verify_first": "Slå först på Autopilot i Värme → Reparera → Värmeinställningar → Smart läge. Där kontrolleras att din värmepump tar emot utetemperaturen.",
       "spa_took_over": {
         "heating": "Smart Price Adaption slogs på för uppvärmning, så Autopilot för uppvärmning stängdes av.",
         "hotwater": "Smart Price Adaption slogs på för varmvatten, så Autopilot för varmvatten stängdes av."
       },
       "soon": "Autopilot för detta kommer snart.",
       "paired_failed": "Det gick inte att tillämpa Smart läge från installationen. Slutför det under Reparera. __reason__",
-      "no_simulated": "Varmvatten har inget läge Simulerad. Välj Autopilot, Smart Price Adaption eller Av."
+      "no_simulated": "Det här läget är inte tillgängligt för varmvatten. Välj ett annat i Varmvatteninställningar."
     },
     "widget": {
       "price": "Pris",
@@ -439,7 +439,7 @@
       "offset": "Uteförskjutning (BT1)",
       "axis_indoor": "Inomhus °C",
       "axis_offset": "Uteförskjutning °C",
-      "learning": "Autopilot startar efter minst 5 dagars data, när den förutsäger innetemperaturen inom 0,35 °C och dess bild av huset håller i 3 dagar.",
+      "learning": "Autopilot behöver fem dagars mätningar, inklusive tidigare värden från Insikter. Prognoserna ska ligga inom 0,35 °C och modellen vara stabil i tre dagar.",
       "charge_grid": "Värmer med nätel",
       "charge_solar": "Värmer med solel",
       "axis_price": "Pris per kWh",
@@ -475,7 +475,7 @@
       "away": "Borta",
       "typical": "Typisk dag",
       "learning": "Lär sig din varmvattenanvändning",
-      "off": "Autopilot för varmvatten är av. Slå på den i Reparera → Smart läge.",
+      "off": "Autopilot för varmvatten är av. Slå på den i Reparera → Varmvatteninställningar → Smart läge.",
       "pick": "Välj en enhet för Varmvatten.",
       "away_keeps": "Autopilot håller bara din miniminivå varm.",
       "away_until": "Till __until__",

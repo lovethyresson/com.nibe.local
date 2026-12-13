@@ -27,7 +27,7 @@
     "not_connected": "Ikke forbundet til din varmepumpe",
     "detect": {
       "title": "Registrerer funktioner",
-      "intro": "Opretter forbindelse til din varmepumpe og ser, hvilke værdier der ændrer sig. Det tager cirka et halvt minut.",
+      "intro": "Tjekker, hvilke målinger varmepumpen sender. Det tager cirka 30 sekunder.",
       "status": "Tjekker din varmepumpe",
       "failed": "Kan ikke læse fra din varmepumpe",
       "no_data": "Ingen NIBE-data på denne adresse. Tjek IP-adressen, og at Modbus TCP er slået til (menu 7.5.9).",
@@ -36,7 +36,7 @@
     },
     "features": {
       "title": "Vælg funktioner",
-      "intro": "Vælg, hvad der skal vises. Elementer med flueben har data fra din varmepumpe.",
+      "intro": "Vælg, hvad enheden skal vise. Homey har markeret de funktioner, varmepumpen rapporterer.",
       "insights_note": "Hvis du slår en funktion fra, slettes dens Insights-historik også."
     },
     "evidence": {
@@ -51,7 +51,7 @@
     },
     "devices": {
       "title": "Tilføj enheder",
-      "intro": "Hver funktion i din varmepumpe får sin egen enhed i Homey. Enheder med flueben har aktuelle data.",
+      "intro": "Vælg de enheder, du vil tilføje. Homey har markeret enhederne med målinger fra varmepumpen.",
       "add": "Tilføj valgte enheder",
       "detected": "Data registreret",
       "notdetected": "Ingen data",
@@ -118,7 +118,7 @@
       "flows": "Flows skal bruge den nye enhed",
       "flows_desc": "Opdater Flows, der bruger disse værdier på Varme.",
       "no_pump_title": "Tilføj din varmepumpe først",
-      "no_pump_intro": "Rumfølerne læses via din varmepumpe. Tilføj den med Nibe S-Series, og tilføj derefter følerne.",
+      "no_pump_intro": "Rumfølerne læses via din varmepumpe. Tilføj den med NIBE S-serien, og tilføj derefter følerne.",
       "not_responding_title": "Din varmepumpe svarer ikke",
       "not_responding_intro": "Tjek, at den er tændt og forbundet til dit netværk.",
       "not_responding_short": "Svarer ikke",
@@ -391,19 +391,19 @@
         "done": "Autopilot-opsætningen er færdig.",
         "settled_short": "Dit hus holder __target__."
       },
-      "away_no_return": "Bortrejst er slået til. Brug Flow-kortet \"Slå Bortrejst til indtil …\" til at angive, hvornår du kommer hjem, så er der varmt, når du er tilbage."
+      "away_no_return": "Bortrejst er slået til. Angiv din hjemkomst med Flow-kortet ”Slå Bortrejst til indtil …”, så Autopilot kan begynde at varme op i tide."
     },
     "smart": {
       "no_spa": "Din varmepumpe har ingen Smart Price Adaption.",
       "no_heating": "Tilføj enheden Opvarmning først.",
-      "verify_first": "Slå først Autopilot til under Opvarmning → Reparer → Smart tilstand. Det tjekker, at din varmepumpe tager imod udetemperaturen.",
+      "verify_first": "Slå først Autopilot til under Opvarmning → Reparer → Varmeopsætning → Smart tilstand. Det tjekker, at din varmepumpe tager imod udetemperaturen.",
       "spa_took_over": {
         "heating": "Smart Price Adaption blev slået til for opvarmning, så Autopilot for opvarmning stoppede.",
         "hotwater": "Smart Price Adaption blev slået til for varmt vand, så Autopilot for varmt vand stoppede."
       },
       "soon": "Autopilot til dette kommer snart.",
       "paired_failed": "Kunne ikke anvende Smart tilstand fra opsætningen. Gør det færdigt under Reparer. __reason__",
-      "no_simulated": "Varmt vand har ikke tilstanden Simuleret. Vælg Autopilot, Smart Price Adaption eller Fra."
+      "no_simulated": "Denne tilstand er ikke tilgængelig for varmt vand. Vælg en anden i Varmtvandsopsætning."
     },
     "widget": {
       "price": "Pris",
@@ -439,7 +439,7 @@
       "offset": "Udeforskydning (BT1)",
       "axis_indoor": "Inde °C",
       "axis_offset": "Udeforskydning °C",
-      "learning": "Autopilot starter efter mindst 5 dages data, når den forudsiger indetemperaturen inden for 0,35 °C, og billedet af huset holder i 3 dage.",
+      "learning": "Autopilot har brug for fem dages målinger, inklusive tidligere målinger fra Insights. Prognoserne skal ligge inden for 0,35 °C, og modellen skal være stabil i tre dage.",
       "charge_grid": "Fra nettet",
       "charge_solar": "Fra soloverskud",
       "axis_price": "Pris pr. kWh",
@@ -475,7 +475,7 @@
       "away": "Bortrejst",
       "typical": "Typisk dag",
       "learning": "Lærer dit forbrug af varmt vand",
-      "off": "Autopilot for varmt vand er slået fra. Slå den til under Reparer → Smart tilstand.",
+      "off": "Autopilot for varmt vand er slået fra. Slå den til under Reparer → Varmtvandsopsætning → Smart tilstand.",
       "pick": "Vælg enheden Varmt vand.",
       "away_keeps": "Autopilot holder kun dit minimum varmt.",
       "away_until": "Indtil __until__",

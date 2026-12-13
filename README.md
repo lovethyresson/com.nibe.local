@@ -1,15 +1,18 @@
 # Nibe Live
 
-**Control your Nibe heat pump from Homey, over your own network. No cloud account, no waiting.**
+**Control your NIBE heat pump from [Homey](https://homey.app/) over your local network.**
 
-A [Homey](https://homey.app/) app for **Nibe S-series** heat pumps. It talks to the pump directly over
-Modbus TCP on your local network, so it keeps working when myUplink is down or your internet is out, and
-readings update in seconds rather than minutes.
+Add Heating, Hot water, Pool, Cooling or Solar as separate devices. You can boost hot water
+without changing the room temperature, see which function used the most electricity and build
+Flows for each one. Main shows what the heat pump is doing and any alarms it reports.
 
-The thing that makes it different: **one pump becomes several devices** — Heating, Hot Water, Pool, Cooling,
-Solar — so you can see and automate each job on its own, and see **what each one actually costs**.
+Nibe Live connects directly to S-series heat pumps over Modbus TCP. Local readings and controls
+work without a myUplink account. Online features such as price updates and weather forecasts
+need their own data connections. [F-series support](#f-series-testing) through a gateway is experimental.
 
-> Forked from [Jan Sparud's Nibe S-series app](https://github.com/sparud/net.sparud.nibe_s), reworked into a
+[Get started](#getting-started) · [Choose a Smart mode](#shift-usage-to-cheaper-hours) · [FAQ](docs/FAQ.md)
+
+> Forked from [Jan Sparud's NIBE S-series app](https://github.com/sparud/net.sparud.nibe_s), reworked into a
 > local, multi-device app with per-function energy tracking, COP, alarms in plain language, and broad
 > S-series coverage.
 
@@ -17,41 +20,39 @@ Solar — so you can see and automate each job on its own, and see **what each o
 
 ## Why one pump becomes several devices
 
-Your pump does several jobs, and you almost never want to automate them together. "Boost hot water when
-power is cheap" has nothing to do with your heating curve. But a single device tile mixes all of it into one
-long list of settings.
-
-So each job gets its own device, with its own controls, its own energy meter, and its own efficiency figure:
+Choose the devices you need during pairing. Each has its own controls and Flow cards.
 
 | Device | What it's for |
 | --- | --- |
-| **Main** | The pump itself — what it's doing right now, operating mode, alarms in plain language, diagnostics and runtime stats. Ventilation, if fitted: air temperatures, fan speed, fan mode and night cooling. With an ERS: both fan speeds, heat recovery, and Flow cards for the bypass, night cooling and humidity settings. Carries the pump's total energy, **Total COP**, and the master switch for price adaption. |
-| **Heating** | A proper thermostat: room temperature and setpoint on one tile, in Homey's Climate view. Heat curve, supply temperatures, the outdoor cut-offs. |
-| **Hot Water** | Demand mode, the temperatures behind it, one-time boosts, periodic (anti-legionella) charging. |
+| **Main** | Operating mode, alarms, diagnostics, total energy, overall efficiency and the main Smart Price Adaption switch. Ventilation controls appear here if fitted. |
+| **Heating** | Indoor temperature and thermostat in Homey’s Climate view, heating curve, supply temperatures and outdoor limits. |
+| **Hot water** | Demand mode, start and stop temperatures, periodic heating and **More hot water** for a one-time boost. |
 | **Pool** | A thermostat for pool water, if you have the POOL 40 accessory. |
 | **Cooling** | Cooling permit and the outdoor temperature that starts it. |
 | **Solar** | If you have the EME 20 accessory: what your panels are making, reported to Homey's Energy tab as **production**. |
 
-Every heat-producing device also carries **energy used**, **energy delivered**, its own **COP**, and its own
-**price adaption** controls.
-
-You pick which devices to add during pairing — add one, add all — and you can change your mind later with
-the device's **Repair** flow. Anything your pump doesn't have is offered but left unticked.
+Energy, efficiency and Smart Price Adaption controls depend on the readings your model reports.
+To add another device later, run pairing again. To change the features on an existing device,
+open it and choose **Repair**. Review any removals before saving. Removing a reading also removes
+its Insights history.
 
 ## Let your rooms guide the heating
 
-Use the temperature sensors you already have in Homey: choose one room or average several,
-with each sensor contributing equally. Your heat pump keeps its thermostat and Smart Price Adaption.
+Use one Homey sensor or average several rooms. Each sensor counts equally.
+
+The steps below are for heating controlled by the heat pump. **If you use Autopilot**, choose the
+sensors in Heating setup and leave room-sensor control off on the heat pump. Autopilot uses indoor
+readings to plan heating and sends an outdoor temperature through BT1.
 
 ### Set up your heating sensors
 
 1. Open your **Heating** device, choose **Repair**, and open **Heating setup** from Device setup.
-2. Choose **Use your device’s own temperature sensor** to keep a detected pump source, or
+2. Choose **Use your heat pump’s own temperature sensor** to keep a detected pump source, or
    **Use your own Homey temperature sensors** to supply temperatures from Homey.
-3. For Homey sensors, search by name, room or device type, or choose **Show all**.
+3. For Homey sensors, search by name, room or device type, or choose **Show all sensors**.
    Rooms follow Homey's order. Select one sensor or several, then review their readings and the
    combined temperature. Every selected sensor has equal influence.
-4. Follow **Setup your heat pump**: enable external BT50, assign it to your intended heating zone,
+4. Follow **Set up your heat pump**: enable external BT50, assign it to your intended heating zone,
    and select it to control heating. The screen shows the relevant pump menus.
 5. Confirm the zone selection and press **Verify settings**. This starts regular temperature updates
    and checks that the pump's BT50 reading matches. A successful check confirms receipt; the zone
@@ -66,13 +67,13 @@ This needs a heat pump and firmware that support external BT50, and Homey and ev
 must keep reporting. See the [sensor FAQ](docs/FAQ.md#homey-temperature-sensors) for which models
 are confirmed, permissions, missing readings and returning to your own sensor.
 
-**Hot water setup** holds the tank choice: the catalogue, a custom size, or no estimate.
-Repair saves directly with **Save changes**.
+In **Hot water → Repair → Hot water setup**, choose your tank or enter its capacity. You can skip
+the estimate if Autopilot is off. Autopilot needs the tank size to plan in litres.
 
 ### Wireless room sensors and zones
 
 With NIBE wireless room sensors, the Heating thermostat can show one sensor's temperature instead of
-the pump's average. The pump doesn't name its sensors, so Heating Setup lists each one with its
+the pump's average. The pump doesn't name its sensors, so Heating setup lists each one with its
 current reading: pick the one that matches the room.
 
 Room units and wireless room sensors can also be added as their own devices, with temperature and
@@ -80,7 +81,7 @@ humidity, in the room they are in: **Add device → Nibe Live → Room sensor**,
 added. A sensor that shows on your Heating device today moves to its new device when the app
 restarts.
 
-On a pump with more than one zone, Heating Setup first asks which zone the thermostat sets. Pick the
+On a pump with more than one zone, Heating setup first asks which zone the thermostat sets. Pick the
 zone whose room sensor controls the heating (menu 1.3.3). Run **Repair** on the Heating device to set
 up either one.
 
@@ -101,52 +102,51 @@ from firmware 2.21.12; see the [NIBE Modbus manual](https://headless.nibe.eu/dow
 The card sends a single reading. It does not start the automatic 30-second feed used for indoor
 BT50 sensors. See [external temperatures](docs/external-sensors.md) for refresh and fallback limitations.
 
-## Know what each job actually costs
+## Understand your energy figures
 
-Your pump reports one total power draw. This app splits it by what the pump was doing at the time, so
-**Heating, Hot Water, Pool and Cooling each get their own meter in Homey's Energy tab** — and you can finally
-answer "how much is my hot water costing me?"
+Homey’s Energy tab shows separate meters for the devices you add.
 
-- **Energy used** — electricity in, charged to whichever job was running. Standby draw goes to **Main**, so
-  sitting idle doesn't get blamed on your heating.
-- **Energy delivered** — heat out, read straight from the pump's own counters. Measured, not estimated.
-- **COP** — heat out ÷ electricity in, over a rolling 30-day window, so it tracks the season instead of
-  flattening into a lifetime average. Give it a few days of running before you judge it.
+- **Energy used** estimates how much electricity went to each function based on what the
+  heat pump was doing. Main includes standby use and functions without their own device.
+- **Energy delivered** comes from the heat pump’s own counters where available.
+- **COP** compares energy delivered with electricity used over the last 30 days. A COP of 3
+  means the heat pump delivered 3 kWh of heat for each 1 kWh of electricity it used.
 
-**Total COP** on Main is the most trustworthy number, because the pump measures both sides of it itself.
-
-> Used energy is a good estimate; delivered energy and Total COP are exact. The full mechanism, the diagrams
-> and how accurate the split actually measured (−0.8% on an instrumented hot-water cycle) are in
-> **[docs/energy-attribution.md](docs/energy-attribution.md)**.
+Use **Total COP** on Main for the whole heat pump. Give new devices a few days to collect
+readings before comparing them. See [how energy is split](docs/energy-attribution.md) for
+the calculation and its limits.
 
 ## Shift usage to cheaper hours
 
-If you're on an hourly electricity tariff, the pump can lean its work toward the cheap hours by itself —
-Nibe calls it **Smart Price Adaption**. The app exposes it per job, so you decide how much the price is
-allowed to push each one around:
+Open **Heating → Repair → Heating setup** or **Hot water → Repair → Hot water setup**.
+Choose **Smart mode** separately for each function.
+
+- **Autopilot** uses prices from Homey Energy. For heating, choose a comfort range, check the
+  temperature sources and decide who can adjust the heating curve. **Example day** lets you
+  compare the ranges without changing settings. For hot water, choose your tank, household
+  routine and comfort level. [See the setup FAQ](docs/FAQ.md#autopilot).
+- **Smart Price Adaption** runs on the heat pump and gets prices through myUplink. The table
+  below shows how strongly price can influence each function on supported models.
+- **Off** leaves the function on its usual heat pump settings. Turning Smart mode off is
+  different from turning off heating or hot water on the device.
+
+In Repair, **Verify and start Autopilot** and **Turn on Autopilot** take effect immediately.
+During pairing, checking BT1 sends a reading and may temporarily affect price planning.
+Autopilot starts when the device is added.
 
 | | On/off | How strongly the price may move it |
 | --- | --- | --- |
 | **Heating** | yes | 1–10 |
-| **Hot Water** | yes | 1–4 |
+| **Hot water** | yes | 1–4 |
 | **Pool** | follows the master | 0–10 (0 = not at all) |
 | **Cooling** | yes | 0–10 |
 
-The **master switch for the whole pump** lives on the Main device — turn that off and none of it applies.
-Pool is the one function without its own on/off, because Nibe doesn't publish one for it on any S-series
-model, so it follows the master.
+The main Smart Price Adaption switch on Main applies to all functions using that planner.
+Pool follows the main switch. You can also adjust the available controls in Flows.
 
-All of it works from a Flow, so you can tie the influence to something else you know — a price forecast,
-whether you're home, or the time of year.
+## Understand alarms and changes
 
-> Your pump is only given the parts it actually answers for. If a control doesn't appear for one of your
-> functions, the pump didn't report it during detection — which is normal, and varies by model and firmware.
-
-## Know why it did that
-
-Heat pumps are opaque. This app makes two of the most annoying things legible.
-
-**Alarms in words, not numbers.** The pump reports faults as a bare code like `438`. The app ships NIBE's own
+**Alarm details.** The pump reports faults as a bare code like `438`. The app ships NIBE's own
 database of all 467 S-series codes, so you get *"438: Lost connection to wireless device"* — plus a Flow
 trigger with the description as a tag, so a phone notification tells you what actually happened. NIBE's own
 cause-and-action text is there too, in the app's **Alarms** page.
@@ -159,46 +159,32 @@ explains itself:
 
 > Hot water ran down to 43.6 °C, reaching the 44.0 °C start point for Medium demand.
 
-Nibe publishes no "why" register — the app reads the handful of values the decision actually turns on and
-reports the one that fired.
+Nibe Live infers the likely reason from the readings available at the time. The heat pump
+doesn’t report a reason directly.
 
 ## Getting started
 
-**You need**
+For an S-series heat pump, connect Homey Pro and the heat pump to the same network.
+On the heat pump, turn on **Modbus TCP/IP** in menu **7.5.9**.
 
-- A Nibe S-series heat pump on the same network as your Homey
-- **Modbus TCP switched on** at the pump: menu **7.5.9**
-- Homey Pro
-
-**Then**
-
-1. Add device → **Nibe S-Series**
-2. **Update your heat pump first** — the app asks you to install the latest heat pump software
-3. **Find your pump** — it sweeps your network for you, or type the IP yourself
-4. **Detection** watches the pump for ~30 seconds to see which functions and accessories are really there
-5. **Choose your devices** — pre-ticked where data was found; expand any to fine-tune what it carries
+1. In Homey, choose **Add device → Nibe Live → NIBE S-series**.
+2. Check the heat pump software and follow the prompts to back up your settings if you wish.
+3. Choose the heat pump Homey finds or enter its IP address.
+4. Allow about 30 seconds for detection. Review the selected devices and their features.
+5. Complete **Device setup**. Check **What gets added**, then tap **Add selected devices**.
 
 Run pairing again any time to add more devices for the same pump. **[docs/pairing.md](docs/pairing.md)** has
 the flow as a diagram and explains what detection decides.
 
 ## Automating it
 
-Every writable setting has its own Flow card: every switch an on/off action, every dropdown setting a
-card to set it and most a card to check it. Settings you change on the pump or in myUplink have triggers too
-(heat curve displacement, operating mode, fan mode), and so do alarms and the pump switching what it
-produces. Generic cards remain for comparing any reading and for reacting to any switch turning on or off.
-
-**Each device's on/off is a real control**: switching the Hot Water device off turns off hot water on the
-pump. Main is always on, because the pump has no whole-unit off switch — its equivalent is the operating
-mode.
+Open a device in Homey to find its Flow cards. Use a trigger to respond to an alarm or a change
+in operating mode, a condition to check a reading, or an action to adjust a setting.
 
 ## Good to know
 
-A few things that surprise people, none of which are bugs:
-
-- **"Allow hot water" is all-or-nothing.** Off blocks the manual boost too. If you want *"no automatic
-  charging, boost on demand"*, leave it on and set the active demand mode's **start temperature very low**
-  (say 5 °C) — automatic charging never triggers, **More hot water** still works.
+- **Check what a switch controls.** Turning off the Hot water device blocks automatic heating
+  and manual boosts. Main shows the operating mode and has no whole-pump power switch.
 - **Hot water has three temperature pairs**, one per demand mode (Small / Medium / Large). Editing the Medium
   pair does nothing while you're in Small.
 - **The pump refuses writes to a feature it has switched off.** Turn "Allow hot water" off and the pump
@@ -207,8 +193,8 @@ A few things that surprise people, none of which are bugs:
   only writable while that function's adaption is switched on.
 - **Insights only charts what moves.** Settings you choose — the supply temperature limits, the hot water
   start and stop points, the degree-minute thresholds — sit on the device and stay adjustable, but draw no
-  graph. A flat line is not history.
-- **Pair every function you want metered.** If you skip the Hot Water device, the energy the pump spends on
+  graph. Use Insights for readings that vary over time.
+- **Pair every function you want metered.** If you skip the Hot water device, the energy the pump spends on
   hot water lands on Main instead. The app logs a warning when that happens.
 - **Energy counts from when you added the device**, so the numbers reconcile with each other rather than
   matching myUplink's lifetime totals.
@@ -216,23 +202,23 @@ A few things that surprise people, none of which are bugs:
 - **Changing settings changes a live heating system.** Same settings myUplink gives you, but automate with
   care. Provided as-is, no warranty.
 
-**Does it match myUplink?** Temperatures, states and settings: exactly. Energy totals: deliberately not —
-**[docs/FAQ.md](docs/FAQ.md)** explains why, along with blank COP figures and other things worth asking about.
+**Comparing with myUplink?** Check that both readings cover the same period. The
+[FAQ](docs/FAQ.md) explains energy totals, blank COP figures and differences in timing.
 
 ## Which pumps
 
-The whole S-series: S1155/S1255, S1156/S1256, S2125, S320/S325, S330/S332, S735 and relatives. One register
-table covers them all, and detection quietly drops whatever your model doesn't have.
+The S-series driver covers models including S1155/S1255, S1156/S1256, S2125, S320/S325,
+S330/S332 and S735. Features vary by model, accessories and software.
 
-Two known gaps, both Nibe's rather than the app's: **"Allow hot water" doesn't exist over Modbus on S2125,
-S320/S325, S330/S332 or S735**, so the Hot Water device has no on/off there; and pool/cooling delivered-energy
-counters are missing on several models, which removes that function's COP but nothing else.
+**Allow hot water** is unavailable over Modbus on S2125, S320/S325, S330/S332 and S735.
+Several models omit the delivered-energy counters for pool or cooling, so the corresponding
+device can’t show COP.
 
 ## Something looks empty?
 
-A value your pump doesn't report simply never answers, and the app says so in its log rather than leaving you
-guessing — including which register each capability was mapped to. Turn on **Debug logging** (device settings
-→ Advanced) before collecting logs for support and it will restate everything still failing.
+Open **Repair** on the device to check which readings your heat pump reports. If you still
+expect a missing reading, enable **Debug logging** under **Advanced** in device settings
+before collecting logs for support.
 
 ## Documentation
 
@@ -255,12 +241,12 @@ guessing — including which register each capability was mapped to. Turn on **D
 - Local multi-device rework, per-function energy, delivered-energy/COP, Solar device and S-series coverage:
   Love Thyresson.
 - [Henrik Aldermo (halderex)](https://github.com/halderex) — independent verification of the per-function
-  energy log on a Nibe S735 (against MyUplink on the same hardware), which corrected our reading of both
+  energy log on a NIBE S735 (against myUplink on the same hardware), which corrected our reading of both
   standby attribution and the lifetime counters' timing; and the register-fallback mechanism behind
   [alternate address resolution](docs/pairing.md), found via a room-temperature sensor that reads at an
   undocumented address on the S735.
 - Register definitions cross-checked against [yozik04/nibe](https://github.com/yozik04/nibe)
-  (GPL-3.0), a per-model Modbus register library for Nibe heat pumps — used as a reference
+  (GPL-3.0), a per-model Modbus register library for NIBE heat pumps — used as a reference
   to verify addresses, scales and ranges across the S-series; no code is bundled from it.
 - Alarm-code descriptions generated from NIBE's own alarm-code database (nibe.eu/sv-se/support/larmkoder),
   which is the only source that maps the alarm register's numbers to text.

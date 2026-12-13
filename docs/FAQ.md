@@ -1,13 +1,14 @@
 # FAQ
 
-Mostly "why doesn't this match?" questions. The mechanism behind the energy answers is in
-[`energy-attribution.md`](energy-attribution.md).
+Find answers about [pairing and connections](#setup-and-connectivity), [room sensors](#homey-temperature-sensors),
+[Autopilot](#autopilot), [hot water](#hot-water), [efficiency](#cop) and [privacy](#privacy).
+For the calculation behind each energy figure, see [energy attribution](energy-attribution.md).
 
 ## F-series (experimental)
 
 ### What does the F-series driver support?
 
-Choose **Nibe F-series (experimental)** when you pair through a compatible Modbus gateway. Which
+Choose **NIBE F-series (experimental)** when you pair through a compatible Modbus gateway. Which
 readings and controls you get depends on your heat pump, its accessories and whether the gateway
 accepts changes. You can start testing with writing turned off on the gateway. LOG.SET should
 include the energy readings you use most. Other readings update more slowly. See the
@@ -42,7 +43,11 @@ temperature on devices such as smoke alarms. It leaves out Nibe Live's own readi
 
 ### What do I change on my heat pump?
 
-The setup screen guides you through it. Turn on external room sensor BT50 in menu **7.5.9.2**,
+**If Autopilot controls heating**, leave room-sensor control off on your heat pump.
+Follow the BT1 checks in Heating setup. If external BT50 is already active, Homey can keep
+sending it room temperatures to prevent a sensor alarm.
+
+**If your heat pump controls heating**, turn on external room sensor BT50 in menu **7.5.9.2**,
 assign BT50 to the right zone in the room sensor and zone settings (**1.3.3 / 1.3.4**), and select
 it to control heating. Replace the previous controlling sensor if that's what you want. Menus and
 support vary by model and software. BT50 updates were verified to take effect on an S1155-16. The
@@ -50,7 +55,7 @@ temperature is sent again every 30 seconds, even when it hasn't changed.
 
 Use **Verify settings** in Repair to start sending and check the BT50 reading on your heat pump.
 This confirms that your heat pump receives the temperature. It can't show which zone your heat
-pump uses for control. Pairing saves your choice without sending anything. Finish the setup in
+pump uses for control. Pairing saves your room sensor choice without starting the BT50 feed. Finish the setup in
 Repair when you're at your heat pump.
 
 ### Does this replace my thermostat or Smart Price Adaption?
@@ -59,65 +64,61 @@ No. The app sends the measured indoor temperature. Your heat pump still controls
 own target temperature and Smart Price Adaption settings. BT50 and the zone's average temperature
 can differ if your heat pump combines BT50 with other room sensors.
 
+## Autopilot
+
+### Can I try the comfort ranges before I start?
+
+Yes. Open **Heating → Repair → Heating setup**, choose **Autopilot** and open **Example day**.
+Switch between **Prioritize comfort**, **Balanced** and **Prioritize savings**. The chart uses
+sample prices and temperatures. Go back to leave the example without changing the heat pump.
+
+### When do changes take effect?
+
+During pairing, **Check the heat pump** sends an outdoor temperature to BT1. This can temporarily
+affect price planning. Autopilot starts when you add the device.
+
+In Repair, **Verify and start Autopilot** starts heating control and **Turn on Autopilot** starts
+hot water control. On later visits, tap the row you want to change. **Save** applies that setting
+straight away. Closing Repair won’t undo it.
+
 ### Does Autopilot follow my thermostat?
 
-Yes. The Heating device's thermostat is Autopilot's target. Autopilot steers the house toward it
-through the outdoor temperature it sends (BT1), and shifts heating in time within your comfort
-range. Change the thermostat and Autopilot follows. Away sets the thermostat to the Away
-temperature, so the house cools to that. A small steady offset is corrected slowly, over a few
-days. With Comfort range Off, Autopilot doesn't shift or steer.
+Yes. Your thermostat sets the target. Autopilot reads the indoor temperature and adjusts the
+outdoor temperature sent to BT1 to guide heating. Your comfort range tells it how far to plan
+above or below the target. The actual temperature may vary, especially during the first week.
 
-Room-sensor control on your heat pump must be off. Autopilot regulates on your Homey sensors.
-They're still sent to your heat pump as BT50 while external BT50 is on (menu 7.5.9.2), to prevent
-a BT50 sensor alarm (alarm 153). With room-sensor control off, your heat pump only shows them. In
-**Heating → Repair → Heating setup**, right after Smart mode, Autopilot asks which indoor
-temperature to hold: your heat pump's own sensor or Homey sensors.
+To pause temperature control and price shifting, choose **Off (no shift)** under **Comfort range**
+on the Heating device. To stop Autopilot, change **Smart mode** in Heating setup and follow the
+instructions for turning off external BT1 on your heat pump.
 
 ### How long does Autopilot heating learn before it starts?
 
-At least 5 days, or 3 if your Homey already has a few weeks of readings from your heat pump. Until
-then Autopilot keeps your house at the thermostat temperature, but doesn't move heating to cheaper
-hours. Price shifting starts once all three hold:
-
-- 5 days with enough readings to learn from.
-- It predicts your indoor temperature 6 hours ahead within 0.35 °C.
-- Its estimate of how fast your house cools stays about the same for 3 days in a row.
-
-The Heating device's Autopilot status shows the day count, then which check is still open. A day
-with gaps in the readings doesn't count. Once it has started, it keeps running.
+It needs five days of usable readings. If Insights already has enough history, it can finish
+learning in as little as three days. Gaps in the readings can extend the wait. Autopilot checks
+how closely it predicts indoor temperature six hours ahead and whether the estimates for your
+home have stayed stable for three days.
 
 ### Why is my house below my temperature in the first week?
 
-When Autopilot heating starts, room-sensor control is off and your heat curve holds the house
-alone, often a little off your thermostat. Autopilot then raises or lowers the level until it holds
-your temperature. A light house gets there in a day or two. A heavy one, with concrete floors or
-thick walls, can take more than a week. Until then indoor can be up to about 1 °C off.
+Your heating curve may leave your home a little cooler or warmer than the thermostat setting
+as Autopilot takes over. A home with concrete floors or thick walls may take longer to adjust.
 
-Autopilot heating starts with **Autopilot Setup**: three steps, then Done. Its widget says what is happening, why, about when it is done, and when you need to do something:
-
-1. **Learning how your home heats** (5+ days): it learns how your house holds heat.
-2. **Bringing your home to your temperature**: it brings the house to your temperature. Each morning a timeline message gives
-   yesterday's average. Two days in a row within 0.2 °C of your thermostat end this step. Changing
-   the thermostat starts it over.
-3. **Checking your home holds it**: it changes your curve offset, or asks you to, then checks that the house holds
-   your temperature for 2 days in a row. When Autopilot changes the offset itself, that can happen
-   while the house is still settling, and then those days count. If your curve already fits, this
-   step ends at once. Without a verdict it ends after 10 days.
-**Done**: your house holds your temperature and your curve is checked.
-
-Autopilot starts moving heat away from expensive hours the first day your house is within your
-comfort range, usually partway through step 2, and keeps doing so through the rest. Days with Away or a thermostat change don't count.
+Add **Autopilot Setup** to your Homey dashboard. The widget shows what Autopilot is learning,
+how yesterday’s average compares with your target and whether you need to adjust the curve.
+The estimated finish date can move. Check the Timeline for progress updates.
 
 ### Will Autopilot change my heating curve?
 
-Only if you chose **Adjust it for me** in Heating setup. Once your house holds your temperature
-(the Settling step), Autopilot knows how far your heating curve is from holding it alone. It then changes the curve offset (menu 1.1.1)
-once, by up to 3 steps, and tells you in the Timeline. You can undo it in Heating setup. With **I'll
-do it myself**, it tells you what to change instead. It never changes the heating curve itself (menu
-1.30.1). If that is off, it tells you which way.
+You decide who changes the **curve offset** in menu **1.1.1**. The offset moves the whole
+heating curve up or down. Autopilot leaves the slope in menu **1.30.1** alone.
 
-Why it matters: when Autopilot isn't running, for example while Homey restarts, your heat pump goes
-by its heating curve alone.
+- **I'll do it myself** leaves the adjustment to you. Look for advice in the Timeline.
+- **Set it for me** appears when there’s already a recommendation. Review the proposed offset
+  before starting. This first adjustment can be larger than three steps.
+- **Adjust it for me** lets Autopilot adjust the offset after learning, by up to three steps
+  at a time. Open Heating setup to undo the latest automatic change while it’s still in effect.
+
+## Sensors and zones
 
 ### Why does the app need permission to access other Homey devices?
 
@@ -218,24 +219,27 @@ but that doesn't prove it uses it. Turn on Modbus TCP/IP in menu **7.5.9**, then
 See the [README setup steps](../README.md#set-outdoor-temperature-bt1). What happens when the
 readings stop isn't verified. Don't assume that stopping a Flow brings the wired sensor back.
 
+## Hot water
+
 ### Which hot water comfort should I pick?
 
-**Prioritize comfort** keeps extra hot water in case you use more than usual, and heats right away
-if it runs low, even when electricity is expensive. **Prioritize savings** heats only when Autopilot
-planned to, from your usual use and the prices. On a day you use more, hot water can run out until
-the next planned heating; turn on **More hot water** on the Hot water device or your heat pump to
-heat sooner. Both use cheap hours and your own solar power the same way. You can switch any time in
-**Hot water → Repair → Hot water setup**, or with the Flow card **Set Autopilot hot water comfort**,
-for example savings on weekdays and comfort at weekends.
+Choose **Hot water → Repair → Hot water setup → Comfort** while Autopilot is on.
+
+| Choice | What happens if you use more water than usual |
+| --- | --- |
+| **Prioritize comfort** | Starts heating when hot water runs low, even during expensive hours. |
+| **Balanced** | Heats more if Autopilot expects you’ll need it before the next planned heating. |
+| **Prioritize savings** | Sticks to the plan. Turn on **More hot water** if you need extra. |
+
+The first two use a 40 L threshold. Prioritize savings has no minimum. The threshold is part
+of the comfort choice. It doesn’t guarantee that 40 L will always be available.
 
 ### Where did the hot water tank settings move?
 
-Open **Hot water → Repair → Hot water setup**. Pick your tank from the list, enter a custom size,
-or choose not to estimate hot water. **Save changes** saves straight away.
-
-The incoming cold water temperature is now **Incoming water** on the Hot water device. Autopilot's
-hot water comfort is in **Hot water → Repair → Hot water setup**. There is no separate minimum to
-set: Prioritize comfort and Balanced always keep 40 L, Prioritize savings keeps none.
+Open **Hot water → Repair → Hot water setup** and choose your tank or enter its capacity.
+You can skip the estimate when Autopilot is off. Autopilot needs a tank size to plan in litres.
+To change the temperature of the cold water entering the tank, use **Incoming water** on
+the Hot water device.
 
 ## Numbers that don't match myUplink or your heat pump
 
@@ -292,7 +296,7 @@ this app. Your heat pump's own lifetime total is still in myUplink and in its me
 ### Why does Main show so little energy used?
 
 Main shows what's left over: standby draw, plus any function you haven't added a device for. Your
-heat pump's full total is the sum across all your Nibe devices, which is what Homey's Energy tab
+heat pump's full total is the sum across all your Nibe Live devices, which is what Homey's Energy tab
 adds up.
 
 On Main this figure is called **Idle energy**. On the other devices it's **Energy used**.
@@ -551,8 +555,8 @@ work goes.
 
 ### How do I turn it off?
 
-Open the settings of any Nibe device and untick **Share anonymous usage data** under **Privacy**.
-It changes for all your Nibe devices and takes effect straight away. You don't need to delete or
+Open the settings of any Nibe Live device and untick **Share anonymous usage data** under **Privacy**.
+It changes for all your Nibe Live devices and takes effect straight away. You don't need to delete or
 repair anything. It's off unless you turned it on. The box during pairing starts unticked.
 
 ### Where is the data stored?
@@ -560,6 +564,8 @@ repair anything. It's off unless you turned it on. The box during pairing starts
 In the EU. The app sends to Amplitude's European servers and the data is kept in their EU instance.
 It isn't transferred outside the EU. [docs/analytics.md](analytics.md) lists every event and
 property, and everything deliberately left out.
+
+## Missing readings and unconfirmed changes
 
 ### Why did hot water available or COP briefly go blank?
 

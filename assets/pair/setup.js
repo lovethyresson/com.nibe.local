@@ -764,7 +764,7 @@ function NibeSetup(options) {
             var feel = el('div', undefined, 'setup-range-feel');
             feel.append(el('strong', a('range_feel_title')), el('p', a('range_feel_' + id)));
             details.append(feel);
-            use.textContent = example ? t('back') : editing ? a('save_now', {name: a('row_range')}) : a('range_use', {name: rangeText(id)});
+            use.textContent = example ? t('back') : editing ? a('save') : a('range_use', {name: rangeText(id)});
         }
         RANGE_IDS.forEach(function (id) {
             var pill = el('button', rangeName(id), 'setup-segment-option hy-nostyle');
@@ -837,7 +837,7 @@ function NibeSetup(options) {
             list.appendChild(li);
         }
         shell.appendChild(list);
-        var go = button(editing ? a('save_now', {name: a('row_curve')}) : t('next'), function () {
+        var go = button(editing ? a('save') : t('next'), function () {
             if (!editing) {
                 ap.curve = choice;
                 if (from === summary) ap.saved.curve = choice;
@@ -924,8 +924,7 @@ function NibeSetup(options) {
             }
             choices = [
                 {id: 'auto', title: a('curve_auto'), description: a('curve_auto_desc')},
-                {id: 'self', title: a('curve_self'), description: wait
-                    ? a(left === 1 ? 'curve_self_wait_desc_one' : 'curve_self_wait_desc', {n: left}) : a('curve_self_desc')},
+                {id: 'self', title: a('curve_self'), description: wait ? a('curve_fits_self_desc') : a('curve_self_desc')},
             ];
         }
         view.querySelector('.pair-hero-sub').textContent = run.compact && !rec && !wait ? '' : intro;
@@ -1641,7 +1640,7 @@ function NibeSetup(options) {
             hwQuestion(a('hw_free'), pillRow(['morning', 'daytime', 'evening'], function (id) { return a('hw_free_' + id); },
                 function (id) { return answers.freeDay === id; }, function (id) { answers.freeDay = id; })));
         showMorning();
-        var go = button(hwAction(ret, 'hw_household'), function () {
+        var go = button(hwAction(ret), function () {
             hwSave(go, 'hotwater_household', answers, ret, function () { hw.household = answers; hw.fresh = false; }, hwComfort);
         }, true);
         shell.appendChild(go);
@@ -1649,9 +1648,9 @@ function NibeSetup(options) {
     }
     /** Done on a screen opened from a row: from the summary, while Autopilot runs, it saves now;
      *  from Review it only keeps the answer for Turn on Autopilot. Without `ret`, the next step. */
-    function hwAction(ret, key) {
+    function hwAction(ret) {
         if (!ret) return t('next');
-        return ret === hwSummary && hwRuns() && options.mode === 'repair' ? a('save_now', {name: a(key)}) : a('done');
+        return ret === hwSummary && hwRuns() && options.mode === 'repair' ? a('save') : a('done');
     }
     function hwSave(b, event, data, ret, keep, next) {
         if (!ret) { keep(); next(); return; }
@@ -1725,7 +1724,7 @@ function NibeSetup(options) {
         });
         shell.append(el('p', a('hw_comfort_label'), 'hw-question-label'), pills, panel);
         show(current);
-        var go = button(hwAction(ret, 'hw_row_comfort'), function () {
+        var go = button(hwAction(ret), function () {
             if (ret === hwSummary && current === hw.comfort) { ret(); return; }
             hwSave(go, 'hotwater_comfort', {value: current}, ret, function () { hw.comfort = current; }, hwReview);
         }, true);
@@ -1747,7 +1746,7 @@ function NibeSetup(options) {
         var picker = el('div', undefined, 'hw-inline'); picker.appendChild(own); picker.hidden = choice !== 'custom';
         box.querySelector('input[value="custom"]').closest('.setup-choice').appendChild(picker);
         shell.append(box, el('p', a('hw_legionella_note'), 'register-desc'));
-        var go = button(hwAction(ret, 'hw_legionella_title'), function () {
+        var go = button(hwAction(ret), function () {
             var value = choice === 'custom' ? {choice: 'custom', c: Number(own.value)} : {choice: 'recommended', c: LEGIONELLA_RECOMMENDED};
             hwSave(go, 'hotwater_legionella', value, ret, function () { hw.legionella = value; });
         }, true);
@@ -1854,7 +1853,7 @@ function NibeSetup(options) {
             toggle('solar-forecast', a('solar_forecast'), a('solar_forecast_hint'), solar.forecast, function (v) { solar.forecast = v; }));
         shell.appendChild(box);
         var go = button(options.mode === 'repair' && (ret === summary || ret === hwSummary)
-            ? a('save_now', {name: a('hw_row_solar')}) : a('done'), function () { save(go, solar); }, true);
+            ? a('save') : a('done'), function () { save(go, solar); }, true);
         shell.appendChild(go);
         back(ret);
     }
@@ -2085,7 +2084,7 @@ function NibeSetup(options) {
         var search = document.createElement('input'); search.type = 'search'; search.placeholder = t('search');
         search.setAttribute('aria-label', t('search')); search.className = 'setup-search';
         var results = el('div'); results.setAttribute('aria-live', 'polite');
-        var save = button(a('save_now', {name: a('row_outdoor')}), function () { busy(save, async function () {
+        var save = button(a('save'), function () { busy(save, async function () {
             if (choice === (current ? key(current) : 'forecast')) { then(); return; }
             var ref = choice === 'forecast' ? null : list.find(function (s) { return key(s) === choice; });
             if (!ref && choice !== 'forecast') throw new Error(t('unavailable'));

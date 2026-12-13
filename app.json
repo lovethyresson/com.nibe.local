@@ -1071,12 +1071,12 @@
           "da": "Opvarmning af varmt vand startede"
         },
         "hint": {
-          "en": "Triggers when hot water heating starts, by Autopilot or your heat pump. Works in Live and Simulated.",
-          "sv": "Utlöses när uppvärmning av varmvatten startar, av Autopilot eller din värmepump. Fungerar i Live och Simulerad.",
-          "de": "Wird ausgelöst, wenn die Warmwasserbereitung beginnt, durch Autopilot oder Ihre Wärmepumpe. Funktioniert in Live und Simuliert.",
-          "nl": "Gaat af wanneer het opwarmen van warm water start, door Autopilot of je warmtepomp. Werkt in Live en Gesimuleerd.",
-          "no": "Utløses når oppvarming av varmtvann starter, av Autopilot eller varmepumpen din. Virker i Live og Simulert.",
-          "da": "Udløses, når opvarmning af varmt vand starter, af Autopilot eller din varmepumpe. Virker i Live og Simuleret."
+          "en": "Triggers when Autopilot or your heat pump starts heating water.",
+          "sv": "Utlöses när uppvärmning av varmvatten startar, av Autopilot eller din värmepump.",
+          "de": "Wird ausgelöst, wenn die Warmwasserbereitung beginnt, durch Autopilot oder Ihre Wärmepumpe.",
+          "nl": "Gaat af wanneer het opwarmen van warm water start, door Autopilot of je warmtepomp.",
+          "no": "Utløses når oppvarming av varmtvann starter, av Autopilot eller varmepumpen din.",
+          "da": "Udløses, når opvarmning af varmt vand starter, af Autopilot eller din varmepumpe."
         },
         "tokens": [
           {
@@ -1246,12 +1246,12 @@
           "da": "Autopilot for opvarmning begyndte at forvarme"
         },
         "hint": {
-          "en": "Triggers when the house gets extra heat before expensive hours or your return. Works in Live and Simulated.",
-          "sv": "Utlöses när huset får extra värme före dyra timmar eller din hemkomst. Fungerar i Live och Simulerad.",
-          "nl": "Gaat af wanneer het huis extra warmte krijgt voor dure uren of je thuiskomst. Werkt in Live en Gesimuleerd.",
-          "de": "Wird ausgelöst, wenn das Haus vor teuren Stunden oder Ihrer Rückkehr zusätzlich Wärme bekommt. Funktioniert in Live und Simuliert.",
-          "no": "Utløses når huset får ekstra varme før dyre timer eller hjemkomsten din. Virker i Live og Simulert.",
-          "da": "Udløses, når huset får ekstra varme før dyre timer eller din hjemkomst. Virker i Live og Simuleret."
+          "en": "Triggers when the house gets extra heat before expensive hours or your return.",
+          "sv": "Utlöses när huset får extra värme före dyra timmar eller din hemkomst.",
+          "nl": "Gaat af wanneer het huis extra warmte krijgt voor dure uren of je thuiskomst.",
+          "de": "Wird ausgelöst, wenn das Haus vor teuren Stunden oder Ihrer Rückkehr zusätzlich Wärme bekommt.",
+          "no": "Utløses når huset får ekstra varme før dyre timer eller hjemkomsten din.",
+          "da": "Udløses, når huset får ekstra varme før dyre timer eller din hjemkomst."
         },
         "tokens": [
           {
@@ -1294,12 +1294,12 @@
           "da": "Autopilot for opvarmning begyndte at skrue ned"
         },
         "hint": {
-          "en": "Triggers when the house gets less heat during expensive hours or forecast sun. Works in Live and Simulated.",
-          "sv": "Utlöses när huset får mindre värme under dyra timmar eller väntad sol. Fungerar i Live och Simulerad.",
-          "nl": "Gaat af wanneer het huis minder warmte krijgt tijdens dure uren of verwachte zon. Werkt in Live en Gesimuleerd.",
-          "de": "Wird ausgelöst, wenn das Haus in teuren Stunden oder bei vorhergesagter Sonne weniger Wärme bekommt. Funktioniert in Live und Simuliert.",
-          "no": "Utløses når huset får mindre varme i dyre timer eller ved ventet sol. Virker i Live og Simulert.",
-          "da": "Udløses, når huset får mindre varme i dyre timer eller ved ventet sol. Virker i Live og Simuleret."
+          "en": "Triggers when Autopilot reduces heating because electricity is expensive or sunshine is forecast.",
+          "sv": "Utlöses när huset får mindre värme under dyra timmar eller väntad sol.",
+          "nl": "Gaat af wanneer het huis minder warmte krijgt tijdens dure uren of verwachte zon.",
+          "de": "Wird ausgelöst, wenn das Haus in teuren Stunden oder bei vorhergesagter Sonne weniger Wärme bekommt.",
+          "no": "Utløses når huset får mindre varme i dyre timer eller ved ventet sol.",
+          "da": "Udløses, når huset får mindre varme i dyre timer eller ved ventet sol."
         },
         "tokens": [
           {
@@ -1350,12 +1350,12 @@
           "da": "En dyr periode starter om [[minutes]] minutter"
         },
         "hint": {
-          "en": "Triggers when the expensive hours shown in the Heating status are this many minutes away. Works in Live and Simulated.",
-          "sv": "Utlöses när de dyra timmarna som statusen på Värme visar är så här många minuter bort. Fungerar i Live och Simulerad.",
-          "nl": "Gaat af wanneer de dure uren uit de status van Verwarming over dit aantal minuten beginnen. Werkt in Live en Gesimuleerd.",
-          "de": "Wird ausgelöst, wenn die teuren Stunden aus dem Status der Heizung so viele Minuten entfernt sind. Funktioniert in Live und Simuliert.",
-          "no": "Utløses når de dyre timene i statusen for Oppvarming er så mange minutter unna. Virker i Live og Simulert.",
-          "da": "Udløses, når de dyre timer, som status på Opvarmning viser, er så mange minutter væk. Virker i Live og Simuleret."
+          "en": "Triggers this many minutes before the expensive hours shown on the Heating device.",
+          "sv": "Utlöses när de dyra timmarna som statusen på Värme visar är så här många minuter bort.",
+          "nl": "Gaat af wanneer de dure uren uit de status van Verwarming over dit aantal minuten beginnen.",
+          "de": "Wird ausgelöst, wenn die teuren Stunden aus dem Status der Heizung so viele Minuten entfernt sind.",
+          "no": "Utløses når de dyre timene i statusen for Oppvarming er så mange minutter unna.",
+          "da": "Udløses, når de dyre timer, som status på Opvarmning viser, er så mange minutter væk."
         },
         "args": [
           {
@@ -1441,12 +1441,12 @@
           "da": "En billig periode starter om [[minutes]] minutter"
         },
         "hint": {
-          "en": "Triggers when the cheapest hours in the plan are this many minutes away. Works in Live and Simulated.",
-          "sv": "Utlöses när de billigaste timmarna i planen är så här många minuter bort. Fungerar i Live och Simulerad.",
-          "nl": "Gaat af wanneer de goedkoopste uren in het plan over dit aantal minuten beginnen. Werkt in Live en Gesimuleerd.",
-          "de": "Wird ausgelöst, wenn die günstigsten Stunden im Plan so viele Minuten entfernt sind. Funktioniert in Live und Simuliert.",
-          "no": "Utløses når de billigste timene i planen er så mange minutter unna. Virker i Live og Simulert.",
-          "da": "Udløses, når de billigste timer i planen er så mange minutter væk. Virker i Live og Simuleret."
+          "en": "Triggers this many minutes before the cheapest hours in the plan.",
+          "sv": "Utlöses när de billigaste timmarna i planen är så här många minuter bort.",
+          "nl": "Gaat af wanneer de goedkoopste uren in het plan over dit aantal minuten beginnen.",
+          "de": "Wird ausgelöst, wenn die günstigsten Stunden im Plan so viele Minuten entfernt sind.",
+          "no": "Utløses når de billigste timene i planen er så mange minutter unna.",
+          "da": "Udløses, når de billigste timer i planen er så mange minutter væk."
         },
         "args": [
           {
@@ -1628,7 +1628,7 @@
           "da": "[[register]] er !{{aktiveret|deaktiveret}}"
         },
         "hint": {
-          "en": "Checks any on/off register, picked by name. Prefer the device’s own on/off condition cards — this is the escape hatch.",
+          "en": "Checks any on/off register, picked by name. Use this card if the device has no dedicated Flow card for that setting.",
           "sv": "Kontrollerar valfritt av/på-register, valt via namn. Använd hellre enhetens egna av/på-villkorskort — det här är reservutgången.",
           "de": "Prüft ein beliebiges Ein/Aus-Register, ausgewählt über den Namen. Bevorzugen Sie die eigenen Ein/Aus-Bedingungskarten des Geräts – dies ist die Ausweichlösung.",
           "nl": "Controleert een willekeurig aan/uit-register, gekozen op naam. Gebruik bij voorkeur de eigen aan/uit-voorwaardekaarten van het apparaat — dit is de noodoplossing.",
@@ -2603,7 +2603,7 @@
           "da": "Indstil [[register]] til [[value]]"
         },
         "hint": {
-          "en": "Writes any writable Modbus register, picked by name. Prefer the named cards (\"Set the heat curve to …\") — this is the escape hatch for registers that have none. Values outside the register’s range are rejected.",
+          "en": "Choose a writable Modbus register by name if it has no dedicated Flow card. Values outside its range are rejected.",
           "sv": "Skriver till valfritt skrivbart Modbus-register, valt via namn. Använd hellre de namngivna korten (\"Ställ in värmekurvan till …\") — det här är reservutgången för register som saknar sådana. Värden utanför registrets intervall avvisas.",
           "de": "Beschreibt ein beliebiges beschreibbares Modbus-Register, ausgewählt über den Namen. Bevorzugen Sie die benannten Karten („Heizkurve auf … setzen“) – dies ist die Ausweichlösung für Register ohne eigene Karte. Werte außerhalb des Registerbereichs werden abgelehnt.",
           "nl": "Schrijft naar een willekeurig beschrijfbaar Modbus-register, gekozen op naam. Gebruik bij voorkeur de benoemde kaarten (\"Stooklijn instellen op …\") — dit is de noodoplossing voor registers zonder eigen kaart. Waarden buiten het bereik van het register worden geweigerd.",
@@ -2662,7 +2662,7 @@
           "da": "Tænd [[register]]"
         },
         "hint": {
-          "en": "Switches on any writable on/off register, picked by name. Prefer the device’s own on/off cards — this is the escape hatch.",
+          "en": "Switches on any writable on/off register, picked by name. Use this card if the device has no dedicated Flow card for that setting.",
           "sv": "Slår på valfritt skrivbart av/på-register, valt via namn. Använd hellre enhetens egna av/på-kort — det här är reservutgången.",
           "de": "Schaltet ein beliebiges beschreibbares Ein/Aus-Register ein, ausgewählt über den Namen. Bevorzugen Sie die eigenen Ein/Aus-Karten des Geräts – dies ist die Ausweichlösung.",
           "nl": "Schakelt een willekeurig beschrijfbaar aan/uit-register in, gekozen op naam. Gebruik bij voorkeur de eigen aan/uit-kaarten van het apparaat — dit is de noodoplossing.",
@@ -2709,7 +2709,7 @@
           "da": "Sluk [[register]]"
         },
         "hint": {
-          "en": "Switches off any writable on/off register, picked by name. Prefer the device’s own on/off cards — this is the escape hatch.",
+          "en": "Switches off any writable on/off register, picked by name. Use this card if the device has no dedicated Flow card for that setting.",
           "sv": "Stänger av valfritt skrivbart av/på-register, valt via namn. Använd hellre enhetens egna av/på-kort — det här är reservutgången.",
           "de": "Schaltet ein beliebiges beschreibbares Ein/Aus-Register aus, ausgewählt über den Namen. Bevorzugen Sie die eigenen Ein/Aus-Karten des Geräts – dies ist die Ausweichlösung.",
           "nl": "Schakelt een willekeurig beschrijfbaar aan/uit-register uit, gekozen op naam. Gebruik bij voorkeur de eigen aan/uit-kaarten van het apparaat — dit is de noodoplossing.",
@@ -3960,7 +3960,7 @@
         "hint": {
           "en": "Relative humidity your heat pump aims for. Requires an HTS 40. Accepts 30 to 90 %.",
           "sv": "Relativ luftfuktighet som värmepumpen siktar på. Kräver en HTS 40. Tillåter 30 till 90 %.",
-          "de": "Relative Luftfeuchtigkeit, die deine Wärmepumpe anstrebt. Erfordert einen HTS 40. Bereich: 30 bis 90 %.",
+          "de": "Relative Luftfeuchtigkeit, die Ihre Wärmepumpe anstrebt. Erfordert einen HTS 40. Bereich: 30 bis 90 %.",
           "nl": "Relatieve luchtvochtigheid waar je warmtepomp naar streeft. Vereist een HTS 40. Bereik: 30 tot 90 %.",
           "no": "Relativ luftfuktighet varmepumpen sikter mot. Krever en HTS 40. Område: 30 til 90 %.",
           "da": "Relativ luftfugtighed, som varmepumpen sigter mod. Kræver en HTS 40. Område: 30 til 90 %."
@@ -4337,7 +4337,7 @@
       {
         "id": "curve_mode_NIBE.h26_heat_curve.set",
         "title": {
-          "en": "Set heat curve",
+          "en": "Set heating curve",
           "sv": "Ställ in värmekurva",
           "de": "Heizkurve einstellen",
           "nl": "Stooklijn instellen",
@@ -4345,7 +4345,7 @@
           "da": "Indstil varmekurve"
         },
         "titleFormatted": {
-          "en": "Set heat curve to [[value]]",
+          "en": "Set heating curve to [[value]]",
           "sv": "Ställ in värmekurva till [[value]]",
           "de": "Heizkurve auf [[value]] setzen",
           "nl": "Stooklijn instellen op [[value]]",
@@ -4353,7 +4353,7 @@
           "da": "Indstil varmekurve til [[value]]"
         },
         "hint": {
-          "en": "The heat curve slope. Accepts whole numbers from 0 to 15.",
+          "en": "The heating curve slope. Accepts whole numbers from 0 to 15.",
           "sv": "Värmekurvans lutning. Tillåter heltal från 0 till 15.",
           "de": "Die Steigung der Heizkurve. Bereich: ganze Zahlen von 0 bis 15.",
           "nl": "De helling van de stooklijn. Bereik: hele getallen van 0 tot 15.",
@@ -4433,7 +4433,7 @@
       {
         "id": "curve_displacement_NIBE.h30_heat_curve_displacement.set",
         "title": {
-          "en": "Set heat curve displacement",
+          "en": "Set curve offset",
           "sv": "Ställ in värmeförskjutning",
           "de": "Parallelverschiebung einstellen",
           "nl": "Verschuiving stooklijn instellen",
@@ -4441,7 +4441,7 @@
           "da": "Indstil varmeforskydning"
         },
         "titleFormatted": {
-          "en": "Set heat curve displacement to [[value]]",
+          "en": "Set curve offset to [[value]]",
           "sv": "Ställ in värmeförskjutning till [[value]]",
           "de": "Parallelverschiebung auf [[value]] setzen",
           "nl": "Verschuiving stooklijn instellen op [[value]]",
@@ -4449,7 +4449,7 @@
           "da": "Indstil varmeforskydning til [[value]]"
         },
         "hint": {
-          "en": "Shifts the heat curve up or down. Accepts whole numbers from −10 to +10.",
+          "en": "Shifts the heating curve up or down. Accepts whole numbers from −10 to +10.",
           "sv": "Förskjuter värmekurvan uppåt eller nedåt. Tillåter heltal från −10 till +10.",
           "de": "Verschiebt die Heizkurve nach oben oder unten. Bereich: ganze Zahlen von −10 bis +10.",
           "nl": "Verschuift de stooklijn omhoog of omlaag. Bereik: hele getallen van −10 tot +10.",
@@ -5975,12 +5975,12 @@
           "da": "Slå Bortrejst til indtil [[date]] kl. [[time]]"
         },
         "hint": {
-          "en": "For a holiday of a week or more. Hot water stays at its minimum, the house is warm again when you're back, and Away ends on its own.",
-          "sv": "För en semester på en vecka eller mer. Varmvattnet hålls på sitt minimum, huset är varmt igen när du kommer hem, och Borta slutar av sig självt.",
-          "de": "Für einen Urlaub von einer Woche oder länger. Das Brauchwasser bleibt auf seinem Minimum, das Haus ist wieder warm, wenn Sie zurück sind, und Abwesend endet von selbst.",
-          "nl": "Voor een vakantie van een week of langer. Warm water blijft op het minimum, het huis is weer warm als je thuiskomt en Afwezig stopt vanzelf.",
-          "no": "For en ferie på en uke eller mer. Varmtvannet holdes på minimum, huset er varmt igjen når du kommer hjem, og Bortreist slutter av seg selv.",
-          "da": "Til en ferie på en uge eller mere. Varmt vand holdes på sit minimum, huset er varmt igen, når du kommer hjem, og Bortrejst slutter af sig selv."
+          "en": "For trips of a week or more. Autopilot can start warming your home before you return. Away ends at the time you set.",
+          "sv": "För resor på minst en vecka. Autopilot kan börja värma hemmet innan du kommer tillbaka. Borta avslutas vid den tid du anger.",
+          "de": "Für Reisen ab einer Woche. Autopilot kann vor Ihrer Rückkehr mit dem Heizen beginnen. Abwesend endet zur eingestellten Zeit.",
+          "nl": "Voor een reis van een week of langer. Autopilot kan je huis alvast opwarmen voordat je terugkomt. Afwezig stopt op het ingestelde tijdstip.",
+          "no": "For reiser på en uke eller mer. Autopilot kan begynne å varme opp boligen før du kommer hjem. Bortreist avsluttes på tidspunktet du velger.",
+          "da": "Til rejser på en uge eller mere. Autopilot kan begynde at varme boligen op, før du kommer hjem. Bortrejst slutter på det valgte tidspunkt."
         },
         "args": [
           {
@@ -6167,12 +6167,12 @@
   "drivers": [
     {
       "name": {
-        "en": "Nibe F-series (experimental)",
-        "sv": "Nibe F-series (experimental)",
-        "de": "Nibe F-series (experimental)",
-        "nl": "Nibe F-series (experimental)",
-        "no": "Nibe F-series (experimental)",
-        "da": "Nibe F-series (experimental)"
+        "en": "NIBE F-series (experimental)",
+        "sv": "NIBE F-serien (experimentell)",
+        "de": "NIBE F-Serie (experimentell)",
+        "nl": "NIBE F-serie (experimenteel)",
+        "no": "NIBE F-serien (eksperimentell)",
+        "da": "NIBE F-serien (eksperimentel)"
       },
       "class": "other",
       "images": {
@@ -7242,12 +7242,12 @@
     },
     {
       "name": {
-        "en": "Nibe S-Series",
-        "sv": "Nibe S-Series",
-        "de": "Nibe S-Series",
-        "nl": "Nibe S-Series",
-        "no": "Nibe S-Series",
-        "da": "Nibe S-Series"
+        "en": "NIBE S-series",
+        "sv": "NIBE S-serien",
+        "de": "NIBE S-Serie",
+        "nl": "NIBE S-serie",
+        "no": "NIBE S-serien",
+        "da": "NIBE S-serien"
       },
       "class": "other",
       "capabilities": [

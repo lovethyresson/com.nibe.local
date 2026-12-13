@@ -59,8 +59,8 @@ var EN = ${JSON.stringify(JSON.parse(read('locales/en.json')))};
 var MODE = (window.PREVIEW_MODE || new URLSearchParams(location.search).get('mode') || location.hash.slice(1)) === 'pair' ? 'pair' : 'repair';
 var TANKS = {minLitres: 20, maxLitres: 1000, tanks: [
     {id: 'integrated', litres: 178, name: 'Built-in tank (S1255, S1256, S735)'},
-    {id: 'vpb200', litres: 175, name: 'Nibe VPB 200 / VPB S200'}, {id: 'vpb300', litres: 276, name: 'Nibe VPB 300 / VPB S300'},
-    {id: 'vpbs300', litres: 277, name: 'Nibe VPBS 300 (solar)'}, {id: 'vpb500', litres: 486, name: 'Nibe VPB 500'}]};
+    {id: 'vpb200', litres: 175, name: 'NIBE VPB 200 / VPB S200'}, {id: 'vpb300', litres: 276, name: 'NIBE VPB 300 / VPB S300'},
+    {id: 'vpbs300', litres: 277, name: 'NIBE VPBS 300 (solar)'}, {id: 'vpb500', litres: 486, name: 'NIBE VPB 500'}]};
 var GROUP = {id: 'hotwater', name: 'Hot water', selected: true, caps: [{name: 'measure_temperature.i8_warmwater_top', title: 'Hot water top', detected: true}],
     registers: [{name: 'measure_temperature.i8_warmwater_top', title: 'Hot water top'}]};
 // What the device would answer. Repair: Autopilot runs hot water; pairing: a new pump, Off.

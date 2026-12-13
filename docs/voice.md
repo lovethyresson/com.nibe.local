@@ -28,7 +28,7 @@ stop and parse. The maintainer chose this over a warmer and a terser rewrite (20
 |---|---|
 | Turn it off so Autopilot can work | Turn it off to enable Autopilot |
 | Reading the forecast. Takes about a minute. | Loading the forecast. This takes about a minute. |
-| Simulated plans everything and shows what it would do, while your heat pump stays as it is | Simulated previews the plan without making changes |
+| See what it would do without affecting the heat pump | Compare comfort ranges with an example day |
 | …so room-sensor control stays off | Requires room-sensor control to be off |
 | …so it reports no sensor fault | …to prevent sensor alarms |
 | The 14:00 heating is gone | Hot water 14:00 cancelled |
@@ -72,10 +72,10 @@ heat pump, menu 7.5.9.2." Owners and installers look for them on the display.
 | The machine | your heat pump | the pump, your device, the unit |
 | A Homey tile | the Heating device, the Main device | "device" for anything else |
 | The feature | Autopilot | smart heating |
-| Its modes | Autopilot · Live, Autopilot · Simulated. Use "Simulated · …" before a status line | Simulation, Test run |
+| Smart mode | Autopilot, Smart Price Adaption or Off, where supported | Offering Live or Simulated as a choice |
 | Where it's switched on | Smart mode, a step in Heating setup or Hot water setup | Smart mode setup, Heating Setup |
-| Comfort ranges | Comfort, Save, Save more | I'd rather freeze |
-| The hot water floor | The setting is "Always enough for a shower" (20 L, 40 L, 60 L). Anywhere else, call it the safety net | minimum, cushion, reserve |
+| Comfort ranges | Prioritize comfort, Balanced, Prioritize savings | Comfort, Save, Save more |
+| Hot water comfort | Explain when heating starts and when to use More hot water | A separate minimum setting or a guarantee of available litres |
 | Heating hot water | heat hot water, heating (sv värmer varmvatten, uppvärmning). "Tank" only for the physical tank: picking its model or size (2026-11-21) | charge, charging, charging run, heating the tank, laddning. Keep "boost" only for More hot water |
 | What Autopilot does to BT1 | Outdoor shift (BT1) | Shift °C, nudge |
 | Room regulation | room-sensor control | room control, room sensor regulation |

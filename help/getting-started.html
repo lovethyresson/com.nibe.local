@@ -14,15 +14,15 @@
   <div class="wrap">
     <p class="eyebrow display reveal">Get started</p>
     <h1 class="display reveal">Getting started</h1>
-    <p class="lead reveal">Turn on one setting on your heat pump, add Nibe Live, and Homey looks for it on your own network. <b>It works without a cloud account, and readings arrive in seconds.</b></p>
-    <div class="status reveal"><b>Nibe heat pump</b> · <em>Outdoor temperature 4.5 °C</em></div>
+    <p class="lead reveal">For a NIBE S-series heat pump, turn on Modbus TCP/IP and add Nibe Live in Homey. <b>You’ll need a Homey Pro on the same network.</b></p>
+    <div class="status reveal"><b>NIBE heat pump</b> · <em>Outdoor temperature 4.5 °C</em></div>
   </div>
 </header>
 
 <section class="center">
   <div class="wrap">
     <h2 class="display reveal">On your heat pump</h2>
-    <p class="lead reveal">Homey talks to your heat pump directly, so your heat pump has to allow it. You turn that on with one setting on its display.</p>
+    <p class="lead reveal">On the heat pump display, open menu 7.5.9 and turn on Modbus TCP/IP. This lets Homey read and change settings over your network.</p>
     <div class="crumbs reveal"><span>Menu 7.5.9</span><i>›</i><span>Modbus TCP/IP</span><i>›</i><span>On</span></div>
     <div class="steps">
       <div class="tile reveal"><div class="k">On your heat pump</div><h3>Update the software</h3><p>Many readings only exist on recent software. Approve a waiting update in myUplink, or use a USB stick and menu 8.1. Your settings are kept.</p></div>
@@ -35,11 +35,11 @@
 <section class="center">
   <div class="wrap">
     <h2 class="display reveal">Adding it in Homey</h2>
-    <p class="lead reveal">In Homey, add a device and pick <b>Nibe Live</b>, then <b>Nibe S-Series</b>. Pairing walks you through the rest.</p>
+    <p class="lead reveal">In Homey, add a device and pick <b>Nibe Live</b>, then <b>NIBE S-series</b>. For an F-series model, choose <b>NIBE F-series (experimental)</b> and enter your Modbus gateway details. The S-series menu instructions above don’t apply to that connection.</p>
     <div class="how">
       <div class="reveal"><div class="n">01</div><h3>Find your heat pump</h3><p>Homey searches your network and shows what it found, with the outdoor temperature so you can tell it's yours. Tap it to confirm. Nothing found? Choose <b>Enter the IP address manually</b>.</p></div>
       <div class="reveal"><div class="n">02</div><h3>Detecting features</h3><p>About half a minute of watching which values change, so the app knows what your model and accessories have.</p></div>
-      <div class="reveal"><div class="n">03</div><h3>Add devices</h3><p>Pick the parts of your heat pump you want in Homey. The ones with live data come ticked. Then <b>Add selected devices</b>.</p></div>
+      <div class="reveal"><div class="n">03</div><h3>Add devices</h3><p>Review the selected devices, complete Device setup and check <b>What gets added</b>. Tap <b>Add selected devices</b> to finish.</p></div>
     </div>
   </div>
 </section>
@@ -59,13 +59,13 @@
         </div>
       </div>
       <div class="tile s2 dark reveal">
-        <h3>Up to six devices</h3>
+        <h3>Main and the other devices</h3>
         <p>Main, Heating, Hot water, Pool, Cooling and Solar. <a href="devices.html">What each one does</a>.</p>
         <div class="big">6</div>
       </div>
       <div class="tile s6 reveal">
         <h3>Device setup</h3>
-        <p>Before the devices are created, <b>Device setup</b> asks a couple of things for the jobs you picked. In <b>Hot water setup</b>, pick your tank so the Hot water device can tell you how many litres are left. In <b>Heating setup</b>, pick Smart mode and which temperature guides your heating. <b>What gets added</b> shows what each device gets before anything is created. You'll find both setups again under Repair.</p>
+        <p>In <b>Hot water setup</b>, choose a tank to see how many litres are available. In <b>Heating setup</b>, choose how to plan heating and which temperature to use. To change either later, open the device in Homey and choose <b>Repair</b>.</p>
       </div>
     </div>
   </div>
@@ -78,7 +78,7 @@
     <div class="bento">
       <div class="tile s2 reveal">
         <h3>Right away</h3>
-        <p>Temperatures, what your heat pump is doing and every setting. Refreshed every 10 seconds.</p>
+        <p>Key readings usually refresh every 10 seconds. Other settings can take longer, especially through a gateway.</p>
         <div class="big">10 s</div>
       </div>
       <div class="tile s2 reveal">
@@ -87,8 +87,8 @@
         <div class="big">0 kWh</div>
       </div>
       <div class="tile s2 dark reveal">
-        <h3>After a month</h3>
-        <p>COP looks back over 30 days. It shows up once a little energy has been used, wobbles at first and settles over a few days.</p>
+        <h3>Over 30 days</h3>
+        <p>COP uses up to 30 days of readings. It appears once there’s enough energy data. Expect larger changes in the first few days.</p>
         <div class="big">30</div>
       </div>
     </div>

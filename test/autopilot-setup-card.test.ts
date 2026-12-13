@@ -67,11 +67,11 @@ test('learning after the start set the curve: what Autopilot did, and the day co
     const day = dayOf('2026-11-27');
     const c = card({autopilotHeatCurve: {choice: 'auto', offset: 6, start: {day, from: 3, to: 6, applied: true},
         adjusted: {from: 3, to: 6, day, at: NOW}, wrote: day, changed: day}}, learning(1, 3));
-    assert.deepEqual(c.status, {tone: 'good', text: 'Raised your heat curve +3 → +6'});
+    assert.deepEqual(c.status, {tone: 'good', text: 'Raised your heating curve +3 → +6'});
     assert.equal(c.why, 'Autopilot set the curve from your last two weeks and is now measuring how your home warms and cools. Day 1 of about 3.');
     const lowered = card({autopilotHeatCurve: {choice: 'auto', offset: 1, start: {day, from: 3, to: 1, applied: true},
         adjusted: {from: 3, to: 1, day, at: NOW}}}, learning(2, 3));
-    assert.equal(lowered.status.text, 'Lowered your heat curve +3 → +1');
+    assert.equal(lowered.status.text, 'Lowered your heating curve +3 → +1');
     // Undone: the card is learning's own again.
     const undone = card({autopilotHeatCurve: {choice: 'self', offset: 3, start: {day, from: 3, to: 6, applied: true}}}, learning(1, 3));
     assert.equal(undone.status.text, 'Day 1 of about 3');
@@ -80,7 +80,7 @@ test('learning after the start set the curve: what Autopilot did, and the day co
 test('learning with "self" and a recommendation names the value until the owner changes it', () => {
     const day = dayOf('2026-11-27');
     const told = {choice: 'self', offset: 3, start: {day, from: 3, to: 6, applied: false}};
-    assert.match(card({autopilotHeatCurve: told}, learning(1, 3)).why, /Your heat curve looks low for 22\.5 °C: about offset \+6, now \+3\.$/);
+    assert.match(card({autopilotHeatCurve: told}, learning(1, 3)).why, /Your heating curve looks low for 22\.5 °C: about offset \+6, now \+3\.$/);
     assert.doesNotMatch(card({autopilotHeatCurve: {...told, offset: 6}}, learning(1, 3)).why, /looks low/);
 });
 

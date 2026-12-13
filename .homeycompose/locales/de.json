@@ -27,7 +27,7 @@
     "not_connected": "Keine Verbindung zu Ihrer Wärmepumpe",
     "detect": {
       "title": "Funktionen werden erkannt",
-      "intro": "Verbindung zu Ihrer Wärmepumpe wird hergestellt und beobachtet, welche Werte sich ändern. Dies dauert etwa eine halbe Minute.",
+      "intro": "Die Messwerte Ihrer Wärmepumpe werden geprüft. Das dauert etwa 30 Sekunden.",
       "status": "Ihre Wärmepumpe wird geprüft",
       "failed": "Ihre Wärmepumpe lässt sich nicht lesen",
       "no_data": "Keine NIBE-Daten unter dieser Adresse. Prüfen Sie die IP-Adresse und ob Modbus TCP aktiv ist (Menü 7.5.9).",
@@ -36,7 +36,7 @@
     },
     "features": {
       "title": "Funktionen auswählen",
-      "intro": "Wählen Sie, was angezeigt wird. Angehakte Einträge haben Daten von Ihrer Wärmepumpe.",
+      "intro": "Wählen Sie aus, was dieses Gerät anzeigen soll. Homey hat die von Ihrer Wärmepumpe gemeldeten Funktionen vorausgewählt.",
       "insights_note": "Wenn Sie eine Funktion ausschalten, wird auch ihr Verlauf in Einblicke gelöscht."
     },
     "evidence": {
@@ -51,7 +51,7 @@
     },
     "devices": {
       "title": "Geräte hinzufügen",
-      "intro": "Jede Funktion Ihrer Wärmepumpe erhält ein eigenes Gerät in Homey. Angehakte Geräte haben Live-Daten.",
+      "intro": "Wählen Sie die Geräte aus, die Sie hinzufügen möchten. Homey hat Geräte mit Messwerten Ihrer Wärmepumpe vorausgewählt.",
       "add": "Ausgewählte Geräte hinzufügen",
       "detected": "Daten erkannt",
       "notdetected": "Keine Daten",
@@ -105,28 +105,28 @@
     },
     "sensors": {
       "title": "Raumfühler",
-      "intro": "Wähle die Fühler aus, die du hinzufügen möchtest.",
+      "intro": "Wählen Sie die Fühler aus, die Sie hinzufügen möchten.",
       "default_name": "Raumfühler",
       "moves_from_heating": "Wechselt von Heizung",
-      "explainer_title": "Deine Fühler bekommen eigene Geräte",
-      "explainer_intro_one": "Einer deiner Raumfühler wird auf deinem Heizungsgerät angezeigt. Fügst du ihn hier hinzu, bekommt er ein eigenes Gerät.",
-      "explainer_intro_many": "__count__ deiner Raumfühler werden auf deinem Heizungsgerät angezeigt. Fügst du sie hier hinzu, bekommt jeder ein eigenes Gerät.",
+      "explainer_title": "Ihre Fühler bekommen eigene Geräte",
+      "explainer_intro_one": "Einer Ihrer Raumfühler wird auf Ihrem Heizungsgerät angezeigt. Fügen Sie ihn hier hinzu, bekommt er ein eigenes Gerät.",
+      "explainer_intro_many": "__count__ Ihrer Raumfühler werden auf Ihrem Heizungsgerät angezeigt. Fügen Sie sie hier hinzu, bekommt jeder ein eigenes Gerät.",
       "moves": "Messwerte wechseln",
-      "moves_desc": "Die Heizung zeigt sie nach dem Neustart der App nicht mehr an. Fühler, die du nicht auswählst, bleiben.",
+      "moves_desc": "Die Heizung zeigt sie nach dem Neustart der App nicht mehr an. Fühler, die Sie nicht auswählen, bleiben.",
       "history": "Verlauf bleibt bei der Heizung",
-      "history_desc": "Insights bis heute bleiben auf dem Heizungsgerät.",
+      "history_desc": "Bisherige Messwerte finden Sie unter Einblicke beim Heizungsgerät.",
       "flows": "Flows brauchen das neue Gerät",
-      "flows_desc": "Passe Flows an, die diese Messwerte der Heizung verwenden.",
-      "no_pump_title": "Füge zuerst deine Wärmepumpe hinzu",
-      "no_pump_intro": "Raumfühler werden über deine Wärmepumpe gelesen. Füge sie mit Nibe S-Series hinzu, dann die Fühler.",
-      "not_responding_title": "Deine Wärmepumpe antwortet nicht",
-      "not_responding_intro": "Prüfe, ob sie eingeschaltet und mit deinem Netzwerk verbunden ist.",
+      "flows_desc": "Passen Sie die Flows an, die diese Messwerte der Heizung verwenden.",
+      "no_pump_title": "Fügen Sie zuerst Ihre Wärmepumpe hinzu",
+      "no_pump_intro": "Raumfühler werden über Ihre Wärmepumpe gelesen. Fügen Sie diese mit NIBE S-Serie hinzu, dann die Fühler.",
+      "not_responding_title": "Ihre Wärmepumpe antwortet nicht",
+      "not_responding_intro": "Prüfen Sie, ob sie eingeschaltet und mit Ihrem Netzwerk verbunden ist.",
       "not_responding_short": "Antwortet nicht",
       "none_title": "Keine Raumfühler gefunden",
-      "none_intro": "Verbinde einen in Menü 5.4 an deiner Wärmepumpe.",
+      "none_intro": "Verbinden Sie einen Raumfühler über Menü 5.4 an Ihrer Wärmepumpe.",
       "none_short": "Keine Raumfühler gefunden",
       "all_added_title": "Alle Raumfühler sind hinzugefügt",
-      "all_added_intro": "Jeder Raumfühler deiner Wärmepumpe hat bereits ein Gerät.",
+      "all_added_intro": "Jeder Raumfühler Ihrer Wärmepumpe hat bereits ein Gerät.",
       "all_added_short": "Alle hinzugefügt"
     }
   },
@@ -391,19 +391,19 @@
         "done": "Das Einrichten von Autopilot ist abgeschlossen.",
         "settled_short": "Ihr Haus hält __target__."
       },
-      "away_no_return": "Abwesend ist eingeschaltet. Legen Sie mit der Flow-Karte „Abwesend einschalten bis …“ eine Rückkehrzeit fest, dann ist Ihr Zuhause warm, wenn Sie zurück sind."
+      "away_no_return": "Abwesend ist aktiv. Geben Sie mit der Flow-Karte „Abwesend einschalten bis …“ Ihre Rückkehr an, damit Autopilot rechtzeitig heizen kann."
     },
     "smart": {
       "no_spa": "Ihre Wärmepumpe hat keine Smart Price Adaption.",
       "no_heating": "Zuerst das Gerät Heizung hinzufügen.",
-      "verify_first": "Schalten Sie zuerst Autopilot unter Heizung → Reparieren → Smart-Modus ein. Dabei wird geprüft, ob Ihre Wärmepumpe die Außentemperatur übernimmt.",
+      "verify_first": "Schalten Sie zuerst Autopilot unter Heizung → Reparieren → Heizung einrichten → Smart-Modus ein. Dabei wird geprüft, ob Ihre Wärmepumpe die Außentemperatur übernimmt.",
       "spa_took_over": {
         "heating": "Smart Price Adaption wurde für die Heizung eingeschaltet, daher hat Autopilot Heizung gestoppt.",
         "hotwater": "Smart Price Adaption wurde für Brauchwasser eingeschaltet, daher hat Autopilot Brauchwasser gestoppt."
       },
       "soon": "Autopilot dafür kommt bald.",
       "paired_failed": "Smart-Modus aus der Einrichtung konnte nicht übernommen werden. Schließen Sie ihn unter Reparieren ab. __reason__",
-      "no_simulated": "Für Brauchwasser gibt es den Modus Simuliert nicht. Wählen Sie Autopilot, Smart Price Adaption oder Aus."
+      "no_simulated": "Dieser Modus ist für Brauchwasser nicht verfügbar. Wählen Sie unter „Brauchwasser einrichten“ einen anderen Modus."
     },
     "widget": {
       "price": "Preis",
@@ -439,7 +439,7 @@
       "offset": "Verschiebung Außentemperatur (BT1)",
       "axis_indoor": "Innen °C",
       "axis_offset": "Verschiebung Außentemp. °C",
-      "learning": "Autopilot startet nach mindestens 5 Tagen Daten, sobald er Ihre Innentemperatur auf 0,35 °C genau vorhersagt und sein Bild Ihres Hauses 3 Tage lang stabil bleibt.",
+      "learning": "Autopilot benötigt Messwerte von fünf Tagen, einschließlich früherer Werte aus Einblicke. Die Vorhersagen müssen auf 0,35 °C genau und das Modell drei Tage stabil sein.",
       "charge_grid": "Aufheizen mit Netzstrom",
       "charge_solar": "Aufheizen mit Solarstrom",
       "axis_price": "Preis pro kWh",
@@ -475,7 +475,7 @@
       "away": "Abwesend",
       "typical": "Üblicher Tag",
       "learning": "Lernt Ihren Brauchwasserverbrauch",
-      "off": "Autopilot für Brauchwasser ist aus. Schalten Sie ihn unter Reparieren → Smart-Modus ein.",
+      "off": "Autopilot für Brauchwasser ist aus. Schalten Sie ihn unter Reparieren → Brauchwasser einrichten → Smart-Modus ein.",
       "pick": "Wählen Sie ein Brauchwasser-Gerät.",
       "away_keeps": "Autopilot hält nur Ihr Minimum warm.",
       "away_until": "Bis __until__",
@@ -695,7 +695,7 @@
     "whole_number": "Geben Sie eine ganze Zahl von __min__ bis __max__ ein."
   },
   "sensor": {
-    "stale": "Seit 30 Minuten kein Messwert von diesem Fühler. Prüfe ihn in Menü 5.4 an deiner Wärmepumpe.",
-    "invalid": "Dieser Fühler hat keinen Platz. Lösche ihn und füge ihn erneut hinzu."
+    "stale": "Seit 30 Minuten kein Messwert von diesem Fühler. Prüfen Sie ihn in Menü 5.4 an Ihrer Wärmepumpe.",
+    "invalid": "Dieser Fühler ist keinem Anschluss zugeordnet. Entfernen Sie ihn und fügen Sie ihn erneut hinzu."
   }
 }

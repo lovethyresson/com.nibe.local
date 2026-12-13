@@ -67,7 +67,7 @@
 
       <div class="tile s6 reveal">
         <h3>Comfort range</h3>
-        <p>Your thermostat still sets the temperature you want, and Autopilot keeps the house there. The comfort range says how far indoors may drift from it. Whichever range you pick, the day's average stays at your thermostat temperature. A wider range leaves more room to move heat out of expensive hours.</p>
+        <p>Your thermostat sets the target. The comfort range tells Autopilot how far it can plan to move above or below that target. The actual temperature can vary. A wider range leaves more room to move heat out of expensive hours.</p>
         <div class="tanks">
           <div class="tk"><div class="glass"><b style="height:0"></b></div><div class="v">Off</div><div class="w">No shift</div></div>
           <div class="tk def"><div class="glass"><b style="height:12%"></b></div><div class="v">±0.5 °C</div><div class="w">Prioritize comfort · default</div></div>
@@ -78,7 +78,7 @@
 
       <div class="tile s3 dark reveal">
         <h3>Away</h3>
-        <p>Away is for a holiday of a week or more. Turn on Away and the thermostat drops to your Away temperature, and Autopilot lets the house cool to it. Turn it off and it goes back to where it was. Turn it on with the Flow card <b>Turn Away on until …</b> to set the time you're back, and Autopilot has the house warm by then. Without a return time, the house warms up only after Away ends. If Autopilot runs your hot water too, the tank keeps only its minimum while you're gone.</p>
+        <p>Away is for a holiday of a week or more. Turn on Away on Main and the thermostat drops to your Away temperature, and Autopilot lets the house cool to it. Turn it off and it goes back to where it was. Turn it on with the Flow card <b>Turn Away on until …</b> to set the time you're back, and Autopilot can start warming your home before you return. Without a return time, the house warms up only after Away ends. If Autopilot runs your hot water too, the tank keeps only its minimum while you're gone.</p>
         <div class="big">17 °C</div>
         <p>The Away temperature to start with. Change it on the Heating device.</p>
       </div>
@@ -114,13 +114,13 @@
 
 <section class="center">
   <div class="wrap">
-    <h2 class="display reveal">Trying Autopilot first</h2>
-    <p class="lead reveal">Pick Autopilot, then <b>Simulated</b>. Autopilot learns, plans and fills in Autopilot now without making changes to your heat pump. When the plans look right to you, switch to <b>Live</b>.</p>
+    <h2 class="display reveal">Start with an example</h2>
+    <p class="lead reveal">Choose <b>Autopilot</b> in Heating setup. Open <b>Example day: cheap night, expensive evening</b> to compare comfort ranges without changing your heating. To continue, go back, choose a range and review the temperature sources and heating curve.</p>
     <div class="crumbs reveal"><span>Heating</span><i>›</i><span>Repair</span><i>›</i><span>Heating setup</span></div>
     <div class="steps">
       <div class="tile reveal"><div class="k">Before you start</div><h3>Room-sensor control off</h3><p>Otherwise your heat pump corrects by room temperature and undoes what Autopilot does. Autopilot holds the room temperature itself. Setup checks it.</p></div>
-      <div class="tile reveal"><div class="k">Before you start</div><h3>External outdoor sensor on</h3><p>On your heat pump's display. Setup shows the menu and waits until it works.</p></div>
-      <div class="tile reveal"><div class="k">Before you start</div><h3>One planner</h3><p>Autopilot turns off Smart Price Adaption for heating when it takes over.</p></div>
+      <div class="tile reveal"><div class="k">Before you start</div><h3>External outdoor sensor on</h3><p>Enable external BT1 in menu 7.5.9.2. The check sends an outdoor temperature to your heat pump and can briefly change price planning.</p></div>
+      <div class="tile reveal"><div class="k">Before you start</div><h3>When control starts</h3><p>In Repair, <b>Verify and start Autopilot</b> starts control straight away. During pairing, <b>Check the heat pump</b> verifies the connection. Autopilot starts when you add Heating.</p></div>
     </div>
   </div>
 </section>
@@ -128,12 +128,12 @@
 <section class="center" id="autopilot-setup">
   <div class="wrap">
     <h2 class="display reveal">Autopilot Setup</h2>
-    <p class="lead reveal">Autopilot's first weeks with your house, in three steps. The <b>Autopilot Setup</b> widget says what is happening now, whether it is going as expected, and about when it is done. The graph shows each day's average indoor temperature against your thermostat, and the dashed line the pace so far carried on to Done, so the day moves when the weather does.</p>
+    <p class="lead reveal">Add the <b>Autopilot Setup</b> widget to your dashboard to follow progress. It compares each day’s average indoor temperature with your thermostat. The dashed line estimates when setup will finish. That date can change as new readings arrive.</p>
     <p class="lead reveal">A grey dot means Autopilot is working on it. Green means on track. Orange means Autopilot needs you, and the widget says what to do.</p>
     <div class="how first-weeks">
-      <div class="reveal" id="learning"><div class="n">01</div><h3>Learning how your home heats</h3><p>Autopilot learns how quickly your house cools and how much your heat pump warms it, from the indoor, outdoor and heating readings. It needs five days of readings, or three when Homey already has readings from before, and its predictions have to hold for three days in a row. The widget counts the days. Meanwhile it holds your thermostat temperature and shifts no heat. Heating setup's Heating curve step shows what Autopilot read from your last two weeks of readings: your home's heat loss, what one curve offset step does on your heat pump, and the offset your home needs. With <b>Set it for me</b>, Autopilot sets that offset (menu 1.1.1) when you start and tells you in the Timeline. In Repair, nothing changes until you tap <b>Save changes</b>. With <b>I'll do it myself</b>, the widget shows the offset to set.</p></div>
-      <div class="reveal" id="settling"><div class="n">02</div><h3>Bringing your home to your temperature</h3><p>Your house can be up to a degree off your thermostat at first, while Autopilot takes over from your heat pump's own control. Each morning it scores yesterday's average indoor temperature. The day you start is never scored, so the widget names the morning of the first result. Two days in a row within 0.2 °C of your thermostat means settled: one good day can be luck. A day with too few readings, an Away day, or the day you set a new thermostat temperature is skipped. A day with a schedule, such as a cooler night, counts against that day's own temperatures. When you change the thermostat, the widget shows the new temperature and Autopilot brings your home there within a day. After 21 days without settling, Autopilot moves on anyway. Price shifts start when learning is done.</p></div>
-      <div class="reveal" id="curve-check"><div class="n">03</div><h3>Checking your home holds it</h3><p>The curve offset (menu 1.1.1 on your heat pump) moves the whole heat curve up or down. If your house keeps ending up too warm or too cold for the outdoor temperature, Autopilot advises a new offset. With the offset set to automatic in Heating setup, Autopilot changes it itself, at most once a month, and you can undo the change there. An offset set at the start is fine-tuned once Autopilot knows your house, without the month's wait. That can happen during Settling too. Then the settled days after the change also check it, and you go straight to Done. Otherwise the widget asks you to change it on your heat pump, then checks two days in a row on target. If the offset is unchanged after three days, or the check takes more than ten days, it moves on to Done.</p></div>
+      <div class="reveal" id="learning"><div class="n">01</div><h3>Learning how your home heats</h3><p>Autopilot uses indoor, outdoor and heating readings to learn how quickly your home warms up and cools down. It needs five days of usable readings. If Homey already has some in Insights, this can take as little as three days. While it learns, Autopilot aims for your thermostat setting without shifting heating to cheaper hours.</p></div>
+      <div class="reveal" id="settling"><div class="n">02</div><h3>Bringing your home to your temperature</h3><p>Autopilot checks yesterday’s average against your target each morning. Two days in a row within 0.2 °C count as settled. Away days, days with too few readings and days when you change the thermostat don’t count. After 21 days it moves on even if the temperature hasn’t settled.</p></div>
+      <div class="reveal" id="curve-check"><div class="n">03</div><h3>Checking your home holds it</h3><p>The curve offset in menu 1.1.1 shifts the heating curve up or down. If you already have enough readings, <b>Set it for me</b> can apply the full suggested offset when you first start. Check the proposed value before confirming. With <b>I'll do it myself</b>, you decide whether to follow the advice in the Timeline. With <b>Adjust it for me</b>, Autopilot can change the offset by up to three steps at a time after learning. You can undo the latest change in Heating setup.</p></div>
       <div class="reveal" id="done"><div class="n">✓</div><h3>Done</h3><p>The widget says Autopilot is running. Autopilot keeps holding your thermostat temperature and moving heat away from the most expensive hours, as it already did since price shifts started. It keeps learning your house the whole time. You can remove the widget.</p></div>
     </div>
     <div class="reveal" id="setup-check" style="margin-top:32px">
@@ -143,7 +143,7 @@
         <li><b>The thermostat temperature.</b> Make sure it is one your heat pump can reach. A setting far above how your home has been heated may need more than your heat pump gives.</li>
         <li><b>The indoor sensor.</b> It should be in a room you live in, away from windows, radiators, sun and other heat sources. A sensor in a cold hall or next to a stove gives Autopilot the wrong picture.</li>
         <li><b>Other heating or cooling.</b> A fireplace, an air-to-air heat pump or an open window in the same room moves the reading without Autopilot.</li>
-        <li><b>The heat curve.</b> A curve set far too low or too high can be more than Autopilot corrects on its own. Heating setup shows Autopilot's advice for menu 1.1.1.</li>
+        <li><b>The heating curve.</b> A curve set far too low or too high can be more than Autopilot corrects on its own. Heating setup shows Autopilot's advice for menu 1.1.1.</li>
       </ul>
     </div>
   </div>
@@ -166,14 +166,14 @@
   <div class="wrap">
     <h2 class="display center reveal">Good to know</h2>
     <div class="faq reveal">
-      <details><summary>How long until it does something?</summary><p>It learns your house for five days, or three if your Homey already has a few weeks of readings. Meanwhile it holds your thermostat temperature, without shifting heat. Your Homey Timeline tells you when it's done and starts moving heat away from expensive hours.</p></details>
+      <details><summary>How long until it does something?</summary><p>Learning takes at least three days with enough earlier readings, or five days or more from scratch. Meanwhile it holds your thermostat temperature, without shifting heat. Your Homey Timeline tells you when it's done and starts moving heat away from expensive hours.</p></details>
       <details><summary>Does it keep my thermostat temperature?</summary><p>Yes. Autopilot steers the house to your thermostat and moves heat around it within your comfort range. Change the thermostat and it follows. It corrects a small, steady offset slowly, over a few days.</p></details>
-      <details><summary>Will my house get cold?</summary><p>It stays within the comfort range you picked. On Comfort, that's half a degree either side of your thermostat.</p></details>
-      <details><summary>Can I pause it for a while?</summary><p>Set Comfort range to Off. Your heat pump then sees the measured outdoor temperature, and Autopilot neither shifts heat nor steers to your thermostat, until you pick a range again.</p></details>
+      <details><summary>Will my house get cold?</summary><p>With <b>Prioritize comfort</b>, Autopilot plans within half a degree of your target. Your home can drift further while the system settles or if your heat pump can’t keep up.</p></details>
+      <details><summary>Can I pause it for a while?</summary><p>On the Heating device, set <b>Comfort range</b> to <b>Off (no shift)</b>. Autopilot passes the measured outdoor temperature to your heat pump. Choose a comfort range to resume. To stop Autopilot completely, change Smart mode in Heating setup.</p></details>
       <details><summary>What does it do while my heat pump is cooling?</summary><p>It pauses, and Autopilot now says so. It picks up again when heating does.</p></details>
       <details><summary>How do I hand heating back to my heat pump?</summary><p>Set Smart mode to Off in Heating setup, under Repair on the Heating device. Then turn off the external outdoor sensor on your heat pump, in menu 7.5.9.2. Setup reminds you.</p></details>
-      <details><summary>Can I set it up while pairing?</summary><p>Yes. Heating setup asks for Smart mode first, then the indoor temperature, the checks on your heat pump and Verify. Later, it's all under Repair on the Heating device.</p></details>
-      <details><summary>Where can I see the plan?</summary><p>In the Autopilot widget on your Homey dashboard: indoor temperature, measured and expected, for the last and next twelve hours.</p></details>
+      <details><summary>Can I set it up while pairing?</summary><p>Yes. Choose Smart mode, pick a comfort range, check the readings and heating curve, then follow the instructions on your heat pump. You can revisit these choices in Heating → Repair → Heating setup.</p></details>
+      <details><summary>Where can I see the plan?</summary><p>Add <b>Day plan</b> to your Homey dashboard. For measured and predicted indoor temperatures, use <b>Heating performance</b>.</p></details>
     </div>
   </div>
 </section>

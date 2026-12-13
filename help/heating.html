@@ -19,7 +19,7 @@
   <div class="wrap">
     <p class="eyebrow display reveal">Heating</p>
     <h1 class="display reveal">The Heating device</h1>
-    <p class="lead reveal">The Heating device is a thermostat in Homey, with your heat pump's heating settings right behind it. <b>It can also use the temperature sensors you already have in Homey.</b></p>
+    <p class="lead reveal">Set your target temperature on the Heating device. <b>Use a room sensor on your heat pump or choose temperature sensors in Homey.</b></p>
     <div class="chart reveal">
       <svg class="daychart" viewBox="0 0 1000 380" role="img" aria-label="The heating curve: the colder it is outdoors, the warmer the water sent to your radiators or floor. Curve offset moves the whole curve up or down.">
 <defs><linearGradient id="pfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9f0a" stop-opacity=".32"/><stop offset="1" stop-color="#ff9f0a" stop-opacity="0"/></linearGradient></defs>
@@ -73,11 +73,11 @@
 <section class="center">
   <div class="wrap">
     <h2 class="display reveal">Using your own room sensors</h2>
-    <p class="lead reveal">Already have temperature sensors in Homey? Your heat pump can use them instead of its own. <b>Pick one room, or average several.</b></p>
+    <p class="lead reveal">Follow these steps if your heat pump controls the room temperature. <b>Using <a href="autopilot-heating.html">Autopilot for heating</a>?</b> Choose your sensors in Heating setup and leave room-sensor control off on the heat pump.</p>
     <div class="crumbs reveal"><span>Heating</span><i>›</i><span>Repair</span><i>›</i><span>Heating setup</span></div>
     <div class="steps">
       <div class="tile reveal"><div class="k">In Homey</div><h3>Pick your sensors</h3><p>Choose <b>Use your own Homey temperature sensors</b>. Search by name, room or device type. Pick one or several. Each counts equally.</p></div>
-      <div class="tile reveal"><div class="k">On your heat pump</div><h3>Turn on the external sensor</h3><p>Setup lists the menus. Turn on the external room sensor (BT50) in menu 7.5.9.2, give it your heating zone in menu 1.3.3 / 1.3.4, and let it control the heating.</p></div>
+      <div class="tile reveal"><div class="k">On your heat pump</div><h3>Turn on the external sensor</h3><p>Setup lists the menus. Turn on the external room sensor (BT50) in menu 7.5.9.2, assign it to your heating zone in menus 1.3.3 and 1.3.4, then let it control heating.</p></div>
       <div class="tile reveal"><div class="k">In Homey</div><h3>Verify settings</h3><p>Homey starts sending the temperature and checks that your heat pump got it. Then <b>Save changes</b>. Sending continues after you close Repair.</p></div>
     </div>
   </div>
@@ -107,7 +107,7 @@
 <section class="center">
   <div class="wrap">
     <h2 class="display reveal">Outdoor temperature from a Flow</h2>
-    <p class="lead reveal"><b>Set outdoor temperature BT1 to …</b> sends your heat pump an outdoor temperature from Homey, in place of its own outdoor sensor. It's for people who want to experiment.</p>
+    <p class="lead reveal"><b>Set outdoor temperature BT1 to …</b> sends your heat pump an outdoor temperature from Homey, in place of its own outdoor sensor. Each run of the Flow sends one reading. Check whether another Flow or Autopilot already controls BT1 before using this card.</p>
     <div class="status reveal">Set outdoor temperature BT1 to 4.5 °C</div>
     <div class="steps">
       <div class="tile reveal"><div class="k">First</div><h3>Turn on external BT1</h3><p>Turn on <b>Outdoor temperature (BT1)</b> in menu 7.5.9.2 on your heat pump. Modbus alone isn't enough.</p></div>
@@ -127,7 +127,7 @@
       <details><summary>How do I go back to my heat pump's own sensor?</summary><p>On your heat pump, make your original sensor control the zone again and turn off the external room sensor. Then choose <b>Use your heat pump’s own temperature sensor</b> in Heating setup. Homey checks before it stops sending.</p></details>
       <details><summary>Will it work on my heat pump?</summary><p>It needs a heat pump and software that support an external room sensor. It has been confirmed on an S1155. Menus can be named or numbered differently on other models.</p></details>
       <details><summary>I use Autopilot. Are my sensors sent to my heat pump?</summary><p>Only if your heat pump has an external room sensor (BT50) turned on. The room temperature is then sent as BT50 to prevent sensor alarms. Room-sensor control must be off, so your heat pump only shows the temperature, and Autopilot keeps it at your thermostat.</p></details>
-      <details><summary>Heating setup asks about Smart mode.</summary><p>Smart mode decides who moves heating to cheaper hours: Autopilot, Smart Price Adaption or Off. It comes first, because Autopilot asks for the indoor temperature its own way, and never uses the external room sensor. See <a href="autopilot-heating.html">Autopilot for heating</a>.</p></details>
+      <details><summary>Heating setup asks about Smart mode.</summary><p>Smart mode decides who plans your heating. Choose Autopilot, Smart Price Adaption or Off. If you choose <a href="autopilot-heating.html">Autopilot</a>, it reads the indoor temperature and controls heating through the outdoor temperature sent to BT1.</p></details>
     </div>
   </div>
 </section>

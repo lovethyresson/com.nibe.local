@@ -395,7 +395,7 @@ test('Repair with Autopilot on opens on the summary; a change there saves at onc
     // Comfort from its row saves now and returns to the summary.
     (f.win.document.querySelectorAll('.hw-row button')[2] as any).click();
     assert.equal(steps(f), null, 'no steps from a row');
-    f.click(sm.range_save_some); f.click(sm.save_now.replace('__name__', sm.hw_row_comfort)); await ticks();
+    f.click(sm.range_save_some); f.click(sm.save); await ticks();
     assert.deepEqual(sent(f).map((e: any) => [e.name, e.data.value]), [['hotwater_comfort', 'save_some']]);
     assert.equal(heading(f), sm.hw_title);
     assert.ok(f.win.document.querySelector('[role=status]').textContent.includes(sm.range_save_some));
@@ -541,16 +541,16 @@ test('Heating Repair saves only the range and previews a curve adjustment before
     changes()[2].click();
     f.click(sm.range_comfortable);
     assert.ok(body(f).includes('20.5–21.5 °C'));
-    f.click(sm.save_now.replace('__name__', sm.row_range)); await ticks();
+    f.click(sm.save); await ticks();
     assert.equal(f.emitted.filter(e => e.name === 'heating_range').length, 1);
     assert.ok(f.win.document.querySelector('[role=status]').textContent.includes('20.5–21.5 °C'));
     changes()[3].click(); await ticks();
     const details = f.win.document.querySelector('details.cv-details');
     assert.equal(details.open, false);
     assert.ok(details.textContent.includes(sm.curve_fact_history));
-    assert.equal(button(f, sm.save_now.replace('__name__', sm.row_curve)).disabled, false);
+    assert.equal(button(f, sm.save).disabled, false);
     f.win.document.querySelector('input[name=ap-curve][value=auto]').click();
-    f.click(sm.save_now.replace('__name__', sm.row_curve)); await ticks();
+    f.click(sm.save); await ticks();
     assert.ok(body(f).includes(sm.saved_curve.replace('__from__', '+3').replace('__to__', '+7')));
     assert.equal(f.emitted.some(e => e.name === 'heating_curve'), false);
     f.click(sm.save); await ticks();
@@ -595,7 +595,7 @@ test('Heating setup shares Solar with hot water: a Home settings group, marked s
     const picture = f.win.document.querySelector('.solar-picture').textContent;
     assert.ok(picture.includes(s.smart.solar_hotwater) && picture.includes(s.smart.group_heating));
     // Solar saves at once.
-    f.click(sm.save_now.replace('__name__', sm.hw_row_solar)); await tick(); await tick();
+    f.click(sm.save); await tick(); await tick();
     assert.ok(f.emitted.some((e: any) => e.name === 'solar_save' && e.data.live === true && e.data.forecast === false));
     f.dom.window.close();
 });
@@ -805,7 +805,7 @@ test('Returning to Hot water opens the active plan and keeps unrelated feature e
     f.click('Continue'); await ticks();
     assert.equal(heading(f), sm.hw_title);
     f.win.document.querySelectorAll('.hw-row button')[2].click();
-    f.click(sm.range_comfortable); f.click(sm.save_now.replace('__name__', sm.hw_row_comfort)); await ticks();
+    f.click(sm.range_comfortable); f.click(sm.save); await ticks();
     assert.equal(sent(f).length, 1);
     f.click(english.pair.setup.review_changes); await tick();
     assert.ok(f.emitted.some(e => e.name === 'preview_changes'));

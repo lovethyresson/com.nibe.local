@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Something looks wrong? · Nibe Live</title>
+<title>Troubleshooting · Nibe Live</title>
 <meta name="description" content="Short answers to the questions Nibe Live owners ask most, from connection trouble to blank values and failed Flows.">
 <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -13,8 +13,8 @@
 <header class="hero center">
   <div class="wrap">
     <p class="eyebrow display reveal">Questions</p>
-    <h1 class="display reveal">Something looks wrong?</h1>
-    <p class="lead reveal">The questions owners ask most, answered in a few lines.</p>
+    <h1 class="display reveal">What went wrong?</h1>
+    <p class="lead reveal">Find the message or reading you see in Homey, then check what to do next.</p>
     <div class="status reveal">Can't reach your heat pump at 192.168.1.40 · <em>Retrying on its own</em></div>
   </div>
 </header>
@@ -24,8 +24,8 @@
     <h2 class="display center reveal">Connection</h2>
     <div class="faq reveal">
       <details><summary>“Can't reach your heat pump”</summary><p>Nothing answered at your heat pump's address. Usually your router gave it a new IP address, or it dropped off the network. Wi-Fi is the most common cause. Nibe Live keeps retrying, and after three minutes it searches your network. If it finds exactly one heat pump of the same model, it moves your devices there and lets you know. If it finds more than one, it changes nothing.</p><p>To stop it happening again, reserve an IP address for your heat pump in your router. To change the address yourself, edit <b>IP address</b> in the settings of any one of its devices. The others follow.</p></details>
-      <details><summary>“Refused the connection”</summary><p>Something is at that address, but Modbus TCP is turned off. Turn it on in menu 7.5.9 on your heat pump.</p></details>
-      <details><summary>“Answers, but returns no NIBE data”</summary><p>Something at that address replies, but it isn't your heat pump. Check the IP address is your heat pump's own, and that Modbus TCP is on in menu 7.5.9.</p></details>
+      <details><summary>“Refused the connection”</summary><p>Check the IP address first. On an S-series heat pump, check that Modbus TCP/IP is on in menu 7.5.9. For an F-series gateway, check the configured port.</p></details>
+      <details><summary>“Answers, but returns no NIBE data”</summary><p>A device replied at that address, but Homey couldn’t read heat pump data. Check the address and the Modbus settings on your heat pump or gateway.</p></details>
       <details><summary>Pairing didn't find my heat pump.</summary><p>Your heat pump doesn't announce itself, so Nibe Live looks for it on your Homey's network. That only works when Modbus TCP is on (menu 7.5.9) and Homey is on the same network. If it still isn't found, type the IP address in. That always works.</p></details>
       <details><summary>Can I keep using myUplink?</summary><p>Yes. myUplink works through NIBE's cloud and doesn't get in Nibe Live's way. What can clash is another app talking to your heat pump over Modbus at the same time, so if you're moving over from one, turn it off.</p></details>
     </div>
@@ -51,7 +51,7 @@
     <h2 class="display center reveal">Hot water</h2>
     <div class="faq reveal">
       <details><summary>Hot water available says 0 L, but the tank isn't empty.</summary><p>That's correct. It counts water you could still shower in at 40 °C. Once the hottest water in the tank is below that, there's none, even though the tank is full of lukewarm water.</p></details>
-      <details><summary>Hot water available is missing.</summary><p>Pick your tank first: Hot water device, Repair, Hot water setup. Without a tank there's no estimate.</p></details>
+      <details><summary>Hot water available is missing.</summary><p>Open <b>Hot water → Repair → Hot water setup</b> and choose your tank. If you’ve already done that, check that your heat pump is reporting tank temperatures.</p></details>
       <details><summary>A boost heated past my stop temperature, or stopped short.</summary><p>A boost heats to <b>Hot water stop (Large)</b>, whatever mode you usually use. If it stops well short, the immersion heater probably isn't allowed to help. The <a href="hot-water.html">Hot water page</a> explains both.</p></details>
     </div>
   </div>

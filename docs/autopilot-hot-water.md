@@ -421,13 +421,9 @@ The design as first written:
 
 - **Hot water device:** "Autopilot": the next planned charge, its target and why ("Next
   charge 13:15 to 52 °C · Cheapest hours"), what is heating the tank now, or what it waits for
-  (learning, prices). Prefixed "Simulation:" in a simulation. The Smart mode is the on/off.
-  **Naming (2026-11-14):** the Smart mode the code calls `test` is shown to owners as
-  **Simulation** (it was "Test run"); older entries below keep the name they had then.
-- **Settings (moved 2026-11-14):** none in the device settings. **Since 2026-12-10** there is no
-  minimum to set (it was "Always enough for a shower", 20 / 40 / 60 L, `autopilotReserve`): each
-  comfort carries its own, 40 L under Prioritize comfort and Balanced, none under Prioritize savings
-  (`COMFORT_RULES`). Hot water has no Simulated mode any more: a stored hot water `test` reads as
+  (learning, prices). Choose Smart mode in Hot water setup.
+- **Comfort** determines the minimum used by the planner. Prioritize comfort and Balanced use
+  40 L. Prioritize savings has no minimum (`COMFORT_RULES`). A stored hot water `test` reads as
   Off and `chooseSmartMode('test')` is refused. Setup (`assets/pair/setup.js`, `hw*`): Smart mode,
   then for Autopilot the tank, the household and the comfort as "Step n of 5", and a Review that
   saves it all with Turn on Autopilot. Legionella (65 °C or the owner's own) and solar (on for

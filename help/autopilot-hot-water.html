@@ -75,9 +75,9 @@
         <h3>Hot water comfort</h3>
         <p>Choose what happens when you use more than usual.</p>
         <div class="tanks">
-          <div class="tk"><div class="glass"><b style="height:40%"></b></div><div class="v">Prioritize comfort</div><div class="w">Heats right away when hot water runs low, so it never runs out</div></div>
+          <div class="tk"><div class="glass"><b style="height:40%"></b></div><div class="v">Prioritize comfort</div><div class="w">Starts heating as soon as hot water runs low, even during expensive hours</div></div>
           <div class="tk def"><div class="glass"><b style="height:40%"></b></div><div class="v">Balanced</div><div class="w">Heats more only if you're expected to use more before the next planned heating</div></div>
-          <div class="tk"><div class="glass"><b style="height:0"></b></div><div class="v">Prioritize savings</div><div class="w">Always assumes your plan is correct. May require manual hot water top-ups</div></div>
+          <div class="tk"><div class="glass"><b style="height:0"></b></div><div class="v">Prioritize savings</div><div class="w">Follows the plan even if you use more than usual. Use More hot water if you need extra</div></div>
         </div>
       </div>
 
@@ -120,9 +120,9 @@
 <section id="legionella">
   <div class="wrap">
     <h2 class="display center reveal">Legionella</h2>
-    <p class="lead center reveal">Your heat pump normally heats hot water extra hot every few days to kill legionella bacteria. While Autopilot runs live, it turns that periodic hot water off and does the run itself, in the cheapest two hours before it's due.</p>
+    <p class="lead center reveal">While Autopilot manages hot water, it takes over the periodic heating cycle from your heat pump. It looks for the cheapest two hours before the cycle is due.</p>
     <div class="faq reveal">
-      <details><summary>How hot?</summary><p>You pick it in Hot water setup: your heat pump's own setting, 65 °C (recommended), or your own from 55 to 70 °C.</p></details>
+      <details><summary>How hot?</summary><p>Open <b>Legionella</b> in Hot water setup. The app shows 65 °C as the default. Choose <b>Your own</b> to enter a value from 55 to 70 °C.</p></details>
       <details><summary>How often?</summary><p>As often as your heat pump's own setting, or every 14 days if it can't be read. Heating that reaches the temperature anyway counts, and the count starts again.</p></details>
       <details><summary>What if the water doesn't get that hot?</summary><p>Autopilot runs it once each time it's due. If the water still isn't that hot a day after it's due, your heat pump's own periodic hot water comes back on and you get a notice. Autopilot turns it off again once the water reaches the temperature.</p></details>
       <details><summary>What happens when I turn Autopilot off?</summary><p>Periodic hot water goes back to how you had it.</p></details>
@@ -148,10 +148,10 @@
 <section class="center">
   <div class="wrap">
     <h2 class="display reveal">Turning Autopilot on</h2>
-    <p class="lead reveal">Pick Autopilot, then your tank, your household and your comfort. Review shows it all before <b>Turn on Autopilot</b>.</p>
+    <p class="lead reveal">Choose Autopilot, your tank, your household routine and a comfort level. On <b>Review</b>, tap a row to change it. In Repair, <b>Turn on Autopilot</b> applies the settings immediately. During pairing, Autopilot starts when you add the device.</p>
     <div class="crumbs reveal"><span>Hot water</span><i>›</i><span>Repair</span><i>›</i><span>Hot water setup</span></div>
     <div class="steps">
-      <div class="tile reveal"><div class="k">Before you start</div><h3>Hourly prices</h3><p>Set up in Homey Energy. With a fixed price, there's nothing to plan around.</p></div>
+      <div class="tile reveal"><div class="k">Before you start</div><h3>Hourly prices</h3><p>Set up in Homey Energy. With a fixed price, moving heating to another hour won’t reduce the price per kWh.</p></div>
       <div class="tile reveal"><div class="k">Before you start</div><h3>Your tank</h3><p>Hot water setup asks for it after Smart mode, so Autopilot knows how many litres you have.</p></div>
       <div class="tile reveal"><div class="k">Before you start</div><h3>One planner</h3><p>Choosing Autopilot turns Smart Price Adaption off for hot water, so only one plans hot water.</p></div>
     </div>
@@ -165,7 +165,7 @@
       <details><summary>Can my heat pump still heat hot water on its own?</summary><p>Yes. If hot water gets too cold, your heat pump heats it itself, exactly as it would without Autopilot.</p></details>
       <details><summary>Can I stop heating halfway?</summary><p>Not really. Once heating starts, it runs to the planned temperature.</p></details>
       <details><summary>How often does it start heating?</summary><p>At most four times a day, so the compressor doesn't start more than it needs to.</p></details>
-      <details><summary>Going on holiday?</summary><p>Away is for a week or more. Set the day type to Away before you leave. Autopilot stops planning for showers and only keeps the minimum warm until you're back.</p></details>
+      <details><summary>Going on holiday?</summary><p>For trips of a week or more, turn on <b>Away</b> on Main. Autopilot stops planning for showers. Use the <b>Turn Away on until …</b> Flow card to set your return time.</p></details>
       <details><summary>I have Flows that turn on More hot water.</summary><p>They'll heat hot water outside Autopilot's plan. Turn them off, or keep them for notifications.</p></details>
       <details><summary>How are savings counted?</summary><p>Hot water has no learning phase, so savings count from Autopilot's first whole day. The starting point is how your heat pump heated hot water before Autopilot, from up to two weeks of earlier readings in Homey: the electricity per litre and how it paid compared with each day's average price. If Homey has none, for example right after pairing, the day's average price stands in. Each day, the hot water you used is priced that way, and the saving is that minus what Autopilot actually paid. Whole days only. The widget shows this year so far, and the rest of the year at the same pace. More in <a href="autopilot-heating.html#savings">How savings are counted</a>.</p></details>
       <details><summary>Where's the plan for today?</summary><p>In your Homey Timeline each morning, and in the Autopilot widget, which shows prices and planned heating at a glance.</p></details>

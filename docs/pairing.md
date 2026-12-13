@@ -9,7 +9,7 @@ Last verified against the code: **1.6.1**.
 
 ```mermaid
 flowchart TD
-    A["Add device → Nibe S-Series"] --> A1["Update your heat pump first<br/>firmware step, since 1.4.5"]
+    A["Add device → NIBE S-series"] --> A1["Update your heat pump first<br/>firmware step, since 1.4.5"]
     A1 --> B{"Find the pump"}
     B -- "autodetect" --> B1["Sweep the Homey's subnet for port 502 (up to a /22, larger ones clamped to its /24)<br/>verify each responder by reading input register 1"]
     B -- "manual" --> B2["IP typed by hand"]
@@ -22,7 +22,7 @@ flowchart TD
     F --> G["Recommend feature groups (opt-in registers do not count)<br/>moved → moving · sane value → plausible · silent → unsupported"]
     G --> H["Choose devices & features<br/>groups pre-checked from the recommendation"]
     H --> I["Capabilities that read nothing are unticked<br/>as per-capability overrides<br/>opt-in registers that read keep their explicit on"]
-    I --> I1["Device Setup: Heating Setup, Hot Water Setup<br/>then review, with the analytics consent box"]
+    I --> I1["Device setup: Heating setup, Hot water setup<br/>then review, with the analytics consent box"]
     I1 --> J["Create one device per role<br/>capabilities + store.selection"]
     J --> K["selection = groups + overrides + addresses"]
 ```
@@ -258,35 +258,35 @@ From 1.2.1, detection through an existing connection uses the shared wire queue 
 same sensor-choice detail as initial pairing. Leaving detection cancels its remaining reads;
 completed detection results remain available for the selection step.
 
-## Heating Setup as one flow (Autopilot branch, 2026-11-12)
+## Smart mode in pairing and Repair
 
-In Repair on a Heating device whose model has Autopilot, Heating Setup and Smart mode are one
-flow rather than two sections, because each step depends on the one before: the thermostat zone,
-then the indoor temperature (pump sensor or Homey sensors), then who steers heating (Smart mode:
-Autopilot, test run, Smart price adaption or Off), then **one pump checklist for that combination**
-and one Verify. The checklist used to come in two halves that could contradict each other: the
-indoor setup said "Use BT50 for heating" while Autopilot needs room-sensor control off. Now
-room-sensor control is required off for Autopilot and optional otherwise; BT50 steps appear only
-when Homey sensors are being started; BT1 and Modbus steps only when Autopilot still has to be
-verified. Verify starts the indoor feed first (if pending), then verifies BT1 or saves the mode.
-Later visits open on a summary with a Change link per step. Pairing is unchanged (no device yet,
-so no Smart mode). Hot water keeps Smart mode as its own Repair section.
+**Heating setup** and **Hot water setup** each contain their own Smart mode choice.
+The available planners depend on the heat pump. Older Heating installations can still report
+the stored `test` state. Setup displays that state without offering it as a new choice.
 
-## Device Setup and Homey indoor sensors (1.3.0)
+For Autopilot heating, the owner chooses a planner and comfort range, reviews the temperature
+sources and heating curve, then checks the heat pump. Viewing the example day sends no readings.
+The BT1 check does send a temperature and can temporarily change price planning. Pairing stages
+Autopilot until the device is added. In Repair, **Verify and start Autopilot** applies it immediately.
+Room-sensor control must be off for Autopilot. When the heat pump controls heating, the BT50
+checklist instead guides the owner through zone assignment and room-sensor control.
 
-Device/features selection now opens a shared Device Setup overview. Heating Setup contains the
-NIBE source choices and Homey sensor selection; Hot Water Setup uses the existing tank catalogue,
-custom capacity and no-estimate option. Sections remain mounted in a hidden parking area while
-navigating, so Back preserves the actual field state. Pairing ends with a final creation review and analytics consent. Repair saves directly from
-Device Setup with **Save changes**. Manual BT50 activation in Repair is a separate explicit
-commit because an established feed must outlive the wizard.
+For Autopilot hot water, setup collects the tank, household routine and comfort choice.
+Review also offers the periodic heating settings and, where available, solar settings.
+In Repair, **Turn on Autopilot** applies these choices. Later visits show the current settings.
+Tap a row to edit it. A section’s **Save** takes effect without waiting for the final feature review.
+
+## Device setup and Homey indoor sensors
+
+Device and feature selection lead to **Device setup**. The final review shows the devices
+to add or the feature changes to save. A verified temperature feed continues after Repair closes.
 
 Homey sensor selection is search-first, with Show all, room/type filters, selected chips and pages
 of eight. Room paths preserve Homey's hierarchy and sibling sortIndex. Device and capability IDs
 are stored; names are display-only. The standard Celsius temperature capability and its sub-
 capabilities are accepted; Nibe Live outputs and explicit non-Celsius units are excluded.
 
-Pairing stores `indoorSensors` with state `pending`; it never sends a temperature. The created
+Pairing stores the BT50 selection in `indoorSensors` with state `pending`. It leaves the BT50 feed off. The created
 Heating device shows a warning directing the user to Repair. Repair verifies input 5986 is enabled,
 validates every selected reading, persists an active owner before the first write, then writes
 holding 5987 and checks effective input 26. The UI separately requires confirmation of zone control.
