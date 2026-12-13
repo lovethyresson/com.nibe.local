@@ -7,7 +7,6 @@ import {IndoorConfig, averageSensors, cleanIndoorConfig, readOnlyIndoorConfig, s
 import {Controls, AutopilotCollector, LOCATION_SETTING, OUTDOOR_SENSOR_SETTING} from './autopilot/collector';
 import {BACKFILL_FIELDS, BackfillField, LogSource, anyLogRead, backfillSources, fetchHeatingInsights} from './autopilot/heating-insights';
 import {appendLine, newHistoryFileName, trimLines} from './autopilot/store-file';
-import {nameRunLog} from './run-log'; // TEMP(run log)
 import {DEFAULT_BASE_C, seasonCurve} from './autopilot/season';
 import {priceHistoryFor} from './gateway-price-history';
 import {weatherFor} from './gateway-weather';
@@ -2157,7 +2156,6 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         // API (`homey api apps get-app-setting`); a device store is not readable from outside.
         this.homey.settings.unset(`smartHistoryFile.${this.getData().id}`);
         this.homey.settings.set(`autopilotHistoryFile.${this.getData().id}`, file);
-        nameRunLog(file); // TEMP(run log)
         this.autopilot = new AutopilotCollector(this.homey, file, (...args) => this.log(...args));
         this.autopilot.onFit = () => { this.afterFit().catch(this.error); };
         await this.autopilot.start();

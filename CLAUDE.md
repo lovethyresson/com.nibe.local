@@ -26,6 +26,11 @@ cumulative energy consumption added. Homey SDK v3, written in TypeScript.
   and `homey login`). Tests cover the logic; anything about a *real* pump's register behaviour still has to be
   verified against hardware.
 - `homey app validate` — validate `app.json`/compose files before publishing.
+- **Dev logging** (`lib/dev-syslog.ts`): a build installed with the Homey CLI sends every log line by
+  UDP to the syslog server in the app setting `run_log_syslog` (`host:port`; set it with
+  `homey api apps set-app-setting --id com.nibe.local --name run_log_syslog --value <host:port>`).
+  Store installs never send: the app checks its own origin (`devkit_*`) at start. The maintainer's
+  server writes `/volume2/apps/syslog-dev/log/nibe/<date>.jsonl` on rundabullen.
 
 `npm run lint` fails repo-wide on pre-existing style (the codebase is 4-space, `eslint-config-athom` wants 2);
 untouched files fail identically, so it is not a useful signal on a change. That is why CI

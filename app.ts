@@ -7,7 +7,7 @@ import {DAY_TYPE_SETTING, awayOn, readDayType} from './lib/autopilot/day-type';
 import {AWAY_DEFAULT_C, AWAY_UNTIL_SETTING, readAwayUntil} from './lib/autopilot/away';
 import {rangeFacts} from './lib/autopilot/live';
 import {readInsightsWindow} from './lib/carnot-insights';
-import {startRunLog} from './lib/run-log'; // TEMP(run log)
+import {startDevSyslog} from './lib/dev-syslog';
 import {startMemProbe} from './lib/mem-probe'; // TEMP(mem)
 
 /** Each range's band (°C each side of the thermostat), from the live limits. */
@@ -21,7 +21,7 @@ const STARTING_S = 120;
 class NibeApp extends Homey.App {
 
   async onInit() {
-    startRunLog(this.homey); // TEMP(run log): first, so every line after it is kept
+    startDevSyslog(this.homey); // first, so every line after it reaches dev logging
     startMemProbe(this.homey); // TEMP(mem)
     // A rejected promise nobody awaited is otherwise invisible here: Homey's app host doesn't
     // print one, so the only symptom is a device that quietly stopped updating. Everything that

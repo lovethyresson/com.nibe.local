@@ -26,13 +26,10 @@ the hourly check reads live only in that process's stdout, saved to a scratchpad
 1. **Install, don't run.** `homey app install` from the worktree. The app then lives on the Homey on
    its own: it survives this Mac sleeping, the session ending and app restarts. One Athom call per
    install, none while it runs.
-2. **The app writes its own run log** to `/userdata` (TEMP(run log)), like the tank trace: every
-   `log`/`error` line from the app, drivers and devices, one JSON line each with the time. Past
-   4 MB the file is renamed to `.run.jsonl.1` (never read back: the hourly read-and-rewrite trim
-   took the heap to 78 MB, 12 Dec). Served at
-   `http://10.136.1.16/app/com.nibe.local/userdata/smart-484fe62fa64818af06e56689.run.jsonl` (beside the
-   Heating history file, built 2026-12-10, `lib/run-log.ts`), so the checks read it
-   over the LAN with curl: no CLI, no cloud, nothing on this Mac has to stay running.
+2. **The app's log goes to the NAS syslog** (dev logging, `lib/dev-syslog.ts`, only on a build
+   installed with the Homey CLI, 13 Dec): one JSON line per log line in
+   `/volume2/apps/syslog-dev/log/nibe/YYYY-MM-DD.jsonl` on rundabullen, read with ssh. Nothing is
+   kept on the Homey: the old `/userdata` run log (10–13 Dec) took the heap to 78 MB on 12 Dec.
 3. **Check scripts in the repo**, not the scratchpad: `daymeans.mts` and `lastslots.mts` into `dev/`,
    downloads into `~/nibe-logs/` (outside /tmp). The hourly prompt points at those.
 4. **A guard on 429s:** the check lists user launchd jobs and cron entries and greps their scripts
@@ -469,14 +466,6 @@ listed here. The first TEMP(mem) probe went in 0624c39; a second, below, came ba
 - [ ] **TEMP(mem)**, added 2026-12-11 (`lib/mem-probe.ts`, started in `app.ts` `onInit`): heap once a
   minute and Homey's memory figure for the app every 5 minutes, to catch what stops the app with no
   error (three stops on 11 Dec). Delete the file and its two lines in `app.ts`.
-- [ ] **TEMP(run log)**, added 2026-12-10 (`lib/run-log.ts`, started in `app.ts` `onInit`, named in
-  `lib/device.ts` `startAutopilotHistory`): tees every log line into `smart-<hex>.run.jsonl` in
-  /userdata, rotated to `.run.jsonl.1` past 4 MB, and by UDP to the syslog server in the app setting
-  `run_log_syslog` (the `syslog` app in containarr on rundabullen, files in
-  `/volume2/apps/syslog-dev/log/nibe/`). Before release: delete the file and its two calls; on the
-  Homey unset the setting (`homey api apps unset-app-setting --id com.nibe.local --name run_log_syslog`)
-  and delete both `.run.jsonl` files; on rundabullen delete the `syslog` app in containarr and
-  `/volume2/apps/syslog-dev`.
 - [ ] **TEMP(hw trial)**, added 2026-11-30, a mode trial since 2026-12-10 (`lib/autopilot/hotwater-trial.ts`,
   wired in `lib/autopilot/hotwater-shadow.ts` at `comfortNow`, `shadowsOf`, `trialOn`, `modeShadow` and
   the line's `shadows`/`shadowMs`): with the app setting `autopilotHotwaterTrial` (any value, set by
