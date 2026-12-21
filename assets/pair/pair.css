@@ -367,7 +367,26 @@ body {
     border-top: 1px solid rgba(128, 128, 128, 0.3);
 }
 
+.consent summary {
+    cursor: pointer;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding-block: 12px;
+}
+.consent .register-desc {
+    line-height: 1.45;
+    margin: 0;
+    opacity: 1;
+}
+.consent-label input {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+}
 .consent-label {
+    cursor: pointer;
+    min-height: 44px;
     display: flex;
     align-items: center;
     gap: 0.5em;

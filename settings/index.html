@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,11 +7,21 @@
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
            margin: 0; padding: 16px; color: #1a1a1a; background: #f5f5f7; }
-    h1 { font-size: 20px; margin: 0 0 4px; }
+    main { max-width: 40rem; margin: auto; overflow-wrap: anywhere; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    header a { display: flex; align-items: center; min-height: 44px; font-size: 14px; }
+    h1, .privacy h2 { font-size: 20px; margin: 0; }
+    .privacy { margin-top: 24px; padding-top: 20px; border-top: 1px solid #80808050; }
+    .privacy strong { font-weight: 500; }
+    .privacy input { flex: none; width: 20px; height: 20px; margin: 0; }
+    .history-help { font-size: 14px; line-height: 1.5; }
+    .history-help summary { padding: 12px 0; min-height: 44px; box-sizing: border-box; cursor: pointer; }
+    .history-help p { margin: 0; text-align: left; }
+    [hidden] { display: none !important; }
     .lead { color: #666; font-size: 13px; margin: 0 0 16px; line-height: 1.45; }
     .privacy label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
-    .privacy input { width: 20px; height: 20px; }
-    .empty { background: #fff; border-radius: 10px; padding: 24px 16px; text-align: center;
+
+    .empty { background: #fff; border-radius: 10px; padding: 20px 16px 8px; text-align: center;
              color: #60636b; font-size: 14px; }
     .alarm { background: #fff; border-radius: 10px; margin-bottom: 8px; overflow: hidden;
              box-shadow: 0 1px 2px rgba(0,0,0,.06); }
@@ -33,8 +43,7 @@
     .orig { margin-top: 10px; }
     .orig summary { font-size: 13px; color: #d81e28; cursor: pointer; }
     .orig .advice { margin-top: 8px; }
-    a { color: #d81e28; }
-    .foot { margin-top: 16px; font-size: 12px; color: #60636b; line-height: 1.5; }
+    .history-help summary, a { color: #d81e28; }
     .btn { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 8px 14px;
            font-size: 13px; cursor: pointer; }
     .btn:hover { background: #fafafa; }
@@ -51,57 +60,72 @@
       .alarm, .empty, .btn { color: inherit; background: #23242d; border-color: #454650; }
       .head:hover, .btn:hover { background: #30313b; }
       .body { border-color: #454650; }
-      .lead, .meta, .none, .foot, .body h2 { color: #c5c6cf; }
-      .orig summary, a { color: #ff9a9f; }
+      .lead, .meta, .none, .body h2 { color: #c5c6cf; }
+      .orig summary, .history-help summary, a { color: #ff9a9f; }
     }
   </style>
 </head>
 <body>
-  <section class="privacy">
+<main>
+  <header>
+    <h1 id="h-title" tabindex="-1">Alarms</h1>
+    <a id="privacy-link" href="#privacy"></a>
+  </header>
+  <p class="lead" id="h-lead" hidden></p>
+  <div id="list" aria-live="polite"></div>
+  <div class="empty" id="empty" hidden>
+    <strong id="empty-message"></strong>
+    <details class="history-help">
+      <summary id="history-label"></summary>
+      <p id="history-detail"></p>
+    </details>
+  </div>
+  <button type="button" class="btn" id="clear" style="display:none"></button>
+
+  <section class="privacy" id="privacy" aria-labelledby="privacy-title" tabindex="-1">
+    <h2 id="privacy-title"></h2>
     <label><input id="consent" type="checkbox" disabled aria-describedby="privacy-detail"> <strong id="privacy-label"></strong></label>
     <p class="lead" id="privacy-detail"></p>
   </section>
-
-  <h1 id="h-title">Alarms</h1>
-  <p class="lead" id="h-lead"></p>
-
-  <div id="list" aria-live="polite"></div>
-
-  <p class="foot" id="foot"></p>
-  <button class="btn" id="clear" style="display:none"></button>
-
+</main>
 
 <script type="text/javascript">
   // Strings kept here (not in the app locales) because a settings page is plain HTML served
   // outside Homey's i18n pipeline; it only knows the language Homey passes to onHomeyReady.
   var T = {
     en: { title: 'Alarms', lead: 'Alarms reported by your Nibe heat pump, newest first. Tap one for the cause and what to do about it.',
-          empty: 'No alarms recorded. This log is kept by the app while it runs — the pump only exposes its <em>current</em> alarm over Modbus, so anything before the app was installed is not shown. The pump keeps its own longer history in menu 3.4, and menu 7.9.2 can export it to USB.',
+          privacy: 'Privacy', empty: 'No alarms recorded', history: 'Where are earlier alarms?',
+          historyDetail: 'The app records alarms while it runs. For older entries, see menu 3.4 on the pump. Use menu 7.9.2 to export the history to USB.',
           cause: 'Cause and suggested action', none: 'NIBE publishes no further detail for this code.',
           source: 'Descriptions from NIBE’s alarm code database', clear: 'Clear history',
           confirm: 'Clear the alarm history?', showOriginal: 'Show NIBE\u2019s original guidance (Swedish)' },
     sv: { title: 'Larm', lead: 'Larm som din Nibe-värmepump rapporterat, senaste först. Tryck på ett larm för orsak och åtgärd.',
-          empty: 'Inga larm registrerade. Loggen förs av appen medan den kör — värmepumpen exponerar bara sitt <em>aktuella</em> larm via Modbus, så allt före installationen saknas. Värmepumpen har en egen längre historik i meny 3.4, och meny 7.9.2 kan exportera den till USB.',
+          privacy: 'Integritet', empty: 'Inga registrerade larm', history: 'Var finns tidigare larm?',
+          historyDetail: 'Appen registrerar larm medan den körs. Äldre larm finns i meny 3.4 på värmepumpen. Du kan exportera historiken till USB i meny 7.9.2.',
           cause: 'Orsak och åtgärd', none: 'NIBE publicerar ingen mer information för den här koden.',
           source: 'Beskrivningar från NIBE:s larmkodsdatabas', clear: 'Rensa historik',
           confirm: 'Rensa larmhistoriken?', showOriginal: '' },
     de: { title: 'Alarme', lead: 'Von Ihrer Nibe-Wärmepumpe gemeldete Alarme, neueste zuerst. Tippen Sie auf einen Alarm für Ursache und Abhilfe.',
-          empty: 'Keine Alarme aufgezeichnet. Dieses Protokoll führt die App, solange sie läuft — die Wärmepumpe gibt über Modbus nur ihren <em>aktuellen</em> Alarm aus, alles davor fehlt. Die Wärmepumpe selbst führt eine längere Historie in Menü 3.4, und Menü 7.9.2 kann sie auf USB exportieren.',
+          privacy: 'Datenschutz', empty: 'Keine Alarme aufgezeichnet', history: 'Wo finde ich ältere Alarme?',
+          historyDetail: 'Die App erfasst Alarme, solange sie läuft. Ältere Alarme finden Sie an der Wärmepumpe im Menü 3.4. Über Menü 7.9.2 können Sie den Verlauf auf einen USB-Stick exportieren.',
           cause: 'Ursache und empfohlene Maßnahme', none: 'NIBE veröffentlicht zu diesem Code keine weiteren Angaben.',
           source: 'Beschreibungen aus NIBEs Alarmcode-Datenbank', clear: 'Verlauf löschen',
           confirm: 'Alarmverlauf löschen?', showOriginal: 'NIBEs Originalhinweis anzeigen (Schwedisch)' },
     nl: { title: 'Alarmen', lead: 'Alarmen die je Nibe-warmtepomp heeft gemeld, nieuwste eerst. Tik op een alarm voor de oorzaak en wat je eraan kunt doen.',
-          empty: 'Geen alarmen vastgelegd. Dit logboek houdt de app bij zolang die draait — de warmtepomp geeft via Modbus alleen het <em>huidige</em> alarm door, dus alles daarvoor ontbreekt. De warmtepomp zelf bewaart een langere historie in menu 3.4, en menu 7.9.2 kan die naar USB exporteren.',
+          privacy: 'Privacy', empty: 'Geen alarmen geregistreerd', history: 'Waar vind ik eerdere alarmen?',
+          historyDetail: 'De app registreert alarmen zolang deze actief is. Eerdere alarmen vind je in menu 3.4 van de warmtepomp. Via menu 7.9.2 kun je de geschiedenis naar USB exporteren.',
           cause: 'Oorzaak en aanbevolen actie', none: 'NIBE publiceert geen verdere informatie voor deze code.',
           source: 'Omschrijvingen uit NIBE\'s alarmcodedatabase', clear: 'Geschiedenis wissen',
           confirm: 'Alarmgeschiedenis wissen?', showOriginal: 'NIBE\u2019s originele toelichting tonen (Zweeds)' },
     no: { title: 'Alarmer', lead: 'Alarmer som varmepumpen din har rapportert, nyeste først. Trykk på en alarm for årsak og tiltak.',
-          empty: 'Ingen alarmer registrert. Loggen føres av appen mens den kjører — varmepumpen eksponerer bare den <em>gjeldende</em> alarmen over Modbus, så alt før installasjonen mangler. Varmepumpen har sin egen lengre historikk i meny 3.4, og meny 7.9.2 kan eksportere den til USB.',
+          privacy: 'Personvern', empty: 'Ingen registrerte alarmer', history: 'Hvor finner jeg tidligere alarmer?',
+          historyDetail: 'Appen registrerer alarmer mens den kjører. Du finner eldre alarmer i meny 3.4 på varmepumpen. I meny 7.9.2 kan du eksportere historikken til USB.',
           cause: 'Årsak og tiltak', none: 'NIBE publiserer ingen mer informasjon for denne koden.',
           source: 'Beskrivelser fra NIBEs alarmkodedatabase', clear: 'Tøm historikk',
           confirm: 'Tømme alarmhistorikken?', showOriginal: 'Vis NIBEs originalveiledning (svensk)' },
     da: { title: 'Alarmer', lead: 'Alarmer som din Nibe-varmepumpe har rapporteret, nyeste først. Tryk på en alarm for årsag og handling.',
-          empty: 'Ingen alarmer registreret. Loggen føres af appen, mens den kører — varmepumpen viser kun sin <em>aktuelle</em> alarm via Modbus, så alt før installationen mangler. Varmepumpen har sin egen længere historik i menu 3.4, og menu 7.9.2 kan eksportere den til USB.',
+          privacy: 'Privatliv', empty: 'Ingen registrerede alarmer', history: 'Hvor finder jeg tidligere alarmer?',
+          historyDetail: 'Appen registrerer alarmer, mens den kører. Du finder ældre alarmer i menu 3.4 på varmepumpen. I menu 7.9.2 kan du eksportere historikken til USB.',
           cause: 'Årsag og anbefalet handling', none: 'NIBE offentliggør ikke yderligere information for denne kode.',
           source: 'Beskrivelser fra NIBEs alarmkodedatabase', clear: 'Ryd historik',
           confirm: 'Ryd alarmhistorikken?', showOriginal: 'Vis NIBEs originalvejledning (svensk)' }
@@ -146,46 +170,70 @@
     catch (e) { return new Date(ts).toISOString().slice(0, 16).replace('T', ' '); }
   }
 
+  var alarmId = 0;
+  function alarmRow(a) {
+    var i = ++alarmId;
+    // NIBE publishes the cause/action text in Swedish only. Swedish users get it inline;
+    // everyone else must opt in, so the UI never silently falls back from their language
+    // to Swedish — the English summary and link are always what they see first.
+    var advice;
+    if (!a.advice) {
+      advice = '<p class="none">' + t.none + '</p>';
+    } else if (!t.showOriginal) {
+      advice = '<p class="advice" lang="sv">' + esc(a.advice) + '</p>';
+    } else {
+      advice = '<details class="orig"><summary>' + t.showOriginal + '</summary>'
+        + '<p class="advice" lang="sv">' + esc(a.advice) + '</p></details>';
+    }
+    var row = document.createElement('div');
+    row.className = 'alarm';
+    row.innerHTML = '<button type="button" class="head" aria-expanded="false" aria-controls="alarm-' + i + '"><span class="dot"></span><span class="txt">'
+      + '<span class="title">' + esc(a.text) + '</span>'
+      + '<span class="meta">' + esc(when(a.t)) + (a.device ? ' &middot; ' + esc(a.device) : '') + '</span>'
+      + '</span><span class="chev" aria-hidden="true"></span></button>'
+      + '<div class="body" id="alarm-' + i + '"><h2>' + t.cause + '</h2>' + advice
+      + '<p class="meta" style="margin-top:12px"><a href="' + esc(a.source || 'https://www.nibe.eu/sv-se/support/larmkoder')
+      + '" target="_blank" rel="noopener">' + t.source + ' &rarr;</a></p>'
+      + '</div>';
+    var head = row.querySelector('.head');
+    head.addEventListener('click', function () {
+      head.setAttribute('aria-expanded', String(row.classList.toggle('open')));
+    });
+    return row;
+  }
+
+  // Incoming alarms prepend to a bounded history. Keep existing nodes in
+  // place so focus and open guidance survive a refresh, even for repeat codes.
   function render(history) {
     var list = document.getElementById('list');
-    var clear = document.getElementById('clear');
-    if (!history || !history.length) {
-      list.innerHTML = '<div class="empty">' + t.empty + '</div>';
-      clear.style.display = 'none';
-      return;
-    }
-    clear.style.display = '';
-    list.innerHTML = history.map(function (a, i) {
-      // NIBE publishes the cause/action text in Swedish only. Swedish users get it inline;
-      // everyone else must opt in, so the UI never silently falls back from their language
-      // to Swedish — the English summary and link are always what they see first.
-      var advice;
-      if (!a.advice) {
-        advice = '<p class="none">' + t.none + '</p>';
-      } else if (!t.showOriginal) {
-        advice = '<p class="advice">' + esc(a.advice) + '</p>';
-      } else {
-        advice = '<details class="orig"><summary>' + t.showOriginal + '</summary>'
-          + '<p class="advice">' + esc(a.advice) + '</p></details>';
-      }
-      return '<div class="alarm" data-i="' + i + '">'
-        + '<button type="button" class="head" aria-expanded="false" aria-controls="alarm-' + i + '"><span class="dot"></span><span class="txt">'
-        + '<span class="title">' + esc(a.text) + '</span>'
-        + '<span class="meta">' + esc(when(a.t)) + (a.device ? ' &middot; ' + esc(a.device) : '') + '</span>'
-        + '</span><span class="chev" aria-hidden="true"></span></button>'
-        + '<div class="body" id="alarm-' + i + '"><h2>' + t.cause + '</h2>' + advice
-        + '<p class="meta" style="margin-top:12px"><a href="' + esc(a.source || 'https://www.nibe.eu/sv-se/support/larmkoder')
-        + '" target="_blank" rel="noopener">' + t.source + ' &rarr;</a></p>'
-        + '</div></div>';
-    }).join('');
-    Array.prototype.forEach.call(list.querySelectorAll('.head'), function (h) {
-      h.addEventListener('click', function () { h.setAttribute('aria-expanded', String(h.parentNode.classList.toggle('open'))); });
+    var hasAlarms = history.length > 0;
+    document.getElementById('empty').hidden = hasAlarms;
+    document.getElementById('h-lead').hidden = !hasAlarms;
+    document.getElementById('clear').style.display = hasAlarms ? '' : 'none';
+    var focused = list.contains(document.activeElement);
+    var rows = new Map();
+    Array.from(list.children).forEach(function (row) { rows.set(row.alarmKey, row); });
+    history.forEach(function (a, index) {
+      var key = JSON.stringify([a.t, a.host, a.device, a.code, a.text, a.advice, a.source]);
+      var row = rows.get(key) || alarmRow(a);
+      rows.delete(key);
+      row.alarmKey = key;
+      if (row !== list.children[index]) list.insertBefore(row, list.children[index] || null);
     });
+    while (list.children.length > history.length) list.lastElementChild.remove();
+    if (focused && !list.contains(document.activeElement)) document.getElementById('h-title').focus();
   }
 
   function onHomeyReady(Homey) {
     var lang = (Homey.getLanguage && Homey.getLanguage()) || 'en';
-    t = T[lang] || T.en;
+    if (!Object.prototype.hasOwnProperty.call(T, lang)) lang = 'en';
+    document.documentElement.lang = lang;
+    t = T[lang];
+    document.getElementById('privacy-title').textContent = t.privacy;
+    document.getElementById('privacy-link').textContent = t.privacy;
+    document.getElementById('empty-message').textContent = t.empty;
+    document.getElementById('history-label').textContent = t.history;
+    document.getElementById('history-detail').textContent = t.historyDetail;
     var copy = privacy[lang] || privacy.en;
     document.getElementById('privacy-label').textContent = copy[0];
     document.getElementById('privacy-detail').textContent = copy[1];
@@ -212,17 +260,22 @@
     document.getElementById('h-lead').textContent = t.lead;
     document.getElementById('clear').textContent = t.clear;
 
-    Homey.get('alarmHistory', function (err, history) {
-      Homey.ready();
-      if (err) return Homey.alert(err);
-      render(history || []);
-    });
+    var historyRevision = 0;
+    function refreshHistory(first) {
+      var request = ++historyRevision;
+      Homey.get('alarmHistory', function (err, history) {
+        if (first) Homey.ready();
+        if (request !== historyRevision) return;
+        if (err) return Homey.alert(err);
+        render(history || []);
+      });
+    }
+    refreshHistory(true);
 
     // Keep the page live if an alarm arrives while it is open.
     Homey.on('settings.set', function (key) {
       if (key === 'analytics_consent') refreshConsent();
-      if (key !== 'alarmHistory') return;
-      Homey.get('alarmHistory', function (err, h) { if (!err) render(h || []); });
+      if (key === 'alarmHistory') refreshHistory(false);
     });
 
     document.getElementById('clear').addEventListener('click', function () {
@@ -233,7 +286,8 @@
         Homey.set('alarmHistory', [], function (error) {
           clear.disabled = false;
           if (error) return Homey.alert(error);
-          render([]);
+          refreshHistory(false);
+          document.getElementById('h-title').focus();
         });
       });
     });

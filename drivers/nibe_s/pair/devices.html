@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -18,20 +18,22 @@
     <div id="devices"></div>
 
     <div class="consent" id="consent-row" style="display: none">
-        <h3 data-i18n="pair.setup.analytics_title"></h3>
-        <p class="register-desc" data-i18n="pair.setup.analytics_benefit"></p>
         <label class="consent-label">
-            <input type="checkbox" id="analytics-consent">
+            <input type="checkbox" id="analytics-consent" aria-describedby="consent-scope">
             <span data-i18n="pair.devices.analytics"></span>
         </label>
-        <p class="register-desc" data-i18n="pair.setup.analytics_details"></p>
-        <p class="register-desc" data-i18n="pair.setup.analytics_optional"></p>
+        <p id="consent-scope" class="register-desc" data-i18n="pair.setup.analytics_optional"></p>
+        <details>
+            <summary data-i18n="pair.setup.analytics_title"></summary>
+            <p class="register-desc" data-i18n="pair.setup.analytics_details"></p>
+        </details>
     </div>
 
     <button class="homey-button-primary-full" id="add" style="display: none" data-i18n="pair.devices.add"></button>
 </form>
 
 </div>
+<script src="../../../assets/pair/language.js"></script>
 <script type="text/javascript" src="../../../assets/pair/setup.js"></script>
 <script type="text/javascript" src="../../../assets/pair/tank.js"></script>
 <script type="text/javascript" src="../../../assets/pair/devices.js"></script>

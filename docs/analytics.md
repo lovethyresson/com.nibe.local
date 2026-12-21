@@ -50,9 +50,11 @@ flowchart TD
     I -. "on withdrawal" .-> K["Close the gate, cancel the pending profile<br/>and block uploads from this client"]
 ```
 
-- **Opt-in, unticked by default.** The checkbox is on the final review step of pairing
-  (`pair/devices.html` of both pump drivers), directly above the Add
-  button, so it is the last thing read before committing rather than a banner to click past.
+- **Opt-in, unticked by default.** Both pump drivers read the stored choice before displaying
+  the device picker. A failed or timed-out lookup offers Retry. Replies from an expired request
+  are ignored. The final review shows the checkbox and an expandable description of the data.
+  Adding devices saves a changed choice first. If device creation fails, that choice still applies
+  and a retry skips the write unless the owner edits it again.
 - **One choice per installation.** Both series can use **More → Apps → Nibe Live → Configure**.
   S-series pump devices also show the same checkbox under **Privacy**. The Homey setting
   `analytics_consent` is authoritative. Drivers mirror changes to devices with that control.

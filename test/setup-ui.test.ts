@@ -39,7 +39,7 @@ function fixture(mode = 'pair', role = 'hotwater', zoneCount = 0, storedZone?: n
         createDevice: async (d: any) => { created.push(d); },
         emit(name: string, data: any, callback: any) {
             emitted.push({name, data});
-            const results: any = {get_context: {mode, role, groups: [group], tanks,
+            const results: any = {get_context: {mode, role, analyticsConsent: false, groups: [group], tanks,
                 selection: {groups: {heating: true}, hotwater: {tankId: 'custom', litres: 275, inletC: 9},
                     addresses: storedZone ? {target_temperature: storedZone} : {}}},
                 get_indoor_sensors: Array.from({length: 30}, (_, i) => ({deviceId: 'sensor' + i, capabilityId: 'measure_temperature', name: 'Sensor ' + i, room: i < 15 ? 'Home / Ground floor' : 'Home / Upstairs', type: 'sensor', app: 'test', value: 20 + i / 10, available: true, updatedAt: Date.now()})),

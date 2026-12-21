@@ -285,9 +285,10 @@ async function commitDevices() {
     Homey.showLoadingOverlay();
     try {
         var consent = document.getElementById('analytics-consent').checked;
-        await new Promise(function (resolve, reject) {
+        if (consent !== initialConsent) await new Promise(function (resolve, reject) {
             Homey.emit('set_analytics_consent', consent, function (err) { if (err) reject(err); else resolve(); });
         });
+        initialConsent = consent;
         if (consent) Homey.emit('track_ui', {view: 'pair_devices', button: 'add'}, function () {});
         for (var device of chosen) {
             if (createdIds.has(device.data.id)) continue;
@@ -315,18 +316,53 @@ document.getElementById('add').onclick = function (e) {
     setup.start(entries);
 };
 
-// Pre-tick only if consent was already given on an earlier pairing — a second pump should not
-// re-ask a question already answered. Default is unticked: this is opt-in.
-Homey.emit('get_context', {}, function (err, ctx) {
-    if (!err && ctx && ctx.analyticsConsent)
-        document.getElementById('analytics-consent').checked = true;
-});
+var initialConsent;
 
-Homey.emit('get_pairing_devices', {}, function (err, result) {
-    if (err) {
-        Homey.alert((err && err.message) || String(err), 'error');
-        return;
+// Wait for the saved preference before making the form interactive. Ignore
+// late responses after a timeout so a retry cannot overwrite a user's edit.
+function loadDevices() {
+    var list = document.getElementById('devices');
+    list.replaceChildren();
+    Homey.showLoadingOverlay();
+    function failed(message) {
+        Homey.hideLoadingOverlay();
+        var error = document.createElement('p');
+        error.setAttribute('role', 'alert');
+        error.textContent = message;
+        var retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'homey-button-secondary';
+        retry.textContent = Homey.__('pair.detect.retry');
+        retry.onclick = loadDevices;
+        list.replaceChildren(error, retry);
+        retry.focus();
     }
-    candidates = result || [];
-    render();
-});
+    function request(event, callback) {
+        var pending = true;
+        var timer = setTimeout(function () {
+            pending = false;
+            failed(Homey.__('pair.setup.request_timeout'));
+        }, 20000);
+        Homey.emit(event, {}, function (err, result) {
+            if (!pending) return;
+            pending = false;
+            clearTimeout(timer);
+            callback(err, result);
+        });
+    }
+    request('get_context', function (err, ctx) {
+        if (err || !ctx || typeof ctx.analyticsConsent !== 'boolean') {
+            failed(Homey.__('pair.setup.analytics_load_failed'));
+            return;
+        }
+        initialConsent = ctx.analyticsConsent;
+        document.getElementById('analytics-consent').checked = initialConsent;
+        request('get_pairing_devices', function (error, result) {
+            if (error) { failed(error.message || String(error)); return; }
+            candidates = result || [];
+            render();
+            Homey.hideLoadingOverlay();
+        });
+    });
+}
+loadDevices();
