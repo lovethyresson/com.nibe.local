@@ -1,6 +1,6 @@
 import {randomUUID} from 'crypto';
-import * as amplitude from '@amplitude/analytics-node';
-import {Identify} from '@amplitude/analytics-node';
+import {createInstance, Identify} from '@amplitude/analytics-node';
+import {Http} from '@amplitude/analytics-node/lib/cjs/transports/http';
 
 // Anonymous product analytics, off unless the user ticked the box during pairing.
 //
@@ -44,11 +44,17 @@ type Logger = (...args: any[]) => void;
 
 // null until there is both consent and a successful init(). Every track() checks it, so revoking
 // consent stops the stream on the next call rather than at the next app start.
-let enabled: {deviceId: string; appId: string; appVersion: string} | null = null;
-// amplitude.init() is called at most once per process, whether it is reached from app start or
-// from someone ticking the box during pairing. Consent granted mid-session therefore takes effect
-// straight away — waiting for a restart would make the checkbox look broken.
-let sdkInitialized = false;
+let enabled: {deviceId: string; appId: string; appVersion: string; client: ReturnType<typeof createInstance>} | null = null;
+
+// The SDK checks opt-out when it accepts events. Its destination can still flush
+// batches and retries later. Bind each transport to exactly one grant of consent.
+class ConsentTransport extends Http {
+    constructor(private readonly allowed: () => boolean) { super(); }
+    send(...args: Parameters<Http['send']>) {
+        return this.allowed() ? super.send(...args) : Promise.resolve(null);
+    }
+}
+
 let log: Logger = () => {};
 let logError: Logger = () => {};
 
@@ -75,6 +81,7 @@ export function refreshConsent(host: AnalyticsHost): void {
     }
     if (!enabled)
         return;
+    const {client} = enabled;
     enabled = null;
     pendingProfile = null;
     if (profileTimer) {
@@ -82,7 +89,7 @@ export function refreshConsent(host: AnalyticsHost): void {
         profileTimer = null;
     }
     try {
-        amplitude.setOptOut(true);
+        client.setOptOut(true);
     } catch (error) {
         logError('Analytics: failed to opt out of the SDK', error);
     }
@@ -115,15 +122,16 @@ function enableIfConsented(host: AnalyticsHost): void {
     }
 
     try {
-        amplitude.setOptOut(false);
-        if (!sdkInitialized) {
-            amplitude.init(API_KEY, {serverZone: SERVER_ZONE});
-            sdkInitialized = true;
-        }
+        const client = createInstance();
+        const transportProvider = new ConsentTransport(() => enabled?.client === client && analyticsConsent(host));
+        client.init(API_KEY, {serverZone: SERVER_ZONE, transportProvider}).promise.catch(error => {
+            if (enabled?.client === client) enabled = null;
+            logError('Analytics: initialization failed', error);
+        });
         // appId is read from the manifest rather than hardcoded, so neither this app nor
         // com.homevolt.local names itself and a third app gets the separation for free.
         enabled = {
-            deviceId,
+            client, deviceId,
             appId: String(host.manifest?.id ?? 'unknown'),
             appVersion: String(host.manifest?.version ?? 'unknown')
         };
@@ -216,7 +224,7 @@ export function reportInstallProfile(profile: InstallProfile): void {
             // single nested object would collapse into something you cannot group by.
             for (const [role, groups] of Object.entries(snapshot.featuresByFunction))
                 identity.set(`features_${role}`, groups);
-            amplitude.identify(identity, {device_id: enabled.deviceId})
+            enabled.client.identify(identity, {device_id: enabled.deviceId})
                 .promise
                 .catch((error) => logError('Analytics: install profile failed to send', error));
         } catch (error) {
@@ -238,7 +246,7 @@ export function track(name: string, properties?: Record<string, any>): void {
         // Amplitude project able to serve every Homey app. It goes AFTER the spread so a caller
         // cannot shadow it: `app` has to be authoritative, because every cross-app chart is
         // filtered on it and one mislabelled event is one attributed to the wrong product.
-        amplitude.track(name, {...properties, app: enabled.appId}, {device_id: enabled.deviceId})
+        enabled.client.track(name, {...properties, app: enabled.appId}, {device_id: enabled.deviceId})
             .promise
             .then((result) => {
                 if (result.code >= 400)

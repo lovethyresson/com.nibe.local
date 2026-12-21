@@ -1782,7 +1782,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     // flash, and this runs at every init.
     private syncConsentFromApp() {
         const consent = analyticsConsent(this.homey);
-        if (this.getSettings().analyticsConsent === consent)
+        if (!('analyticsConsent' in this.getSettings()) || this.getSettings().analyticsConsent === consent)
             return;
         this.setSettings({analyticsConsent: consent}).catch(this.error);
     }
@@ -1811,11 +1811,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             // at the next restart, and opts the Amplitude SDK out as well so anything already in
             // its batcher is dropped rather than flushed after the user said no.
             setAnalyticsConsent(this.homey, consent);
-            // One answer for the whole install, so every device of this app shows it — not just
-            // this pump's, unlike the pump-wide settings above.
-            for (const device of this.driver.getDevices() as any[])
-                if (device !== this && device.getSettings?.().analyticsConsent !== consent)
-                    await device.setSettings({analyticsConsent: consent}).catch(this.error);
+            // The driver mirrors the setting to every device with a Privacy control.
         }
         if (changedKeys.includes('debugLogging')) {
             const on = !!newSettings.debugLogging;

@@ -28,7 +28,7 @@
   "Auto": "Auto",
   "Manual": "Manual",
   "pair": {
-    "title": "Nibe S configuration",
+    "title": "Nibe Live",
     "ok": "OK",
     "valid_ip_address": "Enter a valid IP address (xxx.xxx.xxx.xxx)",
     "not_connected": "Not connected to the heat pump",
@@ -151,7 +151,7 @@
       "analytics_title": "Help make Nibe Live better",
       "analytics_benefit": "Nibe Live is built by one developer with one heat pump. Sharing how the app works with yours helps uncover compatibility issues, improve setup and focus development on the features you use.",
       "analytics_details": "Includes your pump model, app features used and technical events such as setup failures and connection problems. Temperature readings, device names and Flow names are never included.",
-      "analytics_optional": "Optional. Turn it off anytime in device settings → Privacy.",
+      "analytics_optional": "Optional for the whole app. Saved before adding devices, even if an add fails. Change it in app settings.",
       "zone_temperature": "Zone temperature",
       "checking": "Checking…",
       "request_timeout": "Homey did not respond. Please try again.",

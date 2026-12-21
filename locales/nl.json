@@ -28,7 +28,7 @@
   "Auto": "Auto",
   "Manual": "Handmatig",
   "pair": {
-    "title": "NIBE S-configuratie",
+    "title": "Nibe Live",
     "ok": "OK",
     "valid_ip_address": "Voer een geldig IP-adres in (xxx.xxx.xxx.xxx)",
     "not_connected": "Geen verbinding met de warmtepomp",
@@ -151,7 +151,7 @@
       "analytics_title": "Help Nibe Live beter te maken",
       "analytics_benefit": "Nibe Live wordt gemaakt door één ontwikkelaar met één warmtepomp. Door te delen hoe de app met jouw pomp werkt, help je compatibiliteitsproblemen te vinden, de installatie te verbeteren en nuttige functies voorrang te geven.",
       "analytics_details": "Bevat je pompmodel, gebruikte appfuncties en technische gebeurtenissen zoals installatie- en verbindingsproblemen. Temperatuurmetingen, apparaatnamen en Flow-namen worden nooit meegestuurd.",
-      "analytics_optional": "Optioneel. Zet dit op elk moment uit via apparaatinstellingen → Privacy.",
+      "analytics_optional": "Optioneel voor de hele app. Opgeslagen vóór het toevoegen, ook als dat mislukt. Wijzig dit in de app-instellingen.",
       "zone_temperature": "Zonetemperatuur",
       "checking": "Controleren…",
       "request_timeout": "Homey reageert niet. Probeer opnieuw.",

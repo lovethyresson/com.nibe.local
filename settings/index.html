@@ -9,40 +9,63 @@
            margin: 0; padding: 16px; color: #1a1a1a; background: #f5f5f7; }
     h1 { font-size: 20px; margin: 0 0 4px; }
     .lead { color: #666; font-size: 13px; margin: 0 0 16px; line-height: 1.45; }
+    .privacy label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+    .privacy input { width: 20px; height: 20px; }
     .empty { background: #fff; border-radius: 10px; padding: 24px 16px; text-align: center;
-             color: #888; font-size: 14px; }
+             color: #60636b; font-size: 14px; }
     .alarm { background: #fff; border-radius: 10px; margin-bottom: 8px; overflow: hidden;
              box-shadow: 0 1px 2px rgba(0,0,0,.06); }
     .head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer;
             user-select: none; }
     .head:hover { background: #fafafa; }
     .dot { width: 9px; height: 9px; border-radius: 50%; background: #d81e28; flex: 0 0 auto; }
-    .txt { flex: 1 1 auto; min-width: 0; }
+    .txt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     .title { font-size: 14px; font-weight: 600; line-height: 1.3; word-break: break-word; }
-    .meta { font-size: 12px; color: #888; margin-top: 2px; }
-    .chev { color: #bbb; font-size: 12px; flex: 0 0 auto; transition: transform .15s; }
-    .alarm.open .chev { transform: rotate(90deg); }
+    .meta { font-size: 12px; color: #60636b; margin-top: 2px; }
+    .chev { flex: 0 0 auto; }
+    @media (prefers-reduced-motion: no-preference) { .chev { transition: transform .15s; } }
     .body { display: none; padding: 0 14px 14px; border-top: 1px solid #eee; }
     .alarm.open .body { display: block; }
-    .body h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
-               color: #888; margin: 14px 0 6px; }
+    .body h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
+               color: #60636b; margin: 14px 0 6px; }
     .advice { font-size: 13px; line-height: 1.5; white-space: pre-wrap; margin: 0; }
-    .none { font-size: 13px; color: #888; margin: 0; }
+    .none { font-size: 13px; color: #60636b; margin: 0; }
     .orig { margin-top: 10px; }
     .orig summary { font-size: 13px; color: #d81e28; cursor: pointer; }
     .orig .advice { margin-top: 8px; }
     a { color: #d81e28; }
-    .foot { margin-top: 16px; font-size: 12px; color: #888; line-height: 1.5; }
+    .foot { margin-top: 16px; font-size: 12px; color: #60636b; line-height: 1.5; }
     .btn { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 8px 14px;
            font-size: 13px; cursor: pointer; }
     .btn:hover { background: #fafafa; }
+    .head { width: 100%; background: transparent; border: 0; color: inherit; text-align: left; font: inherit; }
+    .head .title, .head .meta { display: block; }
+    .head:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+    .btn, .orig summary { min-height: 44px; font-size: 15px; }
+    .orig summary { display: list-item; padding-block: 12px; box-sizing: border-box; }
+    .chev { color: inherit; width: 8px; height: 8px; border: solid currentColor; border-width: 2px 2px 0 0;
+            transform: rotate(45deg); }
+    .alarm.open .chev { transform: rotate(135deg); }
+    @media (prefers-color-scheme: dark) {
+      body { color-scheme: dark; background: #14141a; color: #f5f5f7; }
+      .alarm, .empty, .btn { color: inherit; background: #23242d; border-color: #454650; }
+      .head:hover, .btn:hover { background: #30313b; }
+      .body { border-color: #454650; }
+      .lead, .meta, .none, .foot, .body h2 { color: #c5c6cf; }
+      .orig summary, a { color: #ff9a9f; }
+    }
   </style>
 </head>
 <body>
+  <section class="privacy">
+    <label><input id="consent" type="checkbox" disabled aria-describedby="privacy-detail"> <strong id="privacy-label"></strong></label>
+    <p class="lead" id="privacy-detail"></p>
+  </section>
+
   <h1 id="h-title">Alarms</h1>
   <p class="lead" id="h-lead"></p>
 
-  <div id="list"></div>
+  <div id="list" aria-live="polite"></div>
 
   <p class="foot" id="foot"></p>
   <button class="btn" id="clear" style="display:none"></button>
@@ -83,6 +106,32 @@
           source: 'Beskrivelser fra NIBEs alarmkodedatabase', clear: 'Ryd historik',
           confirm: 'Ryd alarmhistorikken?', showOriginal: 'Vis NIBEs originalvejledning (svensk)' }
   };
+  var privacy = {
+  "en": [
+    "Share anonymous usage data",
+    "Includes your pump model, app features used and technical events such as setup failures and connection problems. Temperature readings, device names and Flow names are never included."
+  ],
+  "sv": [
+    "Dela anonym användningsdata",
+    "Inkluderar pumpmodell, använda appfunktioner och tekniska händelser som installationsfel och anslutningsproblem. Temperaturvärden, enhetsnamn och Flow-namn ingår aldrig."
+  ],
+  "de": [
+    "Anonyme Nutzungsdaten teilen",
+    "Enthält Pumpenmodell, verwendete App-Funktionen und technische Ereignisse wie Einrichtungs- und Verbindungsfehler. Temperaturwerte, Gerätenamen und Flow-Namen werden nie übertragen."
+  ],
+  "nl": [
+    "Anonieme gebruiksgegevens delen",
+    "Bevat je pompmodel, gebruikte appfuncties en technische gebeurtenissen zoals installatie- en verbindingsproblemen. Temperatuurmetingen, apparaatnamen en Flow-namen worden nooit meegestuurd."
+  ],
+  "no": [
+    "Del anonyme bruksdata",
+    "Inkluderer pumpemodell, brukte appfunksjoner og tekniske hendelser som oppsettsfeil og tilkoblingsproblemer. Temperaturmålinger, enhetsnavn og Flow-navn sendes aldri."
+  ],
+  "da": [
+    "Del anonyme brugsdata",
+    "Omfatter pumpemodel, brugte appfunktioner og tekniske hændelser som opsætningsfejl og forbindelsesproblemer. Temperaturmålinger, enhedsnavne og Flow-navne sendes aldrig."
+  ]
+};
   var t = T.en;
 
   function esc(s) {
@@ -116,40 +165,62 @@
       } else if (!t.showOriginal) {
         advice = '<p class="advice">' + esc(a.advice) + '</p>';
       } else {
-        advice = '<p class="none">' + t.none + '</p>'
-          + '<details class="orig"><summary>' + t.showOriginal + '</summary>'
+        advice = '<details class="orig"><summary>' + t.showOriginal + '</summary>'
           + '<p class="advice">' + esc(a.advice) + '</p></details>';
       }
       return '<div class="alarm" data-i="' + i + '">'
-        + '<div class="head"><span class="dot"></span><span class="txt">'
-        + '<div class="title">' + esc(a.text) + '</div>'
-        + '<div class="meta">' + esc(when(a.t)) + (a.device ? ' &middot; ' + esc(a.device) : '') + '</div>'
-        + '</span><span class="chev">&#9656;</span></div>'
-        + '<div class="body"><h3>' + t.cause + '</h3>' + advice
+        + '<button type="button" class="head" aria-expanded="false" aria-controls="alarm-' + i + '"><span class="dot"></span><span class="txt">'
+        + '<span class="title">' + esc(a.text) + '</span>'
+        + '<span class="meta">' + esc(when(a.t)) + (a.device ? ' &middot; ' + esc(a.device) : '') + '</span>'
+        + '</span><span class="chev" aria-hidden="true"></span></button>'
+        + '<div class="body" id="alarm-' + i + '"><h2>' + t.cause + '</h2>' + advice
         + '<p class="meta" style="margin-top:12px"><a href="' + esc(a.source || 'https://www.nibe.eu/sv-se/support/larmkoder')
         + '" target="_blank" rel="noopener">' + t.source + ' &rarr;</a></p>'
         + '</div></div>';
     }).join('');
     Array.prototype.forEach.call(list.querySelectorAll('.head'), function (h) {
-      h.addEventListener('click', function () { h.parentNode.classList.toggle('open'); });
+      h.addEventListener('click', function () { h.setAttribute('aria-expanded', String(h.parentNode.classList.toggle('open'))); });
     });
   }
 
   function onHomeyReady(Homey) {
     var lang = (Homey.getLanguage && Homey.getLanguage()) || 'en';
     t = T[lang] || T.en;
+    var copy = privacy[lang] || privacy.en;
+    document.getElementById('privacy-label').textContent = copy[0];
+    document.getElementById('privacy-detail').textContent = copy[1];
+    var consent = document.getElementById('consent');
+    var revision = 0;
+    function refreshConsent() {
+      var read = ++revision;
+      Homey.get('analytics_consent', function (err, stored) {
+        if (read !== revision) return;
+        consent.disabled = !!err;
+        if (err) return Homey.alert(err);
+        consent.checked = stored === true;
+      });
+    }
+    consent.addEventListener('change', function () {
+      consent.disabled = true;
+      Homey.set('analytics_consent', consent.checked, function (err) {
+        if (err) Homey.alert(err);
+        refreshConsent();
+      });
+    });
+    refreshConsent();
     document.getElementById('h-title').textContent = t.title;
     document.getElementById('h-lead').textContent = t.lead;
     document.getElementById('clear').textContent = t.clear;
 
     Homey.get('alarmHistory', function (err, history) {
+      Homey.ready();
       if (err) return Homey.alert(err);
       render(history || []);
-      Homey.ready();
     });
 
     // Keep the page live if an alarm arrives while it is open.
     Homey.on('settings.set', function (key) {
+      if (key === 'analytics_consent') refreshConsent();
       if (key !== 'alarmHistory') return;
       Homey.get('alarmHistory', function (err, h) { if (!err) render(h || []); });
     });
@@ -157,7 +228,13 @@
     document.getElementById('clear').addEventListener('click', function () {
       Homey.confirm(t.confirm, null, function (err, ok) {
         if (err || !ok) return;
-        Homey.set('alarmHistory', [], function () { render([]); });
+        var clear = document.getElementById('clear');
+        clear.disabled = true;
+        Homey.set('alarmHistory', [], function (error) {
+          clear.disabled = false;
+          if (error) return Homey.alert(error);
+          render([]);
+        });
       });
     });
 

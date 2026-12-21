@@ -386,9 +386,13 @@ first because a schedule had blocked it for a year and then because Auto mode ig
 With both cleared and the mode set to Manual, the immersion ran to its full **7 kW** and the same
 boost reached 68 °C.
 
-### Why doesn't cancelling "More hot water" stop the compressor?
+### Why doesn't cancelling Hot water boost stop the compressor?
 
-It cancels the *request* immediately — measured live, the pump's own internal minutes-remaining
+On S-series pumps, **Hot water boost** is the app’s name for **More hot water** in menu 2.1.
+Turning it on requests a boost of up to two hours. **Allow hot water** controls whether the
+pump may produce hot water at all.
+
+Turning off **Hot water boost** cancels the *request* immediately — measured live, the pump's own internal minutes-remaining
 and status registers both reset within one poll of switching the boost off. What it doesn't do is
 interrupt a compressor cycle that has already started; the pump finishes that cycle regardless.
 That's normal short-cycling protection, present on essentially every heat pump, not a bug here.
@@ -449,7 +453,7 @@ so a log you send for support contains the cause even though the failure happene
 
 The pump refuses writes it considers invalid — most often "Illegal Function", which usually means the
 feature is disabled. The classic case: turning **Allow hot water** off makes the pump block the demand-mode
-and "More hot water" registers entirely. The app now logs the exception name and the full response, so the
+and **Hot water boost** registers entirely. The app now logs the exception name and the full response, so the
 log says which of these it was.
 
 ## Privacy
@@ -476,10 +480,9 @@ effort goes.
 
 ### How do I turn it off?
 
-Open the settings of any of your heat pump's devices and untick **Share anonymous usage data** under
-**Privacy**. It takes effect immediately, and
-you do not need to delete or repair anything. It is off unless you switched it on — the box during pairing
-starts unticked.
+Open **More → Apps → Nibe Live → Configure** and untick **Share anonymous usage data**.
+S-series pump devices also have this option under **Privacy** in device settings. The choice
+applies to the entire installation, including F-series devices. Sharing is off by default.
 
 ### Where is the data stored?
 

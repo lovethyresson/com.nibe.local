@@ -52,19 +52,18 @@ export abstract class NibePumpDriver extends Driver {
             + `${this.profile.registers.length} registers, ${this.getDevices().length} paired device(s)`);
         this.checkConfig();
         this.registerFlows();
-        // The consent checkbox now lives in device settings, but it can still be answered from the
-        // pairing view — including while pairing a second pump, long after these devices existed.
-        // Without this their checkboxes would sit stale until the next restart, and a consent
-        // control that shows the wrong state is worse than none.
-        this.homey.settings.on('set', (key: string) => {
-            if (key !== CONSENT_SETTING)
-                return;
-            const consent = analyticsConsent(this.homey);
-            for (const device of this.getDevices() as any[])
-                if (device.getSettings?.().analyticsConsent !== consent)
-                    device.setSettings({analyticsConsent: consent}).catch((e: any) => this.error(e));
-        });
+        this.homey.settings.on('set', this.consentChanged);
     }
+
+    private readonly consentChanged = (key: string) => {
+        if (key !== CONSENT_SETTING) return;
+        const consent = analyticsConsent(this.homey);
+        for (const device of this.getDevices()) {
+            const settings = device.getSettings();
+            if ('analyticsConsent' in settings && settings.analyticsConsent !== consent)
+                device.setSettings({analyticsConsent: consent}).catch(error => this.error(error));
+        }
+    };
 
     private recommendationSummary(recs: Recommendations): string {
         return groupIds
@@ -74,6 +73,7 @@ export abstract class NibePumpDriver extends Driver {
     }
 
     async onUninit() {
+        this.homey.settings.removeListener('set', this.consentChanged);
         destroyAllConnections();
     }
 
@@ -883,7 +883,7 @@ export abstract class NibePumpDriver extends Driver {
             : caps;
         this.logCapabilityMapping(role, orderedCaps, selection, samples);
         return {
-            name: roleNames[role][language as 'en' | 'sv'] || roleNames[role].en,
+            name: roleNames[role][language] || roleNames[role].en,
             class: deviceClass(this.profile, role, selection),
             data: {id: `${ip}#${role}`, role},
             settings,
@@ -1046,7 +1046,7 @@ export abstract class NibePumpDriver extends Driver {
             .filter((role) => !paired.has(`${ip}#${role}`))
             .map((role) => ({
                 role,
-                name: roleNames[role][this.homey.i18n.getLanguage() as 'en' | 'sv'] || roleNames[role].en,
+                name: roleNames[role][this.homey.i18n.getLanguage()] || roleNames[role].en,
                 description: this.roleDescription(role),
                 detected: role === 'main'
                     ? true

@@ -13,7 +13,7 @@ without reading the whole codebase, which is the exact question this file exists
 > This file keeps the privacy prose, the consent flow, and the call sites; it does not get to invent
 > a name.
 
-Last verified against the code: **1.6.1** (events, properties, call sites and the consent flow).
+Consent flow reviewed on **13 December 2026** for the changes following 1.6.1.
 
 ## Why there is any of this
 
@@ -40,34 +40,28 @@ no soft default, and no dark pattern.
 flowchart TD
     A["App starts — app.ts onInit"] --> B{"analytics_consent === true?"}
     B -- "no (the default)" --> C["Return before the SDK is touched.<br/>No init, no client, no anonymous id minted,<br/>nothing on the wire."]
-    B -- "yes" --> D["Mint/read anonymous UUID<br/>amplitude.init()"]
+    B -- "yes" --> D["Mint/read anonymous UUID<br/>Create client for this grant"]
     D --> E["track() calls do something"]
     C --> F["track() calls are no-ops"]
-    G["User ticks box during pairing<br/>or in any device's settings → Privacy"] --> H["homey.settings 'set' event"]
+    G["Owner opts in at pairing, in app settings<br/>or under Privacy on an S device"] --> H["homey.settings 'set' event"]
     H --> I["refreshConsent()"]
     I --> B
     J["User unticks"] --> H
-    I -. "on withdrawal" .-> K["Gate closes + amplitude.setOptOut(true)<br/>queued events dropped, not flushed"]
+    I -. "on withdrawal" .-> K["Close the gate, cancel the pending profile<br/>and block uploads from this client"]
 ```
 
 - **Opt-in, unticked by default.** The checkbox is on the final review step of pairing
   (`pair/devices.html` of both pump drivers), directly above the Add
   button, so it is the last thing read before committing rather than a banner to click past.
-- **Revocable without deleting or repairing anything.** Any S-series pump device's settings → **Privacy**, with
-  the full "sent / never sent" list as the field's hint. F-series (experimental) and Room sensor
-  devices carry no Privacy setting: on an F-only install the only way to withdraw is to untick the
-  box in a later pairing run. It moved here from the app-settings page in
-  1.2.0 for exactly the reason that page states about headings, taken one step further: a consent
-  switch nobody can find is not a consent switch, and essentially nobody navigates to More → Apps →
-  Nibe Live → Configure. Device settings are two taps from the tile.
-- **One answer, shown on every device.** The app-level `analytics_consent` setting remains the single
-  source of truth that every `track()` reads; the checkbox is a view of it. Flipping it on one device
-  writes through and updates the others, and the driver listens on the settings `set` event so a
-  consent given in a *second pump's* pairing flow does not leave existing devices showing a stale
-  box. A control that displays the wrong state is worse than none.
-- **Withdrawal is immediate**, not next-boot. `app.ts` listens on `homey.settings.on('set')`, so the
-  gate closes and the SDK is opted out on the next event. Both UIs write the same `analytics_consent`
-  setting, so either reflects the other.
+- **One choice per installation.** Both series can use **More → Apps → Nibe Live → Configure**.
+  S-series pump devices also show the same checkbox under **Privacy**. The Homey setting
+  `analytics_consent` is authoritative. Drivers mirror changes to devices with that control.
+- **Withdrawal** closes the event gate, cancels the pending profile, and opts the client out.
+  The pinned SDK checks opt-out when it accepts events. The app also checks the current grant
+  immediately before the SDK sends a batch or retries it. Granting consent again creates a fresh
+  client. Old queues stay blocked. An upload already in flight cannot be recalled.
+- **SDK upgrades** must preserve the upload check. The transport subclasses the HTTP implementation
+  bundled with the pinned Node SDK. Check that import, the retry path and the consent tests on upgrades.
 - **Granting is also immediate**, but the box is answered on the last pairing step, after detection.
   A first pairing records the Add click, the added devices and the install profile. Its
   `Completed Detection` and detect-view clicks are not recorded; `mode: pair` detections come only
@@ -196,10 +190,7 @@ integration; it had no product meaning and has been removed. Do not reintroduce 
 **`Clicked Button`** is one event for every button, distinguished by `view`/`button`, so
 "how often is detection skipped?" is a filter rather than a separate event name. It covers the
 **pairing and repair views only** — the app-settings page ([`settings/index.html`](../settings/index.html))
-emits nothing at all. Since 1.2.0 that page carries only the alarm history; the consent switch moved
-to device settings, which emit nothing either. Tracking a click on the switch that governs tracking
-would be the one click this app must not record, and there is now no code path that could. Current
-pairs:
+emits no click events. Changing consent in either settings view is never tracked.
 
 | `view` | `button` |
 | --- | --- |

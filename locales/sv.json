@@ -28,7 +28,7 @@
   "Auto": "Auto",
   "Manual": "Manuellt",
   "pair": {
-    "title": "Nibe S konfiguration",
+    "title": "Nibe Live",
     "ok": "OK",
     "valid_ip_address": "Mata in en giltig IP-adress (xxx.xxx.xxx.xxx)",
     "not_connected": "Inte ansluten till värmepumpen",
@@ -151,7 +151,7 @@
       "analytics_title": "Hjälp till att göra Nibe Live bättre",
       "analytics_benefit": "Nibe Live utvecklas av en person med en värmepump. Genom att dela hur appen fungerar med din hjälper du till att upptäcka kompatibilitetsproblem, förbättra installationen och prioritera funktionerna du använder.",
       "analytics_details": "Inkluderar pumpmodell, använda appfunktioner och tekniska händelser som installationsfel och anslutningsproblem. Temperaturvärden, enhetsnamn och Flow-namn ingår aldrig.",
-      "analytics_optional": "Frivilligt. Du kan stänga av det när som helst under enhetsinställningar → Integritet.",
+      "analytics_optional": "Valfritt för hela appen. Sparas innan enheterna läggs till, även om något misslyckas. Ändra i appens inställningar.",
       "zone_temperature": "Zontemperatur",
       "checking": "Kontrollerar…",
       "request_timeout": "Homey svarade inte. Försök igen.",

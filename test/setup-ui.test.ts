@@ -310,3 +310,21 @@ test('pairing stores no "off" for the ERS efficiency figure, which has no switch
     assert.ok(!driver.unsupportedCapabilities('main', detection).includes('measure_percentage_NIBE.heat_recovery'));
 });
 
+test('failed alarm clear keeps the list, expanded state and a usable retry', t => {
+    const dom = new JSDOM(readFileSync('settings/index.html', 'utf8'), {runScripts: 'outside-only'});
+    t.after(() => dom.window.close());
+    const win = dom.window;
+    const doc = win.document;
+    const alerts: string[] = [];
+    win.eval([...doc.scripts].at(-1).textContent);
+    win.onHomeyReady({ready() {}, on() {}, getLanguage: () => 'en',
+        get: (name: string, cb: any) => cb(null, name === 'alarmHistory' ? [{text:'Offline', t:Date.now()}] : false),
+        confirm: (_: string, __: null, cb: any) => cb(null,true),
+        set: (_: string, __: any, cb: any) => cb('Storage unavailable'), alert: (msg: string) => alerts.push(msg)});
+    const alarm = doc.querySelector('button.head');
+    alarm.click(); doc.querySelector('#clear').click();
+    assert.equal(alarm.getAttribute('aria-expanded'), 'true');
+    assert.equal(doc.querySelector('#clear').disabled, false);
+    assert.match(doc.querySelector('#list').textContent, /Offline/);
+    assert.deepEqual(alerts, ['Storage unavailable']);
+});
