@@ -57,5 +57,5 @@
   "getable": true,
   "setable": true,
   "uiComponent": "picker",
-  "icon": "/assets/images/energy.svg"
+  "icon": "/assets/images/price.svg"
 }

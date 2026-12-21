@@ -200,7 +200,7 @@ A few things that surprise people, none of which are bugs:
 
 - **"Allow hot water" is all-or-nothing.** Off blocks the manual boost too. If you want *"no automatic
   charging, boost on demand"*, leave it on and set the active demand mode's **start temperature very low**
-  (say 5 °C) — automatic charging never triggers, **More hot water** still works.
+  (say 5 °C) — automatic charging never triggers, **Hot water boost** still works.
 - **Hot water has three temperature pairs**, one per demand mode (Small / Medium / Large). Editing the Medium
   pair does nothing while you're in Small.
 - **The pump refuses writes to a feature it has switched off.** Turn "Allow hot water" off and the pump

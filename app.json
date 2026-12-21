@@ -3896,24 +3896,24 @@
       {
         "id": "boolean_NIBE.h697_more_hotwater.onoff",
         "title": {
-          "en": "More hot water",
-          "sv": "Mer varmvatten",
-          "de": "Mehr Brauchwasser",
-          "nl": "Meer warmtapwater",
-          "no": "Mer varmtvann",
-          "da": "Mere varmtvand"
+          "en": "Hot water boost",
+          "sv": "Varmvattenhöjning",
+          "de": "Warmwassererhöhung",
+          "nl": "Warmwaterverhoging",
+          "no": "Varmtvannsøkning",
+          "da": "Varmtvandsforøgelse"
         },
         "titleFormatted": {
-          "en": "More hot water – [[state]]",
-          "sv": "Mer varmvatten – [[state]]",
-          "de": "Mehr Brauchwasser – [[state]]",
-          "nl": "Meer warmtapwater – [[state]]",
-          "no": "Mer varmtvann – [[state]]",
-          "da": "Mere varmtvand – [[state]]"
+          "en": "Hot water boost – [[state]]",
+          "sv": "Varmvattenhöjning – [[state]]",
+          "de": "Warmwassererhöhung – [[state]]",
+          "nl": "Warmwaterverhoging – [[state]]",
+          "no": "Varmtvannsøkning – [[state]]",
+          "da": "Varmtvandsforøgelse – [[state]]"
         },
         "hint": {
-          "en": "More hot water: a one-time 2-hour boost",
-          "sv": "Mer varmvatten: en engångshöjning på 2 timmar"
+          "en": "Turn on for a one-time hot water boost of up to 2 hours.",
+          "sv": "Slå på för en tillfällig varmvattenhöjning i upp till 2 timmar."
         },
         "args": [
           {
@@ -4444,7 +4444,7 @@
           "da": "Tillad varmt vand – [[state]]"
         },
         "hint": {
-          "en": "Allow hot water. Off disables all hot water, including the More hot water boost",
+          "en": "Turning this off disables all hot water production, including Hot water boost.",
           "sv": "Tillåt varmvatten. Av stänger av allt varmvatten, även engångshöjningen"
         },
         "args": [
@@ -6460,12 +6460,12 @@
         },
         "boolean_NIBE.h697_more_hotwater": {
           "title": {
-            "en": "More hot water",
-            "sv": "Mer varmvatten",
-            "de": "Mehr Brauchwasser",
-            "nl": "Meer warmtapwater",
-            "no": "Mer varmtvann",
-            "da": "Mere varmtvand"
+            "en": "Hot water boost",
+            "sv": "Varmvattenhöjning",
+            "de": "Warmwassererhöhung",
+            "nl": "Warmwaterverhoging",
+            "no": "Varmtvannsøkning",
+            "da": "Varmtvandsforøgelse"
           },
           "uiQuickAction": false
         },
@@ -8091,7 +8091,7 @@
         "da": ""
       },
       "insights": false,
-      "icon": "/assets/images/select.svg"
+      "icon": "/assets/images/alarm.svg"
     },
     "boolean_NIBE": {
       "type": "boolean",
@@ -8107,7 +8107,7 @@
       "getable": true,
       "setable": true,
       "insights": true,
-      "icon": "/assets/images/select.svg"
+      "icon": "/assets/images/controls.svg"
     },
     "curve_displacement_NIBE": {
       "title": {
@@ -8355,7 +8355,7 @@
       "getable": true,
       "setable": true,
       "uiComponent": "picker",
-      "icon": "/assets/images/select.svg"
+      "icon": "/assets/images/offset.svg"
     },
     "curve_mode_NIBE": {
       "title": {
@@ -8548,7 +8548,7 @@
       "getable": true,
       "setable": true,
       "uiComponent": "picker",
-      "icon": "/assets/images/select.svg"
+      "icon": "/assets/images/curve.svg"
     },
     "f_hotwater_boost": {
       "type": "enum",
@@ -8620,7 +8620,7 @@
           }
         }
       ],
-      "icon": "/assets/images/water.svg"
+      "icon": "/assets/images/boost.svg"
     },
     "fan_mode_NIBE": {
       "type": "enum",
@@ -8693,7 +8693,7 @@
           }
         }
       ],
-      "icon": "/assets/images/select.svg"
+      "icon": "/assets/images/fan.svg"
     },
     "fuse_NIBE": {
       "type": "number",
@@ -8718,7 +8718,7 @@
       },
       "decimals": 0,
       "insights": false,
-      "icon": "/assets/images/pump.svg"
+      "icon": "/assets/images/fuse.svg"
     },
     "hotwater_demand_NIBE": {
       "title": {
@@ -8783,12 +8783,12 @@
     },
     "hotwater_increase_NIBE": {
       "title": {
-        "en": "More hot water",
-        "sv": "Mer varmvatten",
-        "de": "Mehr Brauchwasser",
-        "nl": "Meer warmtapwater",
-        "no": "Mer varmtvann",
-        "da": "Mere varmtvand"
+        "en": "Hot water boost",
+        "sv": "Varmvattenhöjning",
+        "de": "Warmwassererhöhung",
+        "nl": "Warmwaterverhoging",
+        "no": "Varmtvannsøkning",
+        "da": "Varmtvandsforøgelse"
       },
       "type": "enum",
       "values": [
@@ -8873,7 +8873,7 @@
       "getable": true,
       "setable": true,
       "uiComponent": "picker",
-      "icon": "/assets/images/water.svg"
+      "icon": "/assets/images/boost.svg"
     },
     "hotwater_periodic_interval_NIBE": {
       "title": {
@@ -8934,7 +8934,7 @@
       "getable": true,
       "setable": true,
       "uiComponent": "picker",
-      "icon": "/assets/images/time.svg"
+      "icon": "/assets/images/clock.svg"
     },
     "hotwater_periodtime_NIBE": {
       "title": {
@@ -8995,7 +8995,7 @@
       "getable": true,
       "setable": true,
       "uiComponent": "picker",
-      "icon": "/assets/images/time.svg"
+      "icon": "/assets/images/clock.svg"
     },
     "measure_cop_NIBE": {
       "type": "number",
@@ -9021,7 +9021,7 @@
       },
       "insights": true,
       "chartType": "spline",
-      "icon": "/assets/images/counter.svg"
+      "icon": "/assets/images/efficiency.svg"
     },
     "measure_count_NIBE": {
       "type": "number",
@@ -9046,7 +9046,7 @@
       },
       "insights": true,
       "chartType": "spline",
-      "icon": "/assets/images/counter.svg"
+      "icon": "/assets/images/count.svg"
     },
     "measure_degree_minutes_NIBE": {
       "type": "number",
@@ -9070,7 +9070,7 @@
         "da": "°Cmin",
         "sv": "°Cmin"
       },
-      "icon": "/assets/images/degree_minutes.svg",
+      "icon": "/assets/images/balance.svg",
       "insights": true
     },
     "measure_enum_NIBE": {
@@ -9096,7 +9096,7 @@
       },
       "insights": true,
       "chartType": "spline",
-      "icon": "/assets/images/select.svg"
+      "icon": "/assets/images/info.svg"
     },
     "measure_hour_NIBE": {
       "type": "number",
@@ -9121,7 +9121,7 @@
       },
       "insights": true,
       "chartType": "spline",
-      "icon": "/assets/images/time.svg"
+      "icon": "/assets/images/clock.svg"
     },
     "measure_minute_NIBE": {
       "type": "number",
@@ -9146,7 +9146,7 @@
       },
       "insights": true,
       "chartType": "spline",
-      "icon": "/assets/images/time.svg"
+      "icon": "/assets/images/clock.svg"
     },
     "measure_number_NIBE": {
       "type": "number",
@@ -9162,7 +9162,7 @@
       "setable": false,
       "uiComponent": "sensor",
       "insights": true,
-      "icon": "/assets/images/counter.svg"
+      "icon": "/assets/images/influence.svg"
     },
     "measure_percentage_NIBE": {
       "type": "number",
@@ -9187,7 +9187,7 @@
       },
       "insights": true,
       "chartType": "spline",
-      "icon": "/assets/images/pump.svg"
+      "icon": "/assets/images/percent.svg"
     },
     "measure_priority_NIBE": {
       "type": "number",
@@ -9213,7 +9213,7 @@
       },
       "insights": true,
       "chartType": "stepLine",
-      "icon": "/assets/images/select.svg"
+      "icon": "/assets/images/priority.svg"
     },
     "measure_volume_NIBE": {
       "type": "number",
@@ -9265,7 +9265,7 @@
       "decimals": 0,
       "insights": true,
       "chartType": "spline",
-      "icon": "/assets/images/pump.svg"
+      "icon": "/assets/images/watts.svg"
     },
     "meter_kwh_NIBE": {
       "type": "number",
@@ -9342,7 +9342,7 @@
           }
         }
       ],
-      "icon": "/assets/images/select.svg"
+      "icon": "/assets/images/mode.svg"
     },
     "spa_heating_influence_NIBE": {
       "title": {
@@ -9469,7 +9469,7 @@
       "getable": true,
       "setable": true,
       "uiComponent": "picker",
-      "icon": "/assets/images/energy.svg"
+      "icon": "/assets/images/price.svg"
     },
     "spa_hotwater_influence_NIBE": {
       "title": {
@@ -9530,7 +9530,7 @@
       "getable": true,
       "setable": true,
       "uiComponent": "picker",
-      "icon": "/assets/images/energy.svg"
+      "icon": "/assets/images/price.svg"
     },
     "spa_influence_NIBE": {
       "title": {
@@ -9668,7 +9668,7 @@
       "getable": true,
       "setable": true,
       "uiComponent": "picker",
-      "icon": "/assets/images/energy.svg"
+      "icon": "/assets/images/price.svg"
     },
     "status_NIBE": {
       "type": "boolean",
@@ -9684,7 +9684,7 @@
       "getable": true,
       "setable": false,
       "insights": true,
-      "icon": "/assets/images/select.svg"
+      "icon": "/assets/images/status.svg"
     },
     "target_percentage_NIBE": {
       "type": "number",
@@ -9712,7 +9712,7 @@
         "sv": "%"
       },
       "insights": false,
-      "icon": "/assets/images/water.svg"
+      "icon": "/assets/images/humidity.svg"
     }
   }
 }

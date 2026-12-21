@@ -817,7 +817,7 @@ test('reason: the demand mode selects which start/stop pair is quoted', () => {
 test('reason: a manual boost is reported as the boost, and names the point it charges to', () => {
     // Large's stop point (55.0), not the selected mode's — the pump is in Medium here.
     const reason = why('hotwater', 'main', {moreHotwater: 2, hwCharge: 20});
-    assert.match(reason!.en, /"More hot water" was switched on/);
+    assert.match(reason!.en, /Hot water boost was switched on/);
     assert.match(reason!.en, /charging the tank to Large's 55\.0 °C stop point/);
     assert.doesNotMatch(reason!.en, /start point/);
 });
@@ -827,7 +827,7 @@ test('reason: a finished charge is measured against what started it, not the dem
     // — even though it sailed past Medium's 51.0 stop point, which is what the app used to quote
     // and then have to explain away.
     const boost = run('hotwater', {moreHotwater: 2, hwCharge: 42}, {hwCharge: 55.2});
-    assert.match(boost.en, /reached 55\.2 °C, the 55\.0 °C Large stop point that "More hot water" charges to/);
+    assert.match(boost.en, /reached 55\.2 °C, the 55\.0 °C Large stop point for Hot water boost/);
     assert.doesNotMatch(boost.en, /51\.0/);
     assert.match(boost.sv, /nådde 55,2 °C, stopptemperaturen 55,0 °C för behovsläget stort/);
 
@@ -876,10 +876,10 @@ test('reason: a boost is still explained when the setpoint it aims at does not r
     const values: Record<string, number> = {...baseline, moreHotwater: 2, hwStopLarge: undefined as any};
     const v = (id: string) => values[id];
     const start = sReason.explain({role: 'hotwater', previousRole: 'main', v, state})!;
-    assert.match(start.en, /"More hot water" was switched on, so the pump is charging the tank now\./);
+    assert.match(start.en, /Hot water boost was switched on, so the pump is charging the tank now\./);
     values.hwCharge = 55.0;
     const end = sReason.explain({role: 'main', previousRole: 'hotwater', v, state})!;
-    assert.match(end.en, /The "More hot water" boost finished with the tank at 55\.0 °C\./);
+    assert.match(end.en, /The hot water boost finished with the tank at 55\.0 °C\./);
     assert.doesNotMatch(end.en, /51\.0|stop point/);
 });
 

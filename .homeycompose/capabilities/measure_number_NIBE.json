@@ -12,5 +12,5 @@
   "setable": false,
   "uiComponent": "sensor",
   "insights": true,
-  "icon": "/assets/images/counter.svg"
+  "icon": "/assets/images/influence.svg"
 }

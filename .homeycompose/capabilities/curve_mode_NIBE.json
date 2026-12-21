@@ -189,5 +189,5 @@
   "getable": true,
   "setable": true,
   "uiComponent": "picker",
-  "icon": "/assets/images/select.svg"
+  "icon": "/assets/images/curve.svg"
 }

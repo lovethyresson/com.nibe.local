@@ -14,10 +14,7 @@ var shell = root.querySelector('.setup-shell');
 var pumps = [];
 
 // drivers/<model>_sensor/assets/icon.svg, drawn in currentColor so it follows the theme.
-var ICON = '<svg viewBox="0 0 100 100" aria-hidden="true">'
-    + '<path d="M28 34 a8 8 0 0 1 16 0 v30 a14 14 0 1 1 -16 0 Z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>'
-    + '<circle cx="36" cy="76" r="9.5" fill="currentColor"/><rect x="32" y="62" width="8" height="14" fill="currentColor"/>'
-    + '<path d="M72 18 C80 32 84 39 84 44 A12 12 0 0 1 60 44 C60 39 64 32 72 18 Z" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/></svg>';
+var ICON = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 14.14V6.8a2.45 2.45 0 0 1 4.9 0v7.34a4.2 4.2 0 1 1-4.9 0Z"/><path d="M7.65 11.6v5.9"/><circle cx="7.65" cy="17.55" r="2.05" stroke="none" fill="currentColor"/><path d="M17.4 2.3c-1.1 1.8-3.85 5.45-3.85 7.3a3.85 3.85 0 0 0 7.7 0c0-1.85-2.75-5.5-3.85-7.3Z" fill="currentColor" stroke="none"/></svg>';
 
 // Scenes drawn like the firmware step's art (firmware.html): same heat pump, same badge size and place.
 // Blue badges mean "has a device", as the picker's check does; the NIBE red badge asks for action.

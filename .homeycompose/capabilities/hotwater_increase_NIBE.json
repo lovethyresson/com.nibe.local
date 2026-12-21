@@ -1,11 +1,11 @@
 {
   "title": {
-    "en": "More hot water",
-    "sv": "Mer varmvatten",
-    "de": "Mehr Brauchwasser",
-    "nl": "Meer warmtapwater",
-    "no": "Mer varmtvann",
-    "da": "Mere varmtvand"
+    "en": "Hot water boost",
+    "sv": "Varmvattenhöjning",
+    "de": "Warmwassererhöhung",
+    "nl": "Warmwaterverhoging",
+    "no": "Varmtvannsøkning",
+    "da": "Varmtvandsforøgelse"
   },
   "type": "enum",
   "values": [
@@ -90,5 +90,5 @@
   "getable": true,
   "setable": true,
   "uiComponent": "picker",
-  "icon": "/assets/images/water.svg"
+  "icon": "/assets/images/boost.svg"
 }

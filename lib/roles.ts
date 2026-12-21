@@ -427,13 +427,13 @@ export function roleRegisters(profile: ModelProfile, role: Role): Register[] {
 
 // Suggested device names, shown in pairing. Generic across models (the driver name
 // distinguishes S from F).
-export const roleNames: Record<Role, {en: string; sv: string}> = {
-    main: {en: "Nibe Main", sv: "Nibe Main"},
-    heating: {en: "Nibe Heating", sv: "Nibe Värme"},
-    hotwater: {en: "Nibe Hot Water", sv: "Nibe Varmvatten"},
-    pool: {en: "Nibe Pool", sv: "Nibe Pool"},
-    cooling: {en: "Nibe Cooling", sv: "Nibe Kyla"},
-    solar: {en: "Nibe Solar", sv: "Nibe Solceller"}
+export const roleNames: Record<Role, Record<string, string>> = {
+    main: {en: "Nibe Main", sv: "Nibe Main", de: "Nibe Zentrale", nl: "Nibe Hoofdunit", no: "Nibe Hovedenhet", da: "Nibe Hovedenhed"},
+    heating: {en: "Nibe Heating", sv: "Nibe Värme", de: "Nibe Heizung", nl: "Nibe Verwarming", no: "Nibe Oppvarming", da: "Nibe Varme"},
+    hotwater: {en: "Nibe Hot Water", sv: "Nibe Varmvatten", de: "Nibe Warmwasser", nl: "Nibe Warm water", no: "Nibe Varmtvann", da: "Nibe Varmt vand"},
+    pool: {en: "Nibe Pool", sv: "Nibe Pool", de: "Nibe Pool", nl: "Nibe Zwembad", no: "Nibe Basseng", da: "Nibe Pool"},
+    cooling: {en: "Nibe Cooling", sv: "Nibe Kyla", de: "Nibe Kühlung", nl: "Nibe Koeling", no: "Nibe Kjøling", da: "Nibe Køling"},
+    solar: {en: "Nibe Solar", sv: "Nibe Solceller", de: "Nibe Solar", nl: "Nibe Zonnepanelen", no: "Nibe Solceller", da: "Nibe Solceller"}
 };
 
 // The Homey Energy-tab meter for a function = electricity this function has used since the

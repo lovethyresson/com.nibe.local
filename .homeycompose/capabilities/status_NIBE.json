@@ -12,5 +12,5 @@
   "getable": true,
   "setable": false,
   "insights": true,
-  "icon": "/assets/images/select.svg"
+  "icon": "/assets/images/status.svg"
 }

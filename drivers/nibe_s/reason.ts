@@ -59,16 +59,16 @@ function hwTargetFor(trigger: 'boost' | 'periodic', v: ReasonContext['v']): numb
 // ...and how to name it, once it has a number to carry.
 function hwTargetPhrase(trigger: 'boost' | 'periodic', target: number): LocalizedText {
     return trigger === 'boost'
-        ? {en: `the ${e(target)} °C ${HW_LIMITS[2]!.mode.en} stop point that "More hot water" charges to`,
+        ? {en: `the ${e(target)} °C ${HW_LIMITS[2]!.mode.en} stop point for Hot water boost`,
            sv: `stopptemperaturen ${s(target)} °C för behovsläget ${HW_LIMITS[2]!.mode.sv.toLowerCase()}, `
-              + `som "Mer varmvatten" laddar till`}
+              + `som Varmvattenhöjning laddar till`}
         : {en: `the ${e(target)} °C stop point for the periodic hot water charge`,
            sv: `stopptemperaturen ${s(target)} °C för den periodiska varmvattenladdningen`};
 }
 
 // The two as a subject, for a model that doesn't publish the setpoint they aim at.
 const HW_TRIGGER_FINISHED: Record<'boost' | 'periodic', LocalizedText> = {
-    boost:    {en: 'The "More hot water" boost', sv: 'Höjningen "Mer varmvatten"'},
+    boost:    {en: 'The hot water boost', sv: 'Varmvattenhöjningen'},
     periodic: {en: 'The periodic hot water charge', sv: 'Den periodiska varmvattenladdningen'}
 };
 
@@ -167,12 +167,12 @@ function explainRole(role: string, previousRole: string | undefined,
             state[HW_TRIGGER] = 'boost';
             const target = hwTargetFor('boost', v);
             return target !== undefined
-                ? {en: `"More hot water" was switched on, so the pump is charging the tank to `
+                ? {en: `Hot water boost was switched on, so the pump is charging the tank to `
                       + `${HW_LIMITS[2]!.mode.en}'s ${e(target)} °C stop point.`,
-                   sv: `"Mer varmvatten" har slagits på, så pumpen laddar tanken till ${s(target)} °C, `
+                   sv: `Varmvattenhöjning har slagits på, så pumpen laddar tanken till ${s(target)} °C, `
                       + `stopptemperaturen för behovsläget ${HW_LIMITS[2]!.mode.sv.toLowerCase()}.`}
-                : {en: '"More hot water" was switched on, so the pump is charging the tank now.',
-                   sv: '"Mer varmvatten" har slagits på, så pumpen laddar tanken nu.'};
+                : {en: 'Hot water boost was switched on, so the pump is charging the tank now.',
+                   sv: 'Varmvattenhöjning har slagits på, så pumpen laddar tanken nu.'};
         }
         if (hw !== undefined && hwStart !== undefined && hw <= hwStart + 0.5) {
             state[HW_TRIGGER] = 'demand';
