@@ -1,8 +1,5 @@
 name: CI
 
-# The gate the repo did not have. `npm run lint` is not in it on purpose: the codebase is
-# 4-space and eslint-config-athom wants 2, so it fails repo-wide on untouched files and is not a
-# signal on a change (see CLAUDE.md). Types and tests are.
 on:
   push:
     branches: [main]
@@ -15,22 +12,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Not 18, which is what Homey Pro (Early 2023) runs. That pin looked like it verified the
-      # app against the real runtime, but it never did: these tests exercise our own code against
-      # an in-process fake pump, not Node-version behaviour. What it actually bought was 18
-      # failing tests — the tsx + node:test harness breaks on 18, while all 88 unit tests pass —
-      # so CI sat red from 1.1.1 (2026-08-16) through 1.1.4, five releases nobody was warned
-      # about, because a permanently red gate is one you stop reading.
-      #
-      # Real Node 18 compatibility is confirmed continuously and for free: every user diagnostic
-      # report is the app running on a Homey Pro. That is better evidence than this job could
-      # produce, so it does not need to try.
+      # The tsx test runner needs a newer Node than the compiled Homey app.
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
 
       - run: npm ci
+
+      # Keep the existing Athom style preferences separate from correctness checks.
+      - name: Check runtime code for common mistakes
+        run: node_modules/.bin/eslint --no-eslintrc --config dev/ci/correctness.json --ext .js,.ts app.ts lib drivers assets/pair
 
       # The app bundle. tsconfig.json excludes test/, so this is the code that ships.
       - name: Type-check the app
@@ -49,3 +41,20 @@ jobs:
       # `npx homey@latest` so a CLI release cannot fail the build on its own schedule.
       - name: Validate the app manifest
         run: npx --yes homey@4.4.1 app validate --level publish
+
+      - name: Check the generated manifest against Compose and the package
+        run: |
+          git diff --exit-code HEAD -- app.json
+          cmp app.json .homeybuild/app.json
+
+      - name: Isolate the package and its production dependencies
+        run: |
+          cp -R .homeybuild "$RUNNER_TEMP/nibe-release"
+          npm ci --prefix "$RUNNER_TEMP/nibe-release" --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Start the compiled Homey app and register Flow cards
+        run: node dev/ci/smoke.cjs "$RUNNER_TEMP/nibe-release"
