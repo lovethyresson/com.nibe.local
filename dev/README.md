@@ -5,6 +5,54 @@ maintain the register and alarm tables; the rest are **probes** — read-only sc
 each against a live pump, written when reasoning from the register table had already produced a
 wrong answer.
 
+## Release checks without a live pump
+
+[Endurance and replay](qualification/README.md) exercise the production poll loop against
+loopback simulators or files. Use these while another build owns the real pump.
+
+### Exercise restarts and interrupted writes
+
+Run these tests on Node 22 from the repository root. They simulate Homey and the
+pump in memory. The regular suite includes the short version. Exposing the
+garbage collector runs 240 lifecycle checks in six batches of 40
+instead of the usual single batch. Each batch checks that devices, connections
+and capability listeners from earlier batches have been released.
+
+```sh
+node --expose-gc --import tsx --test test/device-failures.test.ts test/pump-runtime.test.ts
+```
+
+The heap figures describe the local Node process. Measure memory on Homey
+separately. The sensor tests use Homey's reported availability. A sensor that
+keeps reporting an old value as available cannot be distinguished from a stable
+temperature using its last change time alone.
+
+### Check the release package
+
+CI runs a small set of ESLint correctness rules separately from the full Athom
+style checks. Homey validation regenerates the manifest. In a clean checkout the
+result should match the version in Git. Review any change to `app.json` before
+committing it alongside the Compose sources.
+
+Run from the repository root with dependencies installed. Use Node 22 for
+validation. CI uses Node 18 for the last command to exercise the compiled app.
+
+```sh
+node_modules/.bin/eslint --no-eslintrc --config dev/ci/correctness.json --ext .js,.ts app.ts lib drivers assets/pair
+npx --yes homey@4.4.1 app validate --level publish
+git diff --exit-code HEAD -- app.json
+cmp app.json .homeybuild/app.json
+bundle="$(mktemp -d)/nibe-release"
+cp -R .homeybuild "$bundle"
+npm ci --prefix "$bundle" --omit=dev --ignore-scripts --no-audit --no-fund
+node dev/ci/smoke.cjs "$bundle"
+```
+
+The smoke test checks the compiled entry points, app and driver startup, Flow
+registration and shutdown against a simulated empty Homey. It blocks socket
+connections and uses the packaged production dependencies. Device pairing,
+live Flows and physical operation still need field tests.
+
 ## The probes
 
 Each script's header states the question it answers and what was believed before it was written,

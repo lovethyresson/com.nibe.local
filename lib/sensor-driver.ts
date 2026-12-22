@@ -4,6 +4,7 @@
 import {Driver} from 'homey';
 import PairSession from 'homey/lib/PairSession';
 import {existingConnection} from './connection';
+import {editingPump, sharedPumpId} from './pump-settings';
 import {ModelProfile} from './profile';
 import {SENSOR_CAPABILITIES, SENSOR_CAPABILITY_OPTIONS, heatingSlotCapabilities, sensorDeviceId} from './room-sensors';
 import {roleOf} from './roles';
@@ -65,6 +66,7 @@ export abstract class NibeSensorDriver extends Driver {
         const pairedKey = (host: string, slot: number) => `${host}#${slot}`;
         const paired = new Set((this.getDevices() as any[])
             .map((device) => pairedKey(String(device.getSettings().address), device.getData().slot)));
+        const used = new Set(this.getDevices().map(d => d.getData().id));
         const slotCapabilities = heatingSlotCapabilities(this.profile);
         const pumps: PairingPump[] = [];
         for (const [host, devices] of byHost) {
@@ -82,10 +84,14 @@ export abstract class NibeSensorDriver extends Driver {
                 this.error(`Reading room sensors on ${host} failed`, error);
                 continue;
             }
+            if (editingPump(host) || existingConnection(host) !== connection) continue;
+            const pumpId = sharedPumpId([...devices, ...this.getDevices().filter(d => d.getSettings().address === host)]);
             pump.responding = true;
             const store = devices[0].getSettings();
             for (const {slot, temperature, humidity} of found) {
-                const id = sensorDeviceId(host, slot);
+                const base = sensorDeviceId(host, slot);
+                let id = base;
+                for (let n = 2; used.has(id); n++) id = `${base}#${n}`;
                 if (paired.has(pairedKey(host, slot))) {
                     pump.added++;
                     continue;
@@ -98,7 +104,8 @@ export abstract class NibeSensorDriver extends Driver {
                     name,
                     data: {id, slot},
                     settings: {address: host},
-                    store: {transport: {port: store.port, unitId: store.unitId, addressMode: store.addressMode}},
+                    store: {pumpId,
+                        transport: {port: store.port, unitId: store.unitId, addressMode: store.addressMode}},
                     capabilities: SENSOR_CAPABILITIES,
                     capabilitiesOptions: SENSOR_CAPABILITY_OPTIONS
                 }});

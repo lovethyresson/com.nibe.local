@@ -428,12 +428,17 @@ and the Homey is on the same subnet. Otherwise enter the IP manually — that pa
 Nothing answered at the pump's address. Usually either the router gave the pump a new IP address, or
 the pump dropped off the network (Wi-Fi is the usual suspect). The app retries on its own, less often as
 the outage goes on (up to once a minute). After three minutes it also searches your Homey's subnet for
-the pump. If it finds **exactly one** unpaired pump of the same model, it moves all of that pump's
-devices there and posts a notification. It won't guess between two candidates. If the address is a host
-name rather than a number, the app never replaces it.
+the pump. If it finds exactly one candidate, it suggests the address in a notification. Two pumps
+of the same model can give the same answer, so the app waits for you to confirm.
 
-The durable fix is a **DHCP reservation** for the pump in your router. To change the address by hand,
-edit **IP address** on any one of the pump's devices; its other devices follow.
+Check the IP on your pump or router. Edit **IP address** on one of the pump's devices. The other
+devices, including room sensors, follow it. A **DHCP reservation** in your router can keep the
+address stable.
+
+If Heating supplies BT50, return control to the NIBE sensor and disable external BT50 on the pump
+first. In **Heating → Repair** confirm the handover. If the old address is unreachable, use
+**Pause updates while offline** after restoring the native sensor. After the move, verify the
+feed in Repair before relying on Homey temperature updates again.
 
 "Refused the connection" is different: something is at that address, but Modbus TCP is off
 (menu 7.5.9 on S-series).

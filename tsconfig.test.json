@@ -7,6 +7,6 @@
   "compilerOptions": {
     "noEmit": true
   },
-  "include": ["test/**/*.ts", "lib/**/*.ts", "drivers/**/*.ts"],
+  "include": ["test/**/*.ts", "lib/**/*.ts", "drivers/**/*.ts", "dev/qualification/**/*.ts"],
   "exclude": [".homeybuild", "node_modules"]
 }

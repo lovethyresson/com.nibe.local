@@ -12,6 +12,7 @@ var navigation = root.querySelector('.setup-navigation');
 var intro = root.querySelector('.pair-hero-sub');
 var shell = root.querySelector('.setup-shell');
 var pumps = [];
+var excluded = new Set();
 
 // drivers/<model>_sensor/assets/icon.svg, drawn in currentColor so it follows the theme.
 var ICON = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 14.14V6.8a2.45 2.45 0 0 1 4.9 0v7.34a4.2 4.2 0 1 1-4.9 0Z"/><path d="M7.65 11.6v5.9"/><circle cx="7.65" cy="17.55" r="2.05" stroke="none" fill="currentColor"/><path d="M17.4 2.3c-1.1 1.8-3.85 5.45-3.85 7.3a3.85 3.85 0 0 0 7.7 0c0-1.85-2.75-5.5-3.85-7.3Z" fill="currentColor" stroke="none"/></svg>';
@@ -83,6 +84,12 @@ function screen(title, line, back, art) {
     root.classList.toggle('has-art', !!art);
     intro.textContent = line || '';
     shell.replaceChildren();
+    heroTitle.tabIndex = -1;
+    heroTitle.setAttribute('role', 'heading');
+    heroTitle.setAttribute('aria-level', '1');
+    (art ? heroTitle : intro).tabIndex = -1;
+    (art ? heroTitle : intro).focus({preventScroll: true});
+    root.scrollIntoView?.({block: 'start'});
     navigation.replaceChildren();
     navigation.hidden = !back;
     if (back) {
@@ -94,7 +101,7 @@ function screen(title, line, back, art) {
 
 function reading(sensor) {
     var parts = [];
-    if (typeof sensor.temperature === 'number') parts.push(sensor.temperature.toFixed(1) + ' °C');
+    if (typeof sensor.temperature === 'number') parts.push(sensor.temperature.toLocaleString(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' °C');
     parts.push(Math.round(sensor.humidity) + ' %');
     return parts.join(' · ');
 }
@@ -126,15 +133,23 @@ function tile(sensor, boxes) {
     var item = el('label', undefined, 'sensor-tile is-selected');
     var box = document.createElement('input');
     box.type = 'checkbox';
-    box.checked = true;
+    var id = sensor.device.data.id;
+    box.disabled = !!created[id];
+    box.checked = !box.disabled && !excluded.has(id);
+    item.classList.toggle('is-added', box.disabled);
+    item.classList.toggle('is-selected', box.checked);
     box.className = 'sensor-tile-input';
-    box.onchange = function () { item.classList.toggle('is-selected', box.checked); };
+    box.onchange = function () {
+        item.classList.toggle('is-selected', box.checked);
+        if (box.checked) excluded.delete(id); else excluded.add(id);
+    };
     boxes.push({box: box, sensor: sensor});
     var icon = el('span', undefined, 'sensor-tile-icon');
     icon.innerHTML = ICON;
     item.append(box, el('span', undefined, 'sensor-tile-check'), icon, el('span', sensor.name, 'sensor-tile-name'),
         el('small', reading(sensor)));
-    if (sensor.onHeating) item.appendChild(el('small', t('moves_from_heating')));
+    if (created[id]) item.appendChild(el('small', Homey.__('pair.setup.added')));
+    else if (sensor.onHeating) item.appendChild(el('small', t('moves_from_heating')));
     return item;
 }
 
@@ -155,17 +170,39 @@ function picker(back) {
         pump.sensors.forEach(function (sensor) { grid.appendChild(tile(sensor, boxes)); });
         shell.appendChild(grid);
     });
+    if (!boxes.length) {
+        shell.appendChild(button(Homey.__('pair.detect.retry'), load));
+        return;
+    }
     var add = footer(button(Homey.__('pair.setup.next'), function () {
-        var chosen = boxes.filter(function (b) { return b.box.checked; });
+        var chosen = boxes.filter(function (b) { return b.box.checked && !b.box.disabled; });
         if (!chosen.length) { Homey.alert(Homey.__('pair.devices.select_one'), 'error'); return; }
         commit(add, chosen.map(function (b) { return b.sensor.device; }));
     }, true));
+    function update() {
+        var chosen = boxes.filter(function (b) { return b.box.checked && !b.box.disabled; });
+        add.disabled = !chosen.length;
+        add.textContent = Object.keys(created).length && chosen.length
+            ? t(chosen.length === 1 ? 'retry_one' : 'retry_many', {count: chosen.length})
+            : Homey.__('pair.setup.add_count') + ' (' + chosen.length + ')';
+        var moves = chosen.filter(function (b) { return b.sensor.onHeating; });
+        info.textContent = moves.length ? t('moves_from_heating') + ' · ' + moves.length + '. ' + t('flows_desc') : '';
+    }
+    var info = el('p', '', 'sensor-note'); info.setAttribute('role', 'status');
+    add.parentElement.before(info);
+    shell.onchange = update;
+    update();
+    if (pumps.some(function (pump) { return !pump.responding; }))
+        info.before(button(Homey.__('pair.detect.retry'), load));
+    if (Object.keys(created).length)
+        info.before(button(Homey.__('pair.setup.done'), function () { Homey.done(); }));
 }
 
 // Keep successful creations across a retry if a later device fails.
 var created = {};
 async function commit(add, devices) {
     add.disabled = true;
+    shell.inert = navigation.inert = true;
     Homey.showLoadingOverlay();
     try {
         for (var i = 0; i < devices.length; i++) {
@@ -175,8 +212,10 @@ async function commit(add, devices) {
         }
         Homey.done();
     } catch (err) {
+        picker();
         Homey.alert((err && err.message) || String(err), 'error');
     } finally {
+        shell.inert = navigation.inert = false;
         Homey.hideLoadingOverlay();
         add.disabled = false;
     }
@@ -190,6 +229,8 @@ function show() {
     } else if (!responding.length) {
         screen(t('not_responding_title'), t('not_responding_intro'), undefined, 'down');
         footer(button(Homey.__('pair.detect.retry'), load, true));
+    } else if (!sensors.length && responding.length < pumps.length) {
+        picker();
     } else if (!sensors.length) {
         var allAdded = responding.some(function (p) { return p.added > 0; });
         screen(allAdded ? t('all_added_title') : t('none_title'), allAdded ? t('all_added_intro') : t('none_intro'), undefined,
@@ -199,6 +240,8 @@ function show() {
     } else {
         picker();
     }
+    if (!sensors.length)
+        footer(button(Homey.__('pair.setup.done'), function () { Homey.done(); }));
 }
 
 function load() {

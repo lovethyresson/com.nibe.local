@@ -85,7 +85,7 @@ async function smoke() {
             assert.ok(registered.has(kind + '/' + spec.id), 'Missing listener for ' + spec.id);
     await new Promise(resolve => setImmediate(resolve));
     for (const driver of drivers) await driver.onUninit?.();
-    await app.onUninit?.();
+    await app.onUninit();
     assert.deepEqual(errors, []);
     console.log('Compiled app started and stopped on', process.version, 'with', drivers.length,
         'drivers and', registered.size, 'Flow listeners');

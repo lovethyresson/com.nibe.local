@@ -1,9 +1,12 @@
+import {asCommandError, CommandContext, CommandError, CommandQueue, Receipt} from './pump-command';
+import {forSelection, observePoll, PumpObservation} from './pump-observation';
+import {editingPump} from './pump-settings';
 import {CaptureSummary, DiagnosticCapture} from './diagnostic-capture';
 import {ReadDiagnostic, formatReadDiagnostic} from './read-diagnostics';
 import {frequentRegisterNames, planPoll} from './poll-plan';
-import net from 'net';
-import {performance} from 'perf_hooks';
-import {ModbusTCPClient} from 'jsmodbus';
+import {PumpWire, WireLane} from './pump-wire';
+import {Cancel, PumpRuntime, tcpRuntime, Transport} from './pump-runtime';
+export type {Transport} from './pump-runtime';
 import {
     Dir, Register, combineRaw, isAllOnesResponse, isPollable, isUnavailableRaw, signedValue, toNumericValue
 } from './registers';
@@ -16,10 +19,9 @@ import {track} from './analytics';
 // A Nibe pump accepts only a single Modbus client, but the app pairs several logical
 // devices (main + heating/hot water/pool/cooling/solar) that all talk to the same pump.
 // PumpConnection is the one shared connection per pump host: devices attach/detach, it
-// owns the single socket, one poll loop over the union of everyone's registers, energy
-// integration/allocation by operating priority, and availability fan-out. It is refcounted
-// — the first attach opens the socket, the last detach tears it down — and independent of
-// device init order (Homey guarantees none). All model-specific data comes from the profile.
+// coordinates one poll over the union of their registers, energy allocation, reconnect
+// policy and availability. PumpWire owns the link and serializes its requests. The last
+// detach retires the session. All model-specific data comes from the profile.
 
 // Poll interval bounds, in seconds. The floor is set by the pump, the ceiling by the energy
 // split (allocateEnergy charges a whole interval to whichever function was prioritised at the
@@ -63,12 +65,6 @@ export function classifyConnectError(error: any): ConnectionProblem {
     return error?.code === 'ECONNREFUSED' ? 'refused' : 'unreachable';
 }
 
-export interface Transport {
-    addressBase?: number;
-    port: number;
-    unitId: number;
-}
-
 export function clampPollSeconds(seconds: any): number {
     const n = Number(seconds);
     if (!Number.isFinite(n))
@@ -98,14 +94,15 @@ export interface PumpSubscriber {
     // Seeded at attach; the connection reports the set whenever it grows or Repair clears it.
     absentRegisters?(): string[];
     onAbsentRegisters?(names: string[]): void;
-    // Look for the pump at another address and move its devices there if it is found. The
+    // Look for a possible address to suggest to the owner. The
     // connection calls this on one subscriber (main if paired) after a long run of failed
     // connects; see SEARCH_AFTER_MS.
-    searchForPump?(): Promise<void>;
+    searchForPump?(stillMissing: () => boolean): Promise<void>;
     // Log what is at this address and on the subnet, once, when every register answers 0xFFFF;
     // see diagnoseNoData() in discovery.ts. Called on one subscriber, main if paired.
     diagnoseNoData?(): Promise<void>;
-    onPollComplete?(readNames: Set<string>): void;
+    pumpIdentity?(): string | undefined;
+    onPollComplete?(poll: PumpObservation): void;
     // Poll interval this device asks for, in seconds. The main device's value wins; the rest
     // only matter when no main device is paired.
     pollSeconds(): number;
@@ -117,8 +114,8 @@ export interface PumpSubscriber {
     onEnergyUnavailable?(): void;
     // The pump has published its own accounting for a completed hour. `used` and `produced` are
     // this role's kWh for that hour, straight from the pump's books — the figures myUplink
-    // shows. Devices steer their live-integrated meter onto these rather than replacing it, so
-    // sub-hour timing survives for tariffs while the total converges on the pump's.
+    // shows. These numbers are only used for diagnostic comparisons.
+    resetEnergyDiagnostics?(): void;
     onEnergyLogHour?(used: number | undefined, produced: number | undefined): void;
     // Whether this device wants verbose logging (its "Debug logging" setting). The connection
     // is shared, so it logs verbosely when *any* attached device asks for it.
@@ -191,21 +188,11 @@ export function describeModbusError(reason: any): {summary: string; code?: numbe
 
 const connections = new Map<string, PumpConnection>();
 
-// Which lane a wire request queues in. Writes are user-triggered and latency-sensitive; reads
-// arrive a hundred at a time from the poll loop. See withWireAccess().
-type WireLane = 'read' | 'write';
-
-interface WireJob {
-    run: () => Promise<unknown>;
-    resolve: (value: unknown) => void;
-    reject: (reason: unknown) => void;
-}
-
 export class PumpConnection {
-    private socket!: net.Socket;
-    private client!: ModbusTCPClient;
+    private readonly wire = new PumpWire();
+    private firstPoll: Cancel | null = null;
     private subscribers = new Set<PumpSubscriber>();
-    private pollInterval: NodeJS.Timeout | null = null;
+    private pollInterval: Cancel | null = null;
     private pollSeconds = POLL_SECONDS_DEFAULT;
     private polling = false;
     private generation = 0;
@@ -216,9 +203,10 @@ export class PumpConnection {
     private knownAbsent = new Set<string>();
     private backgroundAttempted = new Map<string, number>();
     private pollDeadlineMs = POLL_DEADLINE_MS;
-    private pollDeadline: NodeJS.Timeout | null = null;
-    private retryTimer: NodeJS.Timeout | null = null;
+    private pollDeadline: Cancel | null = null;
+    private retryTimer: Cancel | null = null;
     private connected = false;
+    private hasData = false;
     private destroyed = false;
     // Set by the watchdog just before it drops the socket, so the resulting 'close' is reported as
     // the watchdog trip it is rather than as an anonymous disconnect. Cleared once consumed.
@@ -245,24 +233,6 @@ export class PumpConnection {
     private searchAfterMs = SEARCH_AFTER_MS;
     private searchEveryMs = SEARCH_EVERY_MS;
 
-    // Every request to the pump — read or write — funnels through here, one at a time.
-    // Confirmed live: a batch of ~17 read failures, all in one topical group, landed within a
-    // second of a manual write every single time it happened. jsmodbus and the pump's own
-    // Modbus TCP stack are both given no reason to expect that; a poll's dozens of concurrent
-    // reads and an independent write share one client on one socket with nothing coordinating
-    // them. This makes that impossible: whatever calls next just waits its turn.
-    //
-    // Two lanes, not one. Serializing alone was not enough: poll() enqueues the whole register
-    // union — around a hundred requests — in a single synchronous burst, and a user's write
-    // queued behind all of them. Each request can take up to the jsmodbus timeout (5 s), so on a
-    // pump that has gone slow a write could wait minutes. Homey's flow-card timeout fires long
-    // before that, so the user is told their action failed while it is still sitting in the
-    // queue, and it then lands out of order. Writes now jump ahead of queued reads; the
-    // one-request-at-a-time guarantee that made this class necessary is unchanged.
-    private wireHigh: WireJob[] = [];
-    private wireLow: WireJob[] = [];
-    private wireRunning = false;
-
     // The other side of the write lane. A poll queues all its reads at once and publishes them
     // together when the last one answers, so a write that jumped the queue lands between a
     // register's read and its publication, and the poll then published the value the write had
@@ -278,59 +248,17 @@ export class PumpConnection {
         this.writtenAtSeq.set(address, this.writeSeq);
     }
 
-    private withWireAccess<T>(fn: () => Promise<T>, lane: WireLane = 'read'): Promise<T> {
-        if (!this.connected || this.destroyed)
-            return Promise.reject(new Error('Not connected to the heat pump'));
-        const generation = this.generation;
-        return new Promise<T>((resolve, reject) => {
-            (lane === 'write' ? this.wireHigh : this.wireLow)
-                .push({run: async () => {
-                    if (generation !== this.generation || !this.connected || this.destroyed)
-                        throw new Error('Connection changed before request could run');
-                    const result = await fn();
-                    if (generation !== this.generation)
-                        throw new Error('Connection changed during request');
-                    return result;
-                }, resolve: resolve as (value: unknown) => void, reject});
-            void this.drainWire();
-        });
-    }
-
-    private async drainWire(): Promise<void> {
-        if (this.wireRunning)
-            return;
-        this.wireRunning = true;
-        try {
-            for (;;) {
-                // Re-checked every iteration rather than snapshotted: a write arriving while a
-                // poll's reads are draining takes the next slot, which is the whole point.
-                const job = this.wireHigh.shift() ?? this.wireLow.shift();
-                if (!job)
-                    return;
-                // One failed request must not stop the ones behind it — the caller still sees
-                // the real rejection through its own promise.
-                try {
-                    job.resolve(await job.run());
-                } catch (error) {
-                    job.reject(error);
-                }
-            }
-        } finally {
-            this.wireRunning = false;
-        }
-    }
-
     // Retire queued work and prevent an old poll from publishing into a new connection.
     private invalidateWork() {
         this.generation++;
+        this.firstPoll?.();
+        this.firstPoll = null;
         this.polling = false;
-        if (this.pollDeadline) clearTimeout(this.pollDeadline);
+        this.pollDeadline?.();
         this.pollDeadline = null;
-        const error = new Error('Connection closed before request could run');
-        for (const job of [...this.wireHigh, ...this.wireLow]) job.reject(error);
-        this.wireHigh = [];
-        this.wireLow = [];
+        this.wire.invalidate();
         this.lastRaw.clear();
+        this.cachedAddress?.clear();
         this.unsupportedUntil.clear();
         this.backgroundAttempted.clear();
     }
@@ -339,16 +267,27 @@ export class PumpConnection {
     // the address answers only 0xFFFF, so a gap isn't counted as continuous runtime at whatever
     // power the first poll reads.
     //
-    // lastPollTime is on the monotonic clock, not Date.now(): the integrator needs elapsed time,
+    // lastPollTime uses the monotonic clock. The integrator needs elapsed time,
     // and the wall clock steps when Homey syncs it. A three hour step forward booked 6 kWh at
     // 2 kW in one poll, and a step back booked negative energy.
     private lastPowerReading: number | null = null;
-    private lastPollTime = performance.now();
+    private lastPollTime: number;
     private loggedUnknownPriority = new Set<number>();
-    // Diagnostic: last raw priority we logged a transition for, so the log shows every
-    // change (not just idle<->active flips) with its mapped role and the live draw —
-    // used to discover which raw code a producing pump actually reports per function.
-    private lastLoggedPriority: number | undefined = undefined;
+    private correctedPriority = false;
+    private configuration = 0;
+    private sequence = 0;
+    private pumpId?: string;
+    private cachedAddress = new Map<string, number>();
+
+    // A Repair invalidates pending reads (including a change away and back to the same zone).
+    selectionChanged() {
+        this.configuration++;
+        this.lastRaw.clear();
+        this.cachedAddress.clear();
+        this.backgroundAttempted.clear();
+        this.unsupportedUntil.clear();
+    }
+
     // Throttle (per role) for the "function device missing, charging to Main" warning, so
     // a persistent misattribution re-surfaces periodically without spamming every poll.
     private lastMissingRoleWarn = new Map<Role, number>();
@@ -392,7 +331,9 @@ export class PumpConnection {
     // returns undefined). Used to correct an idle 1028 — see applyEnergyLogPriorityOverride().
     private readonly energyLogPriorityRegister?: Register;
 
-    private constructor(private host: string, private profile: ModelProfile, private transport: Transport) {
+    private constructor(private host: string, private profile: ModelProfile, private transport: Transport,
+                        private readonly runtime: PumpRuntime) {
+        this.lastPollTime = this.runtime.clock.elapsed();
         this.pollDeadlineMs = profile.pollDeadlineMs ?? POLL_DEADLINE_MS;
         this.powerGroups = profile.role.powerSources
             .map((group) => group
@@ -414,36 +355,34 @@ export class PumpConnection {
     }
 
     private openSocket() {
-        const socket = new net.Socket();
-        this.socket = socket;
-        this.client = new ModbusTCPClient(socket, this.transport.unitId, 5000);
         this.established = false;
         this.socketError = null;
-        socket.setTimeout(this.connectTimeoutMs, () => {
-            if (this.socket !== socket || this.established) return;
-            socket.destroy(Object.assign(
-                new Error(`connect timed out after ${Math.round(this.connectTimeoutMs / 1000)} s`),
-                {code: 'ETIMEDOUT'}));
-        });
-        socket.on('connect', () => {
-            socket.setTimeout(0);
-            if (this.socket === socket) this.onConnect();
-        });
-        socket.on('error', (error) => { if (this.socket === socket) this.onSocketError(error); });
-        socket.on('close', () => { if (this.socket === socket) this.onClose(); });
         this.debug(`Connecting (port ${this.transport.port}, unit ${this.transport.unitId})`);
-        socket.connect({port: this.transport.port, host: this.host});
+        this.wire.open(this.runtime, this.host, this.transport, this.connectTimeoutMs, {
+            connected: () => { if (!this.destroyed) this.onConnect(); },
+            error: reason => this.onSocketError(reason),
+            closed: () => this.onClose()
+        });
     }
 
-    static get(host: string, profile: ModelProfile, transport: Transport): PumpConnection {
+    static get(host: string, profile: ModelProfile, transport: Transport, runtime = tcpRuntime): PumpConnection {
         let connection = connections.get(host);
         if (!connection) {
-            connection = new PumpConnection(host, profile, transport);
+            connection = new PumpConnection(host, profile, transport, runtime);
             connections.set(host, connection);
         }
+        if (connection.runtime !== runtime)
+            throw new Error('A different runtime already owns this pump connection.');
         if (connection.profile !== profile)
             throw new Error('This address is already paired with a different pump driver. Remove that device before changing series.');
+        if (!connection.matchesTransport(transport))
+            throw new Error('Other devices at this address use different Modbus settings. Check the port, unit and address mode.');
         return connection;
+    }
+
+    matchesTransport(t: Transport): boolean {
+        return t.port === this.transport.port && t.unitId === this.transport.unitId
+            && (t.addressBase ?? this.profile.addressBase ?? 0) === (this.transport.addressBase ?? this.profile.addressBase ?? 0);
     }
 
     matchesProfile(profile: ModelProfile): boolean { return this.profile === profile; }
@@ -453,7 +392,7 @@ export class PumpConnection {
     // doesn't get the ISO timestamp that Homey prefixes onto device/driver logs. Add one in the
     // same format, so connection lines interleave readably with the rest of the app log.
     private log(...args: any[]) {
-        console.log(`${new Date().toISOString()} [PumpConnection ${this.host}]`, ...args);
+        console.log(`${new Date(this.runtime.clock.now()).toISOString()} [PumpConnection ${this.host}]`, ...args);
     }
 
     // Verbose logging (polling, priority changes, energy allocation). Off unless one of the
@@ -471,11 +410,11 @@ export class PumpConnection {
     }
 
     private recordRead(register: Register, sample: ReadDiagnostic) {
-        this.diagnosticCapture?.observe(register, sample, Date.now());
+        this.diagnosticCapture?.observe(register, sample, this.runtime.clock.now());
         const previous = this.readDiagnostics.get(register.name);
         this.readDiagnostics.set(register.name, sample);
         const count = this.captureCounts.get(register.name) ?? 0;
-        if (this.debugOn && Date.now() <= this.captureUntil && count < 3 && this.captureRemaining > 0) {
+        if (this.debugOn && this.runtime.clock.now() <= this.captureUntil && count < 3 && this.captureRemaining > 0) {
             this.captureCounts.set(register.name, count + 1);
             this.captureRemaining--;
             this.log(`Read sample ${count + 1}/3 ${register.name} NIBE=${register.address}: `
@@ -497,15 +436,19 @@ export class PumpConnection {
         // chasing already happened. Restate the standing read failures so the log they are
         // about to send actually contains them.
         if (turnedOn) {
+            this.lastEnergyLog = new Map();
+            this.energyLogStarted = false;
+            this.firstStepSeen = false;
+            this.pendingUsed = undefined;
             if (this.profile.diagnosticSweep)
                 this.diagnosticCapture = new DiagnosticCapture(this.profile.diagnosticSweep,
-                    (line) => this.log(line), Date.now(), (summary) => {
+                    (line) => this.log(line), this.runtime.clock.now(), (summary) => {
                         for (const subscriber of this.subscribers)
                             subscriber.onDiagnosticSummary?.(summary);
                     });
-            this.traceUntil = Date.now() + 2 * 3600_000;
+            this.traceUntil = this.runtime.clock.now() + 2 * 3600_000;
             this.lastEnergyTestAt = 0;
-            this.captureUntil = Date.now() + 60_000;
+            this.captureUntil = this.runtime.clock.now() + 60_000;
             this.captureCounts.clear();
             this.captureRemaining = 200;
             this.log(`Read capture started: up to 3 samples per register / 200 total over 60 seconds; `
@@ -519,7 +462,7 @@ export class PumpConnection {
     private traceUntil = 0;
     private lastEnergyTestAt = 0;
     private traceSnapshot(raws: Map<string, number>) {
-        const now = Date.now();
+        const now = this.runtime.clock.now();
         if (!this.debugOn || now > this.traceUntil || now - this.lastEnergyTestAt < 60_000 || !this.profile.diagnosticTrace) return;
         this.lastEnergyTestAt = now;
         const frequentNames = this.profile.polling ? frequentRegisterNames(this.profile) : undefined;
@@ -569,7 +512,7 @@ export class PumpConnection {
             failure.count += 1;
         else
             this.readFailures.set(key,
-                {address: register.address, since: Date.now(), count: 1, reported: false});
+                {address: register.address, since: this.runtime.clock.now(), count: 1, reported: false});
     }
 
     // One line per poll covering everything that started failing since the last one. Logged
@@ -604,28 +547,35 @@ export class PumpConnection {
     // Change transport (port/unit id) and reconnect with the new parameters. Called from the
     // device settings handler; a no-op if nothing changed.
     applyTransport(transport: Transport) {
-        if (transport.port === this.transport.port && transport.unitId === this.transport.unitId
-            && transport.addressBase === this.transport.addressBase)
+        if (this.destroyed || this.matchesTransport(transport))
             return;
         this.debug(`Transport changed to port ${transport.port}, unit ${transport.unitId} — reconnecting`);
         this.transport = transport;
         if (this.pollInterval) {
-            clearInterval(this.pollInterval);
+            this.pollInterval();
             this.pollInterval = null;
         }
         if (this.retryTimer) {
-            clearTimeout(this.retryTimer);
+            this.retryTimer();
             this.retryTimer = null;
         }
         this.connected = false;
         this.invalidateWork();
-        this.socket.destroy();
+        this.wire.retire();
         this.notifyDown('connecting');
         this.openSocket();
     }
 
     attach(subscriber: PumpSubscriber) {
+        if (this.subscribers.has(subscriber)) return;
+        if (subscriber.role !== null && this.deviceForRole(subscriber.role))
+            throw new Error(`Another device already owns ${subscriber.role} on this pump.`);
+        const id = subscriber.pumpIdentity?.();
+        if (id && this.pumpId && id !== this.pumpId)
+            throw new Error('Devices at this address belong to different pumps.');
+        if (id) this.pumpId = id;
         this.subscribers.add(subscriber);
+        this.configuration++;
         for (const name of subscriber.absentRegisters?.() ?? [])
             this.knownAbsent.add(name);
         this.refreshDebug();
@@ -634,7 +584,7 @@ export class PumpConnection {
             subscriber.onConnectionUp();
             for (const register of subscriber.wantedRegisters().filter(isPollable)) {
                 const raw = this.lastRaw.get(register.name);
-                if (raw !== undefined)
+                if (raw !== undefined && this.cachedAddress.get(register.name) === register.address)
                     subscriber.onRegisterRaw(register, raw);
             }
         } else {
@@ -643,7 +593,8 @@ export class PumpConnection {
     }
 
     detach(subscriber: PumpSubscriber) {
-        this.subscribers.delete(subscriber);
+        if (!this.subscribers.delete(subscriber)) return;
+        this.configuration++;
         this.refreshDebug();
         if (this.subscribers.size === 0)
             this.destroy();
@@ -652,16 +603,17 @@ export class PumpConnection {
     }
 
     private destroy() {
+        if (this.destroyed) return;
         this.debug('Last device detached, closing connection');
         this.destroyed = true;
         // Stop new work immediately; leave socket listeners attached until close so the
         // Modbus client can reject its in-flight request.
         this.connected = false;
         this.invalidateWork();
-        if (this.pollInterval) clearInterval(this.pollInterval);
-        if (this.retryTimer) clearTimeout(this.retryTimer);
-        this.socket.destroy();
-        connections.delete(this.host);
+        if (this.pollInterval) this.pollInterval();
+        if (this.retryTimer) this.retryTimer();
+        this.wire.disconnect();
+        if (connections.get(this.host) === this) connections.delete(this.host);
     }
 
     // The interval to run at: the main device owns the setting and the function devices
@@ -676,17 +628,17 @@ export class PumpConnection {
         return asked.length ? Math.min(...asked) : POLL_SECONDS_DEFAULT;
     }
 
-    refreshPollInterval() {
-        const wanted = this.desiredPollSeconds();
+    refreshPollInterval(proposed?: number) {
+        const wanted = proposed === undefined ? this.desiredPollSeconds() : clampPollSeconds(proposed);
         if (wanted === this.pollSeconds && this.pollInterval)
             return;
         this.pollSeconds = wanted;
         if (!this.connected)
             return;
         if (this.pollInterval)
-            clearInterval(this.pollInterval);
+            this.pollInterval();
         this.debug(`Polling every ${wanted} s`);
-        this.pollInterval = setInterval(() => this.poll(), wanted * 1000);
+        this.pollInterval = this.runtime.clock.every(wanted * 1000, () => this.poll());
     }
 
     private onConnect() {
@@ -694,26 +646,33 @@ export class PumpConnection {
         if (this.outageSince !== null) {
             // Un-gated, like the failure it closes: a report that shows the pump going away
             // must also show whether and when it came back.
-            const seconds = Math.round((Date.now() - this.outageSince) / 1000);
+            const seconds = Math.round((this.runtime.clock.now() - this.outageSince) / 1000);
             this.log(`Reconnected after ${seconds} s`
                 + (this.failedAttempts ? ` and ${this.failedAttempts} failed attempt(s).` : '.'));
         }
         this.established = true;
         this.connected = true;
+        this.hasData = false;
         this.problem = null;
         this.outageSince = null;
         this.failedAttempts = 0;
         this.outageError = undefined;
         this.lastPowerReading = null;
         this.lastPriority = undefined;
-        this.lastPollTime = performance.now();
+        this.correctedPriority = false;
+        this.reasonState = {};
+        this.lastPollTime = this.runtime.clock.elapsed();
         this.polling = false;
         this.deadPolls = 0;
         this.subscribers.forEach((subscriber) => subscriber.onConnectionUp());
-        setTimeout(() => this.poll(), 200);
+        if (!this.connected || this.destroyed) return;
+        this.firstPoll = this.runtime.clock.after(200, () => {
+            this.firstPoll = null;
+            this.poll();
+        });
         this.pollSeconds = this.desiredPollSeconds();
         this.debug(`Polling every ${this.pollSeconds} s`);
-        this.pollInterval = setInterval(() => this.poll(), this.pollSeconds * 1000);
+        this.pollInterval = this.runtime.clock.every(this.pollSeconds * 1000, () => this.poll());
     }
 
     // Node always follows 'error' with 'close', and onClose() does the work — a failed connect
@@ -740,7 +699,7 @@ export class PumpConnection {
         this.connected = false;
         this.invalidateWork();
         if (this.pollInterval) {
-            clearInterval(this.pollInterval);
+            this.pollInterval();
             this.pollInterval = null;
         }
         if (this.destroyed) {
@@ -748,7 +707,7 @@ export class PumpConnection {
             return;
         }
         const detail = error?.message ?? 'closed by the pump';
-        const now = Date.now();
+        const now = this.runtime.clock.now();
         let problem: ConnectionProblem;
         if (wasEstablished) {
             // A live connection went away. Only these are reported: a destroyed connection is the
@@ -787,11 +746,11 @@ export class PumpConnection {
             this.notifyDown(problem);
         if (!wasEstablished)
             this.maybeSearch(now);
-        this.retryTimer = setTimeout(() => {
+        this.retryTimer = this.runtime.clock.after(delay, () => {
             this.retryTimer = null;
             if (!this.destroyed)
                 this.openSocket();
-        }, delay);
+        });
     }
 
     // After a long enough run of failed connects, ask a device to look for the pump elsewhere on
@@ -810,12 +769,15 @@ export class PumpConnection {
         this.lastSearch = now;
         const previous = this.problem;
         this.notifyDown('searching');
-        searcher.searchForPump!()
+        const outage = this.outageSince;
+        const config = this.configuration;
+        const transport = this.transport;
+        searcher.searchForPump!(() => !this.destroyed && !this.connected && this.outageSince === outage
+            && this.configuration === config && this.transport === transport)
             .catch((error) => this.log('Searching for the pump failed:', error?.message ?? error))
             .finally(() => {
                 this.searching = false;
-                // A pump that was found has had its devices moved off this connection, which
-                // destroyed it. Otherwise put back the reason the search replaced.
+                // Restore the outage status unless this connection has recovered.
                 if (!this.destroyed && !this.connected && this.problem === 'searching')
                     this.notifyDown(previous && previous !== 'searching' ? previous : 'unreachable');
             });
@@ -843,7 +805,7 @@ export class PumpConnection {
     // device is paired). Command registers are skipped — there's nothing to read back.
     private unionRegisters(): Register[] {
         const byName = new Map<string, Register>();
-        if (this.debugOn && Date.now() <= this.traceUntil)
+        if (this.debugOn && this.runtime.clock.now() <= this.traceUntil)
             for (const name of this.profile.diagnosticTrace ?? [])
                 byName.set(name, this.profile.registerByName[name]);
         for (const subscriber of this.subscribers)
@@ -853,21 +815,22 @@ export class PumpConnection {
             byName.set(register.name, register);
         if (this.priorityRegister)
             byName.set(this.priorityRegister.name, this.priorityRegister);
-        // The hourly energy log needs the pump's own totals every poll, even when no device
-        // selected those capabilities: Main's standby share is the consumption counter's movement
-        // less what the functions booked. Relying on Main happening to carry them as capabilities
-        // would lose that share the moment a user unticked one during pairing.
+        // Whole-pump COP and the hourly comparison need the totals even when hidden.
         for (const name of [this.profile.role.totalConsumptionRegister,
                             this.profile.role.totalProductionRegister]) {
             const register = name ? this.profile.registerByName[name] : undefined;
             if (register && isPollable(register))
                 byName.set(register.name, register);
         }
-        // Internal registers have no capability, so no subscriber ever asks for them — but they
-        // are engine infrastructure and have to be read. The energy log lives here.
-        for (const register of this.profile.registers)
-            if (register.internal && isPollable(register))
-                byName.set(register.name, register);
+        // The power inputs above and the corroborating priority feed live decisions.
+        // Hourly comparisons and compressor counters are diagnostics only. F's trace
+        // is already scheduled above with its own time limit and background pacing.
+        if (this.energyLogPriorityRegister)
+            byName.set(this.energyLogPriorityRegister.name, this.energyLogPriorityRegister);
+        if (this.debugOn && !this.profile.polling)
+            for (const register of this.profile.registers)
+                if (register.internal && isPollable(register))
+                    byName.set(register.name, register);
         return [...byName.values()];
     }
 
@@ -893,7 +856,7 @@ export class PumpConnection {
     // One bag per connection (so per pump, shared by its devices), deliberately not persisted:
     // it describes a run in progress, and a run the app did not watch start is one the rules
     // already have to explain without it.
-    private readonly reasonState: ReasonState = {};
+    private reasonState: ReasonState = {};
 
     // Read the pump's decision inputs and let the model turn them into a sentence. Done on
     // demand at a priority change rather than every poll, so a handful of transitions a day
@@ -903,6 +866,7 @@ export class PumpConnection {
         const reason = this.profile.reason;
         if (!reason || this.reasonRegisters.length === 0)
             return undefined;
+        const state = this.reasonState;
         const raws = await Promise.all(this.reasonRegisters.map(([, register]) =>
             this.onCooldown(register.name) ? undefined : this.readRegisterRaw(register)));
         const values = new Map<string, number>();
@@ -914,7 +878,7 @@ export class PumpConnection {
         });
         const previousRole = from !== undefined ? this.profile.role.priorityToRole[from] : undefined;
         return reason.explain({from, to, role, previousRole, v: (id) => values.get(id),
-            state: this.reasonState});
+            state});
     }
 
     private pduAddress(register: Register): number {
@@ -930,22 +894,18 @@ export class PumpConnection {
         const generation = this.generation;
         const count = register.size === 32 ? 2 : 1;
         const address = this.pduAddress(register);
-        const queued = Date.now();
+        const queued = this.runtime.clock.elapsed();
         let started = queued;
         const evidence = (words: number[], error?: string): ReadDiagnostic => ({
-            receivedAt: new Date().toISOString(), address,
+            receivedAt: new Date(this.runtime.clock.now()).toISOString(), address,
             functionCode: register.direction === Dir.In ? 4 : 3, count, words,
-            durationMs: Date.now() - started, queueMs: started - queued, error
+            durationMs: Math.round(this.runtime.clock.elapsed() - started), queueMs: Math.round(started - queued), error
         });
-        return await this.withWireAccess<any>(() => {
-            started = Date.now();
-            return register.direction === Dir.In
-                ? this.client.readInputRegisters(address, count)
-                : this.client.readHoldingRegisters(address, count);
-        }, lane)
-            .then((resp: any) => {
+        return await this.wire.read(register.direction === Dir.In, address, count, lane, () => {
+            started = this.runtime.clock.elapsed();
+        })
+            .then((words) => {
                 if (generation !== this.generation) return undefined;
-                const words = Array.from(resp.response.body.values as number[]);
                 const raw = combineRaw(words, register.size);
                 if (words.length !== count || raw === undefined || Number.isNaN(raw)) {
                     this.recordRead(register, evidence(words, `Short response: expected ${count} words, got ${words.length}`));
@@ -969,8 +929,9 @@ export class PumpConnection {
                     // with the setting. Anything else — reason inputs, internal registers — was
                     // never confirmed on this pump: remembered as absent (see knownAbsent).
                     if (code === 1 || code === 2) {
-                        if (this.isSelectedCapability(register.name))
-                            this.unsupportedUntil.set(register.name, Date.now() + 5 * 60_000);
+                        if (this.isSelectedCapability(register.name) ||
+                            (this.correctedPriority && register.name === this.energyLogPriorityRegister?.name))
+                            this.unsupportedUntil.set(register.name, this.runtime.clock.now() + 5 * 60_000);
                         else
                             this.learnAbsent(register.name);
                     }
@@ -996,14 +957,37 @@ export class PumpConnection {
     // attempts. Because three of the four shapes are ACKed, a partial test looks *exactly* like a
     // read-only register — this code previously sent [low, high] and the register was written off
     // as unwritable on that evidence. Do not "correct" the order to match the read path.
-    async writeRegisterValue(register: Register, raw: number): Promise<void> {
-        if (this.profile.readOnly) throw new Error("This driver is currently read-only.");
-        if (register.noAction && !register.writeOnly) throw new Error('This register is read-only');
+    async writeRegisterValue(register: Register, raw: number, valid?: () => boolean): Promise<void> {
+        const canonical = this.profile.registerByName[register.name];
+        if (!canonical || canonical.direction !== Dir.Out || register.direction !== Dir.Out
+            || (canonical.noAction && !canonical.writeOnly)) throw new CommandError('rejected', 'This register is read-only');
+        if (register.address !== canonical.address && !canonical.altAddresses?.includes(register.address)
+            && !canonical.sources?.some(s => s.address === register.address))
+            throw new CommandError('rejected', 'Unknown register address');
+        register = {...canonical, address: register.address};
+        if (this.profile.readOnly) throw new CommandError('rejected', 'This driver is currently read-only.');
+        const bits = register.size === 32 ? 32 : 16;
+        if (!Number.isSafeInteger(raw) || raw < -(2 ** (bits - 1)) || raw >= 2 ** bits)
+            throw new CommandError('rejected', 'Value cannot be represented by this register');
         const address = register.address;
+        // Repeating a timed boost can restart its timer. After losing a reply,
+        // check the pump first, even if the request arrived via another control.
+        // Explicit cancellation is safe without a read.
+        if (this.uncertainBoosts?.has(address) && raw !== (register.offValue ?? 0)) {
+            const generation = this.generation;
+            this.checkWrite(valid);
+            const actual = await this.readRegisterRaw(register, false, 'write');
+            if (generation !== this.generation)
+                throw new CommandError('superseded', 'Connection changed before write');
+            this.checkWrite(valid);
+            if (actual === undefined || actual === 0xffff || isUnavailableRaw(actual, register.size, register.unavailableRaw))
+                throw new CommandError('uncertain', 'Cannot verify the previous boost request');
+            if (actual === raw) return; // Normal confirmation still runs.
+        }
         if (register.size !== 32) {
             if (this.profile.singleWordWriteFunction === 16)
-                await this.writeMultipleRegisters(address, [raw]);
-            else await this.writeSingleRegister(address, raw);
+                await this.writeMultipleRegisters(address, [raw], valid);
+            else await this.writeSingleRegister(address, raw, valid);
             return;
         }
         // Two's complement across both words, so a negative value writes 0xFFFF high rather
@@ -1011,43 +995,87 @@ export class PumpConnection {
         // operators, which coerce to *signed* 32 bits — the wrong shape for an unsigned raw.
         const encoded = raw < 0 ? raw + 0x100000000 : raw;
         await this.writeMultipleRegisters(address,
-            [Math.floor(encoded / 65536), encoded % 65536]);
+            [Math.floor(encoded / 65536), encoded % 65536], valid);
     }
 
-    // Throws on failure (rather than swallowing) so the write error reaches the user who
-    // triggered it. `address` is the register's logical address; the model offset is applied
-    // here at the wire boundary.
-    async writeSingleRegister(address: number, raw: number): Promise<void> {
-        if (this.profile.readOnly) throw new Error("This driver is currently read-only.");
-        const pdu = address - (this.transport.addressBase ?? this.profile.addressBase ?? 0);
-        this.noteWrite(address);
-        try {
-            await this.withWireAccess(() => this.client.writeSingleRegister(pdu, raw), 'write');
-        } catch (reason: any) {
-            const detail = describeModbusError(reason);
-            // The whole error, verbatim, after the readable summary. jsmodbus says "A Modbus
-            // Exception Occurred - See Response Body" and then we used to throw the body away,
-            // which left a write failure with literally no way to tell an out-of-range value
-            // from a register the pump refuses in its current state.
-            this.log(`Error writing register ${address} (value ${raw}): ${detail.summary}`,
-                '\n  raw error:', safeJson(reason));
-            throw new Error(detail.summary);
-        }
+    private commandQueue?: CommandQueue;
+    private uncertainBoosts?: Set<number>;
+
+    commandPending(): boolean { return this.commandQueue?.busy ?? false; }
+
+    waitForReadback(ms: number): Promise<void> {
+        return new Promise(resolve => this.runtime.clock.after(ms, resolve));
     }
 
-    // The two-word form, for 32-bit registers. Same error handling as the single-word write:
-    // throws with a readable summary rather than swallowing.
-    async writeMultipleRegisters(address: number, values: number[]): Promise<void> {
-        if (this.profile.readOnly) throw new Error("This driver is currently read-only.");
+    // Origin is diagnostic context. A request still needs live data, a
+    // current connection and the caller's ownership check at wire time.
+    runCommand(work: (current: () => boolean) => Promise<void | Receipt>, context?: CommandContext): Promise<void> {
+        const generation = this.generation;
+        const started = this.runtime.clock.elapsed();
+        const queue = this.commandQueue ??= new CommandQueue();
+        const report = (outcome: string) => {
+            const origin = context ? ` (${context.source}, ${context.setting})` : '';
+            this.debug(`Command${origin} ${outcome} including queue: ${Math.round(this.runtime.clock.elapsed() - started)} ms`);
+        };
+        return queue.submit(async current => {
+            if (generation !== this.generation)
+                throw new CommandError('superseded', 'Connection changed before command');
+            if (this.hasData === false) throw new Error('Waiting for current heat pump data');
+            this.checkWrite();
+            let receipt: void | Receipt;
+            try {
+                receipt = await work(current);
+            } catch (error) {
+                if (context && error instanceof CommandError && error.status === 'uncertain'
+                    && this.profile.role.resetOnPriorityChange?.some(rule =>
+                        this.profile.registerByName[rule.register]?.address === context.address))
+                    (this.uncertainBoosts ??= new Set()).add(context.address);
+                throw error;
+            }
+            if (context && receipt?.status === 'confirmed') this.uncertainBoosts?.delete(context.address);
+            report(receipt?.status ?? 'acknowledged');
+        }, context).catch(error => {
+            const failure = asCommandError(error);
+            report(failure.status);
+            throw failure;
+        });
+    }
+
+    private checkWrite(valid?: () => boolean) {
+        if (editingPump(this.host)) throw new CommandError('superseded', 'Pump settings are changing. Try again.');
+        if (this.problem === 'no_data' || this.deadPolls > 0) throw new CommandError('rejected', 'No current heat pump data');
+        if (valid && !valid()) throw new CommandError('superseded', 'Device configuration changed before write');
+    }
+
+    async writeSingleRegister(address: number, raw: number, valid?: () => boolean): Promise<void> {
+        return this.writeWords(address, raw, valid);
+    }
+
+    async writeMultipleRegisters(address: number, values: number[], valid?: () => boolean): Promise<void> {
+        return this.writeWords(address, values, valid);
+    }
+
+    // Only the link knows if dispatch started. An explicit illegal function,
+    // address or value is a rejection. A lost reply leaves the result unknown.
+    private async writeWords(address: number, data: number | number[], valid?: () => boolean) {
+        this.checkWrite(valid);
+        if (this.profile.readOnly) throw new CommandError('rejected', 'This driver is currently read-only.');
         const pdu = address - (this.transport.addressBase ?? this.profile.addressBase ?? 0);
         this.noteWrite(address);
+        let sent = false;
         try {
-            await this.withWireAccess(() => this.client.writeMultipleRegisters(pdu, values), 'write');
-        } catch (reason: any) {
+            await this.wire.write(pdu, data, () => {
+                this.checkWrite(valid);
+                sent = true;
+            });
+        } catch (reason) {
+            if (reason instanceof CommandError) throw reason;
             const detail = describeModbusError(reason);
-            this.log(`Error writing register ${address} (values ${values.join(', ')}): ${detail.summary}`,
+            const refused = detail.code !== undefined && [1, 2, 3].includes(detail.code);
+            const payload = typeof data === 'number' ? `value ${data}` : `values ${data.join(', ')}`;
+            this.log(`Error writing register ${address} (${payload}): ${detail.summary}`,
                 '\n  raw error:', safeJson(reason));
-            throw new Error(detail.summary);
+            throw new CommandError(!sent || refused ? 'rejected' : 'uncertain', detail.summary);
         }
     }
 
@@ -1055,16 +1083,17 @@ export class PumpConnection {
         if (!this.connected || this.polling)
             return;
         this.polling = true;
+        const startedAt = this.runtime.clock.elapsed();
         const generation = this.generation;
-        this.pollDeadline = setTimeout(() => {
+        this.pollDeadline = this.runtime.clock.after(this.pollDeadlineMs, () => {
             if (generation !== this.generation || !this.polling) return;
             this.log('Poll exceeded its deadline — dropping the connection and reconnecting.');
             this.closeCause = {cause: 'watchdog'};
             this.connected = false;
             this.invalidateWork();
             this.notifyDown('silent');
-            this.socket.destroy();
-        }, this.pollDeadlineMs);
+            this.wire.disconnect();
+        });
         const critical = new Set([
             this.priorityRegister?.name, ...this.powerRegisters.map((r) => r.name),
             this.profile.role.totalConsumptionRegister, this.profile.role.totalProductionRegister
@@ -1074,10 +1103,18 @@ export class PumpConnection {
         const eligible = this.unionRegisters()
             .filter((r) => critical.has(r.name) || !this.onCooldown(r.name))
             .sort((a, b) => Number(critical.has(b.name)) - Number(critical.has(a.name)));
-        const {frequent: toPoll, background} = planPoll(this.profile, eligible, this.backgroundAttempted, Date.now());
+        const {frequent: toPoll, background} = planPoll(this.profile, eligible, this.backgroundAttempted, this.runtime.clock.now());
+        const configuration = this.configuration;
         const writeMark = this.writeSeq;
-        Promise.all(toPoll.map((register) => this.readRegisterRaw(register))).then(async (raws) => {
-            if (generation !== this.generation || !this.connected) return;
+        const current = () => generation === this.generation && this.connected && configuration === this.configuration;
+        const superseded = (r: Register) => r.direction === Dir.Out && (this.writtenAtSeq.get(r.address) ?? 0) > writeMark;
+        const receivedAt: number[] = [];
+        Promise.all(toPoll.map(async (register, i) => {
+            const raw = await this.readRegisterRaw(register);
+            receivedAt[i] = this.runtime.clock.now();
+            return raw;
+        })).then(async (raws) => {
+            if (!current()) return;
             const rawByName = new Map<string, number>();
             toPoll.forEach((register, i) => {
                 if (raws[i] !== undefined)
@@ -1100,10 +1137,23 @@ export class PumpConnection {
                 // Nothing is measured while this lasts, so the first real power reading must
                 // start a new integration, as it does after a reconnect.
                 this.lastPowerReading = null;
+                this.hasData = false;
+                this.lastPriority = undefined;
+                this.correctedPriority = false;
+                this.reasonState = {};
+                this.lastRaw.clear();
                 this.notifyDown('no_data');
                 return;
             }
-            if (this.problem === 'no_data') {
+            const realAnswer = toPoll.some(register => {
+                const raw = rawByName.get(register.name);
+                return raw !== undefined && raw !== (register.size === 32 ? 0xffffffff : 0xffff)
+                    && !isUnavailableRaw(raw, register.size, register.unavailableRaw);
+            });
+            this.hasData = realAnswer;
+            // A partial all-ones response cannot clear a previously established fault.
+            if (this.problem === 'no_data' && !realAnswer && rawByName.size > 0) return;
+            if (this.problem === 'no_data' && realAnswer) {
                 this.log('Registers answer with data again.');
                 this.problem = null;
                 this.subscribers.forEach((subscriber) => subscriber.onConnectionUp());
@@ -1129,65 +1179,80 @@ export class PumpConnection {
                     this.closeCause = {cause: 'watchdog', dead_polls: this.deadPolls};
                     this.deadPolls = 0;
                     this.polling = false;
-                    this.socket.destroy(); // 'close' → subscribers marked down, reconnect in 5 s
+                    this.wire.disconnect(); // 'close' → subscribers marked down, reconnect in 5 s
                     return;
                 }
             } else {
                 this.deadPolls = 0;
             }
 
-            // A register written since this poll queued its reads may have been read before the
-            // write. Its value is neither remembered nor published. It stays in rawByName, so it
-            // still counts as read: a missed read means something else to the subscribers.
-            const replaced = new Set(toPoll
-                .filter((register) => register.direction === Dir.Out
-                    && (this.writtenAtSeq.get(register.address) ?? 0) > writeMark)
-                .map((register) => register.name));
-            for (const [name, raw] of rawByName)
-                if (!replaced.has(name))
-                    this.lastRaw.set(name, raw);
-
-            // Corrects rawByName itself, before anything below reads it — see the method
-            // comment for why this is the one place this decision gets made.
-            this.applyEnergyLogPriorityOverride(rawByName);
-
+            // A reply belongs to the descriptor that was read. Never relabel it with a
+            // newer selection, or count a superseded/unavailable sample as fresh.
             this.reportReadFailures(rawByName.size > 0);
-            this.reportEnergyLogSteps(rawByName);
             this.traceSnapshot(rawByName);
-            this.allocateEnergy(rawByName);
-
-            // Profile reset rules on priority transitions (e.g. clear "More hot water" once the
-            // pump goes hot water -> idle), before dispatching so the cleared value shows.
-            const rawPriority = this.priorityRegister ? rawByName.get(this.priorityRegister.name) : undefined;
-            if (rawPriority !== undefined) {
-                if (this.lastPriority !== undefined && rawPriority !== this.lastPriority)
-                    this.applyPriorityResets(this.lastPriority, rawPriority);
-                this.lastPriority = rawPriority;
+            const scheduled = new Map(toPoll.map(r => [r.name, r]));
+            for (const register of toPoll) {
+                const raw = rawByName.get(register.name);
+                if (raw === undefined || superseded(register) || isUnavailableRaw(raw, register.size, register.unavailableRaw))
+                    rawByName.delete(register.name);
+            }
+            const primary = this.priorityRegister && rawByName.get(this.priorityRegister.name);
+            this.applyEnergyLogPriorityOverride(rawByName);
+            for (const register of toPoll) {
+                const raw = rawByName.get(register.name);
+                if (raw === undefined) this.lastRaw.delete(register.name);
+                else {
+                    this.lastRaw.set(register.name, raw);
+                    this.cachedAddress.set(register.name, register.address);
+                }
             }
 
-            for (const subscriber of this.subscribers)
-                for (const register of subscriber.wantedRegisters().filter(isPollable)) {
-                    const raw = rawByName.get(register.name);
-                    if (raw !== undefined && !replaced.has(register.name))
-                        subscriber.onRegisterRaw(register, raw);
+            const priority = this.priorityRegister && rawByName.get(this.priorityRegister.name);
+            const poll = observePoll({pumpId: this.pumpId, generation, configuration,
+                sequence: ++this.sequence, completedAt: this.runtime.clock.now(), priority
+            }, toPoll, rawByName, receivedAt);
+            if (this.debugOn) this.reportEnergyLogSteps(rawByName);
+            this.allocateEnergy(rawByName);
+            if (priority !== undefined && priority !== this.lastPriority) {
+                const from = this.lastPriority;
+                this.lastPriority = priority;
+                const role = this.profile.role.priorityToRole[priority] ?? 'main';
+                this.announcePriorityChange(from, priority, role, `Priority change: raw=${priority} -> role=${role}`
+                    + (primary === priority ? '' : ` (1028 itself still reads ${primary}; corrected via 3804)`));
+                if (from !== undefined) this.applyPriorityResets(from, priority, rawByName);
+            }
+
+            if (this.debugOn && this.runtime.clock.elapsed() - startedAt > this.pollSeconds * 1000)
+                this.debug(`Slow poll: ${Math.round(this.runtime.clock.elapsed() - startedAt)} ms, ${rawByName.size}/${toPoll.length} readings`);
+            const completions = new Map<PumpSubscriber, PumpObservation>();
+            for (const subscriber of this.subscribers) {
+                if (!current()) return;
+                const wanted = subscriber.wantedRegisters().filter(isPollable);
+                const view = forSelection(poll, wanted);
+                for (const {name} of wanted) {
+                    const raw = view.raw(name);
+                    if (raw !== undefined) subscriber.onRegisterRaw(scheduled.get(name)!, raw);
                 }
-            const readNames = new Set([...rawByName.keys()].filter((name) => {
-                const register = toPoll.find((r) => r.name === name);
-                return !isUnavailableRaw(rawByName.get(name)!, register?.size, register?.unavailableRaw);
-            }));
-            for (const subscriber of this.subscribers)
-                subscriber.onPollComplete?.(readNames);
+                completions.set(subscriber, view);
+            }
+            for (const [subscriber, view] of completions)
+                subscriber.onPollComplete?.(view);
 
             // Publish allocation/COP before spending time on a slow parameter. These values
             // update their own capabilities, without creating another energy integration step.
             for (const register of background) {
-                this.backgroundAttempted.set(register.name, Date.now());
+                if (!current()) return;
+                this.backgroundAttempted.set(register.name, this.runtime.clock.now());
                 const raw = await this.readRegisterRaw(register);
-                if (generation !== this.generation || !this.connected) return;
-                if (raw === undefined) continue;
+                if (!current()) return;
+                if (raw === undefined || superseded(register) || isUnavailableRaw(raw, register.size, register.unavailableRaw)) {
+                    this.lastRaw.delete(register.name);
+                    continue;
+                }
                 this.lastRaw.set(register.name, raw);
+                this.cachedAddress.set(register.name, register.address);
                 for (const subscriber of this.subscribers)
-                    if (subscriber.wantedRegisters().some((r) => r.name === register.name))
+                    if (subscriber.wantedRegisters().some((r) => r.name === register.name && r.address === register.address))
                         subscriber.onRegisterRaw(register, raw);
             }
             // Bounded diagnostic probes run after normal values have been published. They
@@ -1197,17 +1262,17 @@ export class PumpConnection {
             // rather than answering an exception costs up to two jsmodbus timeouts, and that
             // must not tip a poll that only just fit into dropping the connection. A pump that
             // really went silent is still caught by the deadPolls watchdog on the next poll.
-            if (this.pollDeadline) clearTimeout(this.pollDeadline);
+            this.pollDeadline?.();
             this.pollDeadline = null;
             const capture = this.diagnosticCapture;
             if (capture) for (let i = 0; i < 2; i++) {
                 if (generation !== this.generation || !this.connected || !this.debugOn
                     || capture !== this.diagnosticCapture) break;
-                const job = capture.next(Date.now());
+                const job = capture.next(this.runtime.clock.now());
                 if (!job) break;
                 await this.readRegisterRaw(job.register, false);
                 if (generation !== this.generation || capture !== this.diagnosticCapture) break;
-                capture.complete(job, this.readDiagnostics.get(job.register.name), Date.now());
+                capture.complete(job, this.readDiagnostics.get(job.register.name), this.runtime.clock.now());
             }
         }).catch((error) => {
             // Not the "pump stopped answering" path — readRegisterRaw() never rejects, so this
@@ -1218,7 +1283,7 @@ export class PumpConnection {
             this.log('Poll failed', error?.message ?? error);
         }).finally(() => {
             if (generation !== this.generation) return;
-            if (this.pollDeadline) clearTimeout(this.pollDeadline);
+            this.pollDeadline?.();
             this.pollDeadline = null;
             this.polling = false;
         });
@@ -1258,7 +1323,7 @@ export class PumpConnection {
         //
         // So: clock rollover is the safety net, held a minute past the hour to let the pump
         // publish before we look.
-        const now = new Date();
+        const now = new Date(this.runtime.clock.now());
         const nowHour = now.getUTCHours();
         const rolled = this.lastReportedHour !== null
             && nowHour !== this.lastReportedHour
@@ -1297,8 +1362,8 @@ export class PumpConnection {
             return;
         }
         if ((stepped || rolled) && !this.firstStepSeen) {
-            // The first step after startup covers an hour the app only saw part of, so it only
-            // anchors the counter on a true :00 boundary.
+            // The first step anchors the counter on a true hour boundary.
+            for (const subscriber of this.subscribers) subscriber.resetEnergyDiagnostics?.();
             this.firstStepSeen = true;
             this.lastReportedHour = nowHour;
             this.usedAtLastStep = used;
@@ -1357,7 +1422,7 @@ export class PumpConnection {
     // one-time "More hot water" boost after the pump has delivered it and returned to idle).
     // Skips registers that aren't polled or are already off, and swallows write errors — a
     // contextual Modbus rejection shouldn't break the poll.
-    private applyPriorityResets(from: number, to: number) {
+    private applyPriorityResets(from: number, to: number, readings: Map<string, number>) {
         for (const rule of this.profile.role.resetOnPriorityChange ?? []) {
             if (rule.from !== from || rule.to !== to)
                 continue;
@@ -1365,13 +1430,19 @@ export class PumpConnection {
             if (!register)
                 continue;
             const off = register.offValue ?? 0;
-            const current = this.lastRaw.get(rule.register);
+            const current = readings.get(rule.register);
             if (current === undefined || current === off)
                 continue; // not polled, or already off — nothing to reset
             this.debug(`Priority ${from} -> ${to}: resetting ${rule.register}`);
-            this.lastRaw.set(rule.register, off); // reflect immediately so it can't re-fire
-            this.writeSingleRegister(register.address, off)
-                .catch((error) => this.log(`Reset of ${rule.register} failed: ${error?.message ?? error}`));
+            const revision = this.configuration;
+            this.runCommand(current => this.writeRegisterValue(register, off, () =>
+                current() && revision === this.configuration && this.lastPriority === to && this.canWrite()),
+                {source: 'priority-reset', setting: register.name, address: register.address})
+                .then(() => this.debug(`Reset of ${rule.register} acknowledged`))
+                .catch(error => {
+                    if (error.status === 'superseded') this.debug(`Reset of ${rule.register} superseded`);
+                    else this.log(`Reset of ${rule.register} failed: ${error?.message ?? error}`);
+                });
         }
     }
 
@@ -1380,9 +1451,11 @@ export class PumpConnection {
     // poll, and a failed read just means no reason rather than a broken poll.
     private announcePriorityChange(from: number | undefined, to: number | undefined,
                                    role: Role, headline: string) {
+        const state = this.reasonState;
         this.explainPriorityChange(from, to, role)
             .catch(() => undefined)
             .then((reason) => {
+                if (state !== this.reasonState || !this.connected) return;
                 this.debug(headline + (reason ? ` — ${reason.en}` : ''));
                 for (const subscriber of this.subscribers)
                     subscriber.onPriorityChange?.(from, to, role, reason);
@@ -1407,7 +1480,7 @@ export class PumpConnection {
     // being charged to Main (idle) — misattribution that otherwise leaves no trace. Logged
     // at most once per 5 min per role so a persistent case keeps reminding without spamming.
     private warnMissingRoleDevice(role: Role, watts: number) {
-        const now = Date.now();
+        const now = this.runtime.clock.now();
         if (now - (this.lastMissingRoleWarn.get(role) ?? 0) < 5 * 60 * 1000)
             return;
         this.lastMissingRoleWarn.set(role, now);
@@ -1514,28 +1587,30 @@ export class PumpConnection {
     private applyEnergyLogPriorityOverride(rawByName: Map<string, number>) {
         if (!this.priorityRegister || !this.energyLogPriorityRegister)
             return;
-        const rawPriority = rawByName.get(this.priorityRegister.name);
-        if (rawPriority === undefined || this.profile.role.priorityToRole[rawPriority] !== 'main')
-            return;
-        const rawEnergyLog = rawByName.get(this.energyLogPriorityRegister.name);
-        if (rawEnergyLog === undefined)
-            return;
-        const mapped = this.profile.role.priorityToRole[rawEnergyLog];
-        if (!mapped || mapped === 'main')
-            return;
-        // Every capability sharing the priority register's address (the enum tile and its raw
-        // Insights-charted twin) has to move together, or they'd disagree with each other on
-        // top of disagreeing with the pump.
-        for (const register of this.profile.registers)
-            if (register.address === this.priorityRegister.address)
-                rawByName.set(register.name, rawEnergyLog);
+        const primary = rawByName.get(this.priorityRegister.name);
+        const secondary = rawByName.get(this.energyLogPriorityRegister.name);
+        let effective = primary;
+        if (primary !== undefined) {
+            const idle = this.profile.role.priorityToRole[primary] === 'main';
+            const mapped = secondary === undefined ? undefined : this.profile.role.priorityToRole[secondary];
+            // Once 3804 has contradicted idle, losing it cannot prove the run ended.
+            // Models which never report 3804 continue to rely on 1028 alone.
+            if (idle && mapped && mapped !== 'main') this.correctedPriority = true;
+            if (mapped === 'main') this.correctedPriority = false;
+            if (idle && this.correctedPriority) effective = mapped ? secondary : undefined;
+        }
+        for (const r of this.profile.registers) {
+            if (r.address !== this.priorityRegister.address || r.direction !== this.priorityRegister.direction) continue;
+            if (effective === undefined) rawByName.delete(r.name);
+            else if (rawByName.has(r.name)) rawByName.set(r.name, effective);
+        }
     }
 
     // Integrate total power into a per-function kWh bucket, charged to whichever function the
     // pump is currently prioritising, and push the live draw (watts) to the active device and 0
     // to the others. Skipped entirely on models with no power source (fixed-speed F).
     private allocateEnergy(rawByName: Map<string, number>) {
-        const now = performance.now();
+        const now = this.runtime.clock.elapsed();
         const deltaTimeHours = (now - this.lastPollTime) / (1000 * 60 * 60);
 
         const watts = this.totalWatts(rawByName);
@@ -1562,27 +1637,10 @@ export class PumpConnection {
                 else this.logUnknownPriority(rawPriority);
             }
 
-            // Diagnostic: dump every priority change with the code, where it's charged, and
-            // the live draw. When rawPriority differs from what 1028 itself actually read
-            // (lastRaw, set before the override ran), the line says so — a correction should
-            // never be silently indistinguishable from a genuine 1028 reading in the log.
-            if (rawPriority !== this.lastLoggedPriority) {
-                const mapped = rawPriority !== undefined ? this.profile.role.priorityToRole[rawPriority] : undefined;
-                const from = this.lastLoggedPriority;
-                this.lastLoggedPriority = rawPriority;
-                const trueRaw = this.priorityRegister ? this.lastRaw.get(this.priorityRegister.name) : undefined;
-                const corrected = trueRaw !== undefined && trueRaw !== rawPriority;
-                this.announcePriorityChange(from, rawPriority, role,
-                    `Priority change: raw=${rawPriority} -> role=${role}`
-                    + `${mapped ? '' : ' (UNMAPPED)'} draw=${watts}W`
-                    + `${corrected ? ` (1028 itself still reads ${trueRaw}; corrected via 3804)` : ''}`);
-            }
-
             // Resolve to an attached device, falling back to Main (which always exists when
             // energy is being tracked, and is the standby catch-all).
             const wanted = this.deviceForRole(role);
             const target = wanted ?? this.deviceForRole('main');
-            const activeRole = target?.role ?? null;
 
             // A function role that resolved but whose device isn't attached silently dumps
             // its draw into Main (idle) — this is exactly the bug that inflated idle energy
@@ -1599,7 +1657,7 @@ export class PumpConnection {
             // display source, which reacts faster. Separate on purpose — see displayPowerSources.
             const shown = this.displayWatts(rawByName, watts);
             for (const subscriber of this.energySubscribers()) {
-                if (activeRole && subscriber.role === activeRole)
+                if (subscriber === target)
                     subscriber.onEnergy?.(delta, shown);
                 else
                     subscriber.onEnergy?.(0, 0);
@@ -1638,6 +1696,12 @@ export class PumpConnection {
             }, onProgress, undefined, undefined, signal);
         answers.check();
         return buildDetectionResult(this.profile, probes, addresses, choices);
+    }
+
+    sessionGeneration(): number { return this.generation; }
+
+    canWrite(): boolean {
+        return this.connected && this.hasData && !this.destroyed && !this.problem && !this.deadPolls;
     }
 
     isConnected(): boolean {
@@ -1681,7 +1745,7 @@ export class PumpConnection {
     // path that reads on its own schedule honours this, not just the poll, or the same absent
     // register is re-asked (and re-logged) from each of them.
     onCooldown(name: string): boolean {
-        return this.knownAbsent.has(name) || Date.now() < (this.unsupportedUntil.get(name) ?? 0);
+        return this.knownAbsent.has(name) || this.runtime.clock.now() < (this.unsupportedUntil.get(name) ?? 0);
     }
 
     private learnAbsent(name: string) {
@@ -1702,7 +1766,7 @@ export class PumpConnection {
     }
 }
 
-// Close every open pump connection — called on driver unload so the pump's single Modbus
+// Close every open pump connection — called on app unload so the pump's single Modbus
 // slot is released promptly instead of lingering until it times out.
 export function destroyAllConnections() {
     for (const connection of [...connections.values()])

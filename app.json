@@ -5155,7 +5155,15 @@
                 "no": "IP-adresse",
                 "da": "IP-adresse"
               },
-              "value": ""
+              "value": "",
+              "hint": {
+                "en": "Connection changes apply to all devices on this pump.",
+                "sv": "Ändringar av anslutningen gäller alla enheter på pumpen.",
+                "de": "Verbindungsänderungen gelten für alle Geräte dieser Pumpe.",
+                "nl": "Verbindingswijzigingen gelden voor alle apparaten van deze pomp.",
+                "no": "Tilkoblingsendringer gjelder alle enheter på pumpen.",
+                "da": "Ændringer i forbindelsen gælder alle enheder på pumpen."
+              }
             },
             {
               "id": "port",
@@ -7746,7 +7754,15 @@
                 "no": "IP-adresse",
                 "da": "IP-adresse"
               },
-              "value": ""
+              "value": "",
+              "hint": {
+                "en": "Changes apply to all devices on this pump. Return to your NIBE sensor in Heating → Repair before changing an active feed’s connection.",
+                "sv": "Ändringar gäller alla enheter på pumpen. Återgå till NIBE-givaren i Värme → Reparera innan du ändrar anslutning med aktiv överföring.",
+                "de": "Änderungen gelten für alle Geräte dieser Pumpe. Bei aktiver Übertragung zuerst unter Heizung → Reparieren zum NIBE-Sensor zurückkehren.",
+                "nl": "Wijzigingen gelden voor alle apparaten van deze pomp. Ga bij actieve updates eerst via Verwarming → Repareren terug naar je NIBE-sensor.",
+                "no": "Endringer gjelder alle enheter på pumpen. Ved aktiv overføring, gå først tilbake til NIBE-sensoren i Oppvarming → Reparer.",
+                "da": "Ændringer gælder alle enheder på pumpen. Ved aktiv overførsel skal du først gå tilbage til NIBE-sensoren i Varme → Reparer."
+              }
             }
           ]
         },

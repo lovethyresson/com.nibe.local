@@ -254,7 +254,7 @@ These sharp edges apply either way:
 Rather than one flow card per register, `driver.flow.compose.json` defines a small set of generic cards
 (`set_numeric_value`, `enable_feature`, `disable_feature`, `numeric_value_comparison`, `feature_enabled`,
 `capability_changed`/`capability_turned_on`/`capability_turned_off`) that take a `register` autocomplete argument.
-`registerAutofillFlow()` in [lib/driver.ts](lib/driver.ts) wires each card's autocomplete listener and its run
+`registerAutofillFlow()` in [lib/pump-flows.ts](lib/pump-flows.ts) wires each card's autocomplete listener and its run
 listener. The predicates deciding which registers each card offers are **named and exported** as
 `flowPredicates` in [lib/registers.ts](lib/registers.ts), and the test asserting that a `noAction` register is
 never writable imports those same predicates — it used to re-declare its own copies, which meant changing the
@@ -282,10 +282,30 @@ dropdown argument cannot take a Flow variable. Its `.enum` action is deprecated.
 socket and one poll over the *union* of their registers (`unionRegisters()`); two pumps at different IPs get
 two independent connections.
 
+- [lib/pump-runtime.ts](lib/pump-runtime.ts) supplies the Modbus link and clock. The unit
+  tests in [test/pump-runtime.test.ts](test/pump-runtime.test.ts) drive both through a manual
+  clock and an in-memory link. Keep loopback tests for real TCP framing and timeouts.
+- Each frequent poll publishes an immutable [observation](lib/pump-observation.ts).
+  Use `poll.raw(name)` and `poll.has(name)` in completion handlers. Background reads update
+  the cache separately. A value from an older poll cannot fill a gap in a new observation.
+- [lib/pump-command.ts](lib/pump-command.ts) checks register access, prerequisites and
+  confirmation. A write-only mailbox returns an acknowledgement. Retry only the readback.
+  The automatic BT50 feed verifies the effective input separately while it owns the setting.
+  Explicit commands run in order. A queued priority reset yields to an explicit command
+  on the same resolved address, including either control for register 697. After an
+  uncertain boost, the same pump session reads the duration before repeating a request.
+- [Alarm transitions](lib/alarms.ts), [tank observations](lib/tank-state.ts) and
+  [meter and COP state](lib/energy-state.ts) work without Homey. The device handles
+  persistence, capabilities and Flow triggers. Pass a missing interval through to the
+  state object so a stale temperature or heat counter cannot bridge a gap.
 - Connects to `getSettings().address` (the IP entered during pairing), port 502 (Modbus).
 - Polls every **10 s** by default (`POLL_SECONDS_DEFAULT`), user-settable 5–60 via the Advanced setting.
   Main owns the setting; function devices inherit it.
-- Every request funnels through `withWireAccess()`, which serializes the wire — a write colliding with a
+- [IndoorFeed](lib/indoor-feed.ts) owns BT50 activation, retry timing, pause and handover.
+  The device supplies Homey storage, sensor reads and pump delivery with effective-input verification.
+- [resolveSetup](lib/pump-setup.ts) resolves pairing previews, creation, Repair and stored
+  selections. Restore keeps the existing store shape and avoids writes on an unchanged selection.
+- [PumpWire](lib/pump-wire.ts) serializes requests on a single link. A write colliding with a
   poll's read batch was measured to cause batches of read failures. It has **two lanes**: writes jump ahead
   of queued reads, because a poll enqueues ~100 requests at once and each can take up to the 5 s jsmodbus
   timeout, so a user's write would otherwise wait minutes.

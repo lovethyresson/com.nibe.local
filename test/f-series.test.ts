@@ -1,3 +1,4 @@
+import {fixtureWire, partialSession} from './fixtures/pump-session';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -5,7 +6,6 @@ import {fProfile} from '../drivers/nibe_f/profile';
 import {sProfile} from '../drivers/nibe_s/profile';
 import {Dir, flowPredicates, toNumericValue} from '../lib/registers';
 import {recommendGroups, readNumeric, sampleRegisters} from '../lib/detection';
-import {PumpConnection} from '../lib/connection';
 import {planPoll, frequentRegisterNames} from '../lib/poll-plan';
 import {extraCapabilitySupport, FUNCTION_COP_CAPABILITY, METER_CAPABILITY, roomThermostatActive, deviceClass, extraCapabilities} from '../lib/roles';
 
@@ -49,14 +49,14 @@ test('slow gateway plan retains coherent energy and thermostat inputs and fairly
 });
 
 test('frequent values and allocation are published before a slow background reply', async () => {
-    const c: any = Object.create(PumpConnection.prototype);
+    const c: any = partialSession();
     let release!: (v: number) => void;
     let allocations = 0; let completed = 0;
     const seen: string[] = [];
     const chosen = [at(43086), at(43375), at(43084), at(47011)];
     Object.assign(c, {profile: fProfile, connected: true, polling: false, generation: 1,
         pollDeadlineMs: 1000, priorityRegister: at(43086), powerRegisters: [at(43375), at(43084)],
-        unsupportedUntil: new Map(), knownAbsent: new Set(), backgroundAttempted: new Map(), lastRaw: new Map(),
+        unsupportedUntil: new Map(), knownAbsent: new Set(), backgroundAttempted: new Map(), lastRaw: new Map(), cachedAddress: new Map(),
         writeSeq: 0, writtenAtSeq: new Map(),
         unionRegisters: () => chosen,
         readRegisterRaw: async (r: any) => r.address === 47011
@@ -74,7 +74,7 @@ test('frequent values and allocation are published before a slow background repl
         await new Promise((resolve) => setImmediate(resolve));
         assert.ok(seen.includes(at(47011).name));
         assert.equal(allocations, 1); assert.equal(completed, 1);
-    } finally { clearTimeout(c.pollDeadline); }
+    } finally { c.pollDeadline?.(); }
 });
 
 test('F thermostat requires a real room reading and enabled room regulation', () => {
@@ -95,11 +95,10 @@ test('F thermostat requires a real room reading and enabled room regulation', ()
 
 test('F single-word controls use FC16 with every address convention', async () => {
     for (const base of [0, 40001, 40000]) {
-        const c: any = Object.create(PumpConnection.prototype);
+        const c: any = partialSession();
         const writes: any[] = [];
         Object.assign(c, {profile: fProfile, transport: {addressBase: base}, writeSeq: 0, writtenAtSeq: new Map(),
-            withWireAccess: (fn: any) => fn(),
-            client: {writeMultipleRegisters: async (...args: any[]) => writes.push(args)}});
+            wire: fixtureWire({writeMultipleRegisters: async (...args: any[]) => writes.push(args)})});
         await c.writeRegisterValue(at(47011), 65535);
         assert.deepEqual(writes, [[47011 - base, [65535]]]);
         await assert.rejects(c.writeRegisterValue(at(40033), 200), /read-only/);
@@ -145,7 +144,7 @@ test('F idle pairing keeps allocated energy independently of production; S keeps
 });
 
 test('F power sums required sources and falls back without double counting', () => {
-    const c: any = Object.create(PumpConnection.prototype);
+    const c: any = partialSession();
     c.powerGroups = fProfile.role.powerSources.map((g) => g.map((n) => fProfile.registerByName[n]));
     c.notePowerGroup = () => {};
     const raw = new Map([[at(43375).name, 100], [at(43141).name, 120], [at(43084).name, 150]]);
@@ -215,8 +214,19 @@ test('absent accessories returning zero do not recommend pool, cooling or solar'
 test('drivers share pairing views and use disjoint Flow ids', () => {
     for (const view of ['pair/firmware.html', 'pair/ip_address.html','pair/detect.html', 'pair/devices.html',
                         'repair/detect.html', 'repair/features.html']) {
-        assert.equal(fs.readFileSync(`drivers/nibe_f/${view}`, 'utf8'),
-            fs.readFileSync(`drivers/nibe_s/${view}`, 'utf8'));
+        const s = fs.readFileSync(`drivers/nibe_s/${view}`, 'utf8');
+        const f = fs.readFileSync(`drivers/nibe_f/${view}`, 'utf8');
+        // Series-specific instructions must be correct even before the first RPC.
+        let expected = s.replace('data-series="s"', 'data-series="f"');
+        if (view === 'pair/firmware.html') {
+            assert.match(s, /id="options-s">/);
+            assert.match(f, /id="options-f">/);
+            expected = s.replace('id="options-s">', 'id="options-s" hidden>')
+                .replace('id="options-f" hidden>', 'id="options-f">')
+                .replace('pair.setup.before_scan', 'pair.setup.gateway_check')
+                .replace('pair.discover.title', 'pair.gateway.title');
+        }
+        assert.equal(f, expected);
     }
     const sIds = new Set([...sProfile.compose.actions, ...sProfile.compose.conditions,
         ...sProfile.compose.triggers].map((card) => card.id));
@@ -225,23 +235,23 @@ test('drivers share pairing views and use disjoint Flow ids', () => {
 });
 
 test('diagnostics preserve raw words and errors and cap repeated capture', async () => {
-    const c: any = Object.create(PumpConnection.prototype);
+    const c: any = partialSession();
     const logs: string[] = [];
     Object.assign(c, {
         profile: fProfile, transport: {port: 502, unitId: 1, addressBase: fProfile.addressModes!.nibegw.addressBase}, generation: 1,
         readDiagnostics: new Map(), captureCounts: new Map(), captureUntil: Date.now() + 60000,
         captureRemaining: 200, debugOn: true, unsupportedUntil: new Map(), knownAbsent: new Set(),
-        noteRead: () => {}, log: (s: string) => logs.push(s), withWireAccess: (run: any) => run(),
-        client: {readHoldingRegisters: async () => ({response: {body: {values: [0xff9c]}}})}
+        noteRead: () => {}, log: (s: string) => logs.push(s),
+        wire: fixtureWire({readHoldingRegisters: async () => [0xff9c]})
     });
     for (let i = 0; i < 5; i++) assert.equal(await c.readRegisterRaw(at(40004)), 0xff9c);
     assert.equal(logs.length, 3);
     assert.match(logs[0], /FC3 address=3 count=1 words=\[0xff9c\]/);
     assert.match(logs[0], /received=.*request=\d+ms queue=\d+ms/);
-    c.client.readHoldingRegisters = async () => { throw {body: {code: 2}}; };
+    c.wire = fixtureWire({readHoldingRegisters: async () => { throw {body: {code: 2}}; }});
     assert.equal(await c.readRegisterRaw(at(40004), false), undefined);
     assert.match(c.describeLastRead(at(40004).name), /Modbus exception 2/);
-    c.client.readHoldingRegisters = async () => ({response: {body: {values: [42]}}});
+    c.wire = fixtureWire({readHoldingRegisters: async () => [42]});
     assert.equal(await c.readRegisterRaw(at(40079), false), undefined);
     assert.match(c.describeLastRead(at(40079).name), /Short response: expected 2 words, got 1/);
 });
@@ -261,8 +271,11 @@ test('captured F730 unavailable solar value does not recommend Solar, real produ
 });
 
 test('EP14 diagnostic aliases stay internal; selected production sources retain canonical capability names', async () => {
-    const c: any = Object.create(PumpConnection.prototype);
+    const c: any = partialSession();
     Object.assign(c, {profile: fProfile, debugOn: false, subscribers: new Set(), powerRegisters: []});
+    const normal = c.unionRegisters();
+    c.debugOn = true;
+    c.traceUntil = Date.now() + 60000;
     const union = c.unionRegisters();
     const reads: number[][] = [];
     const client: any = {readHoldingRegisters: async (...args: number[]) => {
@@ -272,6 +285,7 @@ test('EP14 diagnostic aliases stay internal; selected production sources retain 
         const r = at(address);
         assert.equal(r.internal, true);
         assert.equal(r.noAction, true);
+        assert.ok(!normal.includes(r));
         assert.ok(union.includes(r));
         assert.ok(fProfile.diagnosticTrace!.includes(r.name));
         assert.equal(fProfile.compose.capabilities.includes(r.name), false);
@@ -286,7 +300,7 @@ test('EP14 diagnostic aliases stay internal; selected production sources retain 
 });
 
 test('bounded diagnostic probes follow normal publication and never enter allocation or cached device values', async () => {
-    const c: any = Object.create(PumpConnection.prototype);
+    const c: any = partialSession();
     const events: string[] = [];
     const probe = fProfile.diagnosticSweep!.watch.find((r) => r.address === 44306)!;
     let jobs = 0;
@@ -295,7 +309,7 @@ test('bounded diagnostic probes follow normal publication and never enter alloca
     Object.assign(c, {profile: fProfile, connected: true, polling: false, generation: 1, debugOn: true,
         diagnosticCapture: capture, readDiagnostics: new Map(),
         pollDeadlineMs: 1000, priorityRegister: at(43086), powerRegisters: [at(43375), at(43084)],
-        unsupportedUntil: new Map(), knownAbsent: new Set(), backgroundAttempted: new Map(), lastRaw: new Map(),
+        unsupportedUntil: new Map(), knownAbsent: new Set(), backgroundAttempted: new Map(), lastRaw: new Map(), cachedAddress: new Map(),
         writeSeq: 0, writtenAtSeq: new Map(),
         unionRegisters: () => [at(43086), at(43375), at(43084)],
         readRegisterRaw: async (r: any, track = true) => {
@@ -306,7 +320,7 @@ test('bounded diagnostic probes follow normal publication and never enter alloca
         applyEnergyLogPriorityOverride: () => {}, reportReadFailures: () => {}, reportEnergyLogSteps: () => {},
         traceSnapshot: () => {}, allocateEnergy: (raw: Map<string, number>) => {
             assert.equal(raw.has(probe.name), false); events.push('allocated');
-        }, log: assert.fail});
+        }, log: (line: string) => assert.match(line, /^Priority change:/)});
     c.poll();
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(events, ['allocated', 'published', 'probe', 'diagnostic logged', 'probe', 'diagnostic logged']);
@@ -320,7 +334,7 @@ test('bounded diagnostic probes follow normal publication and never enter alloca
 });
 
 test('a slow diagnostic probe cannot trip the poll deadline once normal values are published', async () => {
-    const c: any = Object.create(PumpConnection.prototype);
+    const c: any = partialSession();
     const logs: string[] = [];
     const probe = fProfile.diagnosticSweep!.watch.find((r) => r.address === 44306)!;
     let release!: (v: number | undefined) => void;
@@ -329,7 +343,7 @@ test('a slow diagnostic probe cannot trip the poll deadline once normal values a
     Object.assign(c, {profile: fProfile, connected: true, polling: false, generation: 1, debugOn: true,
         diagnosticCapture: capture, readDiagnostics: new Map(),
         pollDeadlineMs: 20, priorityRegister: at(43086), powerRegisters: [at(43375), at(43084)],
-        unsupportedUntil: new Map(), knownAbsent: new Set(), backgroundAttempted: new Map(), lastRaw: new Map(),
+        unsupportedUntil: new Map(), knownAbsent: new Set(), backgroundAttempted: new Map(), lastRaw: new Map(), cachedAddress: new Map(),
         writeSeq: 0, writtenAtSeq: new Map(),
         unionRegisters: () => [at(43086), at(43375), at(43084)],
         // The probe answers only after the deadline would have fired, like a candidate that times out.
@@ -338,7 +352,7 @@ test('a slow diagnostic probe cannot trip the poll deadline once normal values a
         subscribers: [{wantedRegisters: () => [], onPollComplete: () => {}}],
         applyEnergyLogPriorityOverride: () => {}, reportReadFailures: () => {}, reportEnergyLogSteps: () => {},
         traceSnapshot: () => {}, allocateEnergy: () => {}, log: (line: string) => logs.push(line),
-        socket: {destroy: () => assert.fail('socket destroyed')}});
+        wire: fixtureWire({destroy: () => assert.fail('socket destroyed')})});
     c.poll();
     await new Promise((resolve) => setTimeout(resolve, 60));
     assert.equal(c.pollDeadline, null);

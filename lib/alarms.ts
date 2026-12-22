@@ -63,3 +63,27 @@ export function alarmDescription(series: AlarmSeries, code: number, language: st
 export function alarmAdvice(series: AlarmSeries, code: number): string | undefined {
     return alarmEntry(series, code)?.advice;
 }
+
+export interface AlarmRecord {
+    t: number;
+    code: number;
+    text: string;
+}
+
+export class AlarmState {
+    private current?: number;
+    get code() { return this.current; }
+
+    // The first observation establishes the baseline. A standing fault still
+    // appears on the device and in history, without retriggering a Flow.
+    observe(code: number) {
+        const previous = this.current;
+        if (previous === code) return;
+        this.current = code;
+        return {previous, active: code !== 0, raised: code !== 0 && previous !== undefined};
+    }
+}
+
+export function prependAlarm<T extends AlarmRecord>(history: readonly T[], entry: T, scope: 'device' | 'app') {
+    return [entry, ...history.slice(0, scope === 'device' ? 19 : 49)];
+}

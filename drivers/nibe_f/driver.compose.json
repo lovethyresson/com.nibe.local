@@ -58,7 +58,15 @@
             "no": "IP-adresse",
             "da": "IP-adresse"
           },
-          "value": ""
+          "value": "",
+          "hint": {
+            "en": "Connection changes apply to all devices on this pump.",
+            "sv": "Ändringar av anslutningen gäller alla enheter på pumpen.",
+            "de": "Verbindungsänderungen gelten für alle Geräte dieser Pumpe.",
+            "nl": "Verbindingswijzigingen gelden voor alle apparaten van deze pomp.",
+            "no": "Tilkoblingsendringer gjelder alle enheter på pumpen.",
+            "da": "Ændringer i forbindelsen gælder alle enheder på pumpen."
+          }
         },
         {
           "id": "port",
@@ -934,8 +942,8 @@
       },
       "getable": true,
       "setable": true,
-      "min": 5.0,
-      "max": 30.0,
+      "min": 5,
+      "max": 30,
       "step": 0.1,
       "decimals": 1
     },
@@ -950,8 +958,8 @@
       },
       "getable": true,
       "setable": true,
-      "min": 0.0,
-      "max": 6.0,
+      "min": 0,
+      "max": 6,
       "step": 0.1,
       "decimals": 1
     },
@@ -1002,9 +1010,9 @@
       },
       "getable": true,
       "setable": true,
-      "min": 0.0,
-      "max": 100.0,
-      "step": 1.0,
+      "min": 0,
+      "max": 100,
+      "step": 1,
       "decimals": 0
     },
     "operating_mode_NIBE.h47137_mode": {

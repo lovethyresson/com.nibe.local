@@ -140,14 +140,14 @@ Flow it refers to. (They were briefly called `Fired Flow Trigger`, `Evaluated Fl
 | Event | Fires when | Properties | Call site |
 | --- | --- | --- | --- |
 | `Started App` | App boots | `app_version` | [`app.ts:18`](../app.ts) |
-| `Clicked Button` | A click on one of the five buttons listed under Notes | `view`, `button` | [`lib/driver.ts:260`](../lib/driver.ts) via `track_ui` |
+| `Clicked Button` | A click on one of the five buttons listed under Notes | `view`, `button` | [`registerAnalyticsHandlers`](../lib/driver.ts) via `track_ui` |
 | `Changed Capability` | A slider/toggle moved from outside the app — tile, mobile app, web API — **after** the write succeeds | `capability`, `role` | [`lib/device.ts:1094`](../lib/device.ts), mirror at `:1116` |
-| `Ran THEN Card` | Any per-register action card or one of the 3 generic ones runs | `card`, `register`, `role`, `ok` | [`lib/driver.ts:132`](../lib/driver.ts) |
+| `Ran THEN Card` | Any per-register action card or one of the 3 generic ones runs | `card`, `register`, `role`, `ok` | [`PumpFlows.tracked`](../lib/pump-flows.ts) |
 | `Checked AND Card` | Any condition card is evaluated, except `hotwater_volume_below` and `heat_recovery_below`⁵ | `card`, `register`, `role`, `ok`, `result`¹ | same wrapper |
-| `Fired WHEN Card` | A trigger actually fires | `card`, `register`, `role` — **never the value** | [`lib/device.ts:516`](../lib/device.ts), `.changed` at `:553`, priority at `:1189`, hot water at `lib/driver.ts:518` |
+| `Fired WHEN Card` | A trigger actually fires | `card`, `register`, `role` — **never the value** | [`lib/device.ts`](../lib/device.ts) and the [hot water crossing listener](../lib/pump-flows.ts) |
 | `Raised Alarm` | A new alarm appears (not one already standing at startup) | `code` | [`lib/device.ts:1342`](../lib/device.ts) |
-| `Completed Detection` | A detection pass finishes **or fails**, in pairing or repair | `mode`, `found_nothing`, `registers_total`; `registers_responded`, `groups_recommended`² | [`lib/driver.ts:273`](../lib/driver.ts), failure path at `:305` |
-| `Changed Device Set` | A device is added, removed, or reconfigured via Repair | `action`, `role`; `groups_enabled`³ | [`lib/device.ts:1888`](../lib/device.ts), `:1895`, [`lib/driver.ts:1412`](../lib/driver.ts) |
+| `Completed Detection` | A detection pass finishes **or fails**, in pairing or repair | `mode`, `found_nothing`, `registers_total`; `registers_responded`, `groups_recommended`² | [`trackDetection` and `trackFailedDetection`](../lib/driver.ts) |
+| `Changed Device Set` | A device is added, removed, or reconfigured via Repair | `action`, `role`; `groups_enabled`³ | [`lib/device.ts`](../lib/device.ts) and [`onRepair`](../lib/driver.ts) |
 | `Lost Connection` | An established connection drops unexpectedly. Failed reconnect attempts during the same outage are not events (they were before 2026-09-24, one per retry) | `cause` (`watchdog` / `socket_close`); `dead_polls`⁴ | [`lib/connection.ts`](../lib/connection.ts) `onClose()` |
 
 ¹ `result` is present **only on success**. When the run listener throws, the event carries `ok: false`
@@ -209,12 +209,10 @@ and Room sensor views emit nothing.
 **Room sensor devices** (`nibe_s_sensor`, 1.5.7) send nothing: no event on add or remove, no entry
 in `roles` or `role_count`, and their pairing view has no consent box.
 
-**`Ran THEN Card` / `Checked AND Card`** come from a single `tracked()` wrapper applied at the
-seven `registerRunListener` sites in [`lib/driver.ts`](../lib/driver.ts), **not** card by card — so a
-per-register card added later is instrumented by construction rather than by remembering. A card
-registered outside those sites is not: `hotwater_volume_below` and `heat_recovery_below` are the two today. A failed run is tracked with
-`ok: false` and the error is rethrown untouched: an action failing because the model lacks that register
-is precisely the signal worth having.
+**`Ran THEN Card` / `Checked AND Card`** come from the shared `tracked()` wrapper in
+[`lib/pump-flows.ts`](../lib/pump-flows.ts). Per-register cards inherit this behaviour.
+The two conditions `hotwater_volume_below` and `heat_recovery_below` have independent listeners.
+A failed run is tracked with `ok: false` and the error is rethrown untouched.
 
 **`Fired WHEN Card`** is bounded by how `checkTrigger` works: it fires only for **bool and enum**
 registers (29 of the table's 140), plus a register with its own `<name>.changed` card
@@ -231,7 +229,7 @@ existing Flows, so a change to 237 or 1037 is tracked under both card names.
 hours, so tracking each fall would have emitted hundreds of events a day — a firehose by the standard
 of the paragraph above, and a breach of the shared taxonomy's rule that anything on a poll loop must
 be edge-triggered. The device therefore offers every fall to Homey but tracks nothing; the event is
-sent from the card's **run listener** in [`lib/driver.ts`](../lib/driver.ts), only when the value
+sent from the card's **run listener** in [`lib/pump-flows.ts`](../lib/pump-flows.ts), only when the value
 actually crosses the threshold a user configured. So the count means "a Flow fired", which is what
 the event name claims, and is naturally rare.
 

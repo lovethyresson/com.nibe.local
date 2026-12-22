@@ -1,7 +1,9 @@
+import type {PumpObservation} from './pump-observation';
 // A NIBE room unit as its own Homey device: temperature and humidity from one slot of the pump's
 // slot table, read over the pump's shared connection. Model-agnostic, like device.ts; a model's
 // sensor driver supplies its profile. See docs/room-sensor-devices-plan.md.
 import Homey from 'homey';
+import {recoverPumpEdit} from './pump-settings';
 import {ConnectionProblem, POLL_SECONDS_DEFAULT, PumpConnection, PumpSubscriber, Transport} from './connection';
 import {ModelProfile} from './profile';
 import {Register} from './registers';
@@ -19,6 +21,7 @@ export abstract class NibeSensorDevice extends Homey.Device implements PumpSubsc
     private slot?: SlotRegisters;
     private lastSeen = Date.now();
     private stale = false;
+    private humiditySeen = Date.now();
 
     private host(): string {
         return String(this.getSettings().address);
@@ -34,6 +37,7 @@ export abstract class NibeSensorDevice extends Homey.Device implements PumpSubsc
     }
 
     async onInit() {
+        await recoverPumpEdit(this);
         const config = this.profile.roomSensors;
         const slot = this.getData().slot;
         if (!config || !validSlot(config, slot)) {
@@ -102,17 +106,24 @@ export abstract class NibeSensorDevice extends Homey.Device implements PumpSubsc
             this.setCapabilityValue(capability, value).catch(this.error);
     }
 
-    onPollComplete(readNames: Set<string>) {
+    pumpIdentity(): string | undefined {
+        return this.getStoreValue('pumpId') || undefined;
+    }
+
+    onPollComplete(poll: PumpObservation) {
         if (!this.slot)
             return;
-        if (readNames.has(this.slot.temperature.name) || readNames.has(this.slot.humidity.name)) {
-            this.lastSeen = Date.now();
+        if (poll.has(this.slot.humidity.name)) this.humiditySeen = poll.completedAt;
+        else if (poll.completedAt - this.humiditySeen > SENSOR_STALE_MS && this.getCapabilityValue('measure_humidity') != null)
+            this.setCapabilityValue('measure_humidity', null).catch(this.error);
+        if (poll.has(this.slot.temperature.name)) {
+            this.lastSeen = poll.completedAt;
             if (this.stale) {
                 this.stale = false;
                 this.log('Room sensor answers again');
                 this.setAvailable().catch(this.error);
             }
-        } else if (!this.stale && Date.now() - this.lastSeen > SENSOR_STALE_MS) {
+        } else if (!this.stale && poll.completedAt - this.lastSeen > SENSOR_STALE_MS) {
             this.stale = true;
             this.log(`Room sensor slot has not answered for ${Math.round(SENSOR_STALE_MS / 60_000)} min`);
             this.setUnavailable(this.homey.__('sensor.stale')).catch(this.error);
@@ -120,10 +131,10 @@ export abstract class NibeSensorDevice extends Homey.Device implements PumpSubsc
     }
 
     onConnectionUp() {
-        // The grace period counts from a working connection, not from an outage.
-        this.lastSeen = Date.now();
-        this.stale = false;
-        this.setAvailable().catch(this.error);
+        // Reconnecting is evidence of contact with the pump, not with the room unit.
+        this.stale = Date.now() - this.lastSeen > SENSOR_STALE_MS;
+        if (this.stale) this.setUnavailable(this.homey.__('sensor.stale')).catch(this.error);
+        else this.setAvailable().catch(this.error);
     }
 
     onConnectionDown(problem: ConnectionProblem) {
@@ -135,7 +146,7 @@ export abstract class NibeSensorDevice extends Homey.Device implements PumpSubsc
         return POLL_SECONDS_DEFAULT;
     }
 
-    // Called by the pump driver's movePump() after this device's `address` setting is written.
+    // Called by applyPumpEdit() after this device's `address` setting is written.
     reconnectTo(host: string) {
         this.connection?.detach(this);
         this.connection = PumpConnection.get(host, this.profile, this.transport());
