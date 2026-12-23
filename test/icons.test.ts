@@ -19,12 +19,12 @@ test('custom capability artwork resolves in the manifest and matches the Compose
     assert.equal(symbols(['fuse_NIBE', 'measure_watt_NIBE', 'measure_percentage_NIBE']).size, 3);
 });
 
-test('the Hot water boost toggle keeps the existing Flow, translations and default power action', () => {
+test('the More hot water toggle keeps the existing Flow, translations and default power action', () => {
     const key = 'boolean_NIBE.h697_more_hotwater';
     const driver = app.drivers.find((d: any) => d.id === 'nibe_s');
     const toggle = driver.capabilitiesOptions[key];
     const action = app.flow.actions.find((card: any) => card.id === key + '.onoff');
-    assert.equal(toggle.title.en, 'Hot water boost');
+    assert.equal(toggle.title.en, 'More hot water');
     assert.equal(toggle.uiQuickAction, false);
     assert.equal(driver.capabilitiesOptions['onoff.h195_enable_hotwater'].title.en, 'Allow hot water');
     assert.equal(action.args[0].filter, 'driver_id=nibe_s&capabilities=' + key);

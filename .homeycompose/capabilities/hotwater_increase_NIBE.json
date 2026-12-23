@@ -1,11 +1,11 @@
 {
   "title": {
-    "en": "Hot water boost",
-    "sv": "Varmvattenhöjning",
-    "de": "Warmwassererhöhung",
-    "nl": "Warmwaterverhoging",
-    "no": "Varmtvannsøkning",
-    "da": "Varmtvandsforøgelse"
+    "en": "More hot water",
+    "sv": "Mer varmvatten",
+    "de": "Mehr Brauchwasser",
+    "nl": "Meer warmtapwater",
+    "no": "Mer varmtvann",
+    "da": "Mere varmtvand"
   },
   "type": "enum",
   "values": [

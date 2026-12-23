@@ -571,7 +571,7 @@ export const registers: Register[] = [
     // Exposed as a plain on/off with onValue 2 (a 2-hour boost) rather than a duration picker.
     // Any 1..127 is legal if a longer boost is ever wanted.
     {address:  697, name: "boolean_NIBE.h697_more_hotwater",                         direction: Dir.Out, group: "hotwater",   bool: true, onValue: 2, offValue: 0, // Mer varmvatten engångshöjning
-     info: {en: "Turn on for a one-time hot water boost of up to 2 hours.", sv: "Slå på för en tillfällig varmvattenhöjning i upp till 2 timmar."}},
+     info: {en: "More hot water: a one-time 2-hour boost", sv: "Mer varmvatten: en engångshöjning på 2 timmar"}},
     // Rad 20 Strömförbrukning
     {address:   50, name: "measure_current.i50_sensor_v2",                    direction: Dir.In,  group: "electrical", scale: 10, size: 32, // Strömavkänare BE1 -L1 (u32)
      info: {en: "Current on phase L1 (sensor BE1)", sv: "Ström på fas L1 (givare BE1)"}},
@@ -761,7 +761,7 @@ export const registers: Register[] = [
     // short-cycling protection this cycle completion exists to prevent. A manual, occasional
     // override is a different risk profile than the app doing it silently and routinely.
     {address:  195, name: "onoff.h195_enable_hotwater",                       direction: Dir.Out, group: "hotwater",   bool: true, // Tillåt varmvatten
-     info: {en: "Turning this off disables all hot water production, including Hot water boost.", sv: "Tillåt varmvatten. Av stänger av allt varmvatten, även engångshöjningen"}},
+     info: {en: "Allow hot water. Off disables all hot water, including the More hot water boost", sv: "Tillåt varmvatten. Av stänger av allt varmvatten, även engångshöjningen"}},
 
     // ---- Offer-all expansion (specs verified against yozik04 s1155_s1255.csv) ----
     // Alarm code (0 = no alarm), a read-only insight beside the reset/alarm-action controls.

@@ -2128,24 +2128,24 @@
     {
       "id": "boolean_NIBE.h697_more_hotwater.onoff",
       "title": {
-        "en": "Hot water boost",
-        "sv": "Varmvattenhöjning",
-        "de": "Warmwassererhöhung",
-        "nl": "Warmwaterverhoging",
-        "no": "Varmtvannsøkning",
-        "da": "Varmtvandsforøgelse"
+        "en": "More hot water",
+        "sv": "Mer varmvatten",
+        "de": "Mehr Brauchwasser",
+        "nl": "Meer warmtapwater",
+        "no": "Mer varmtvann",
+        "da": "Mere varmtvand"
       },
       "titleFormatted": {
-        "en": "Hot water boost – [[state]]",
-        "sv": "Varmvattenhöjning – [[state]]",
-        "de": "Warmwassererhöhung – [[state]]",
-        "nl": "Warmwaterverhoging – [[state]]",
-        "no": "Varmtvannsøkning – [[state]]",
-        "da": "Varmtvandsforøgelse – [[state]]"
+        "en": "More hot water – [[state]]",
+        "sv": "Mer varmvatten – [[state]]",
+        "de": "Mehr Brauchwasser – [[state]]",
+        "nl": "Meer warmtapwater – [[state]]",
+        "no": "Mer varmtvann – [[state]]",
+        "da": "Mere varmtvand – [[state]]"
       },
       "hint": {
-        "en": "Turn on for a one-time hot water boost of up to 2 hours.",
-        "sv": "Slå på för en tillfällig varmvattenhöjning i upp till 2 timmar."
+        "en": "More hot water: a one-time 2-hour boost",
+        "sv": "Mer varmvatten: en engångshöjning på 2 timmar"
       },
       "$filter": "capabilities=boolean_NIBE.h697_more_hotwater",
       "args": [
@@ -2644,7 +2644,7 @@
         "da": "Tillad varmt vand – [[state]]"
       },
       "hint": {
-        "en": "Turning this off disables all hot water production, including Hot water boost.",
+        "en": "Allow hot water. Off disables all hot water, including the More hot water boost",
         "sv": "Tillåt varmvatten. Av stänger av allt varmvatten, även engångshöjningen"
       },
       "$filter": "capabilities=onoff.h195_enable_hotwater",
