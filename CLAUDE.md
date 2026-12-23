@@ -16,8 +16,11 @@ of these places. An agent's private memory is a convenience, never the only reco
 | What is done | commits on `main` and [docs/releases.md](docs/releases.md) |
 | The maintainer's preferences, private facts, latest decisions | their memory server (`search_memory`, `add_memory`) |
 
-**At the start:** read `STATUS.md`, run `git fetch`, and search the memory server for the topic. A newer dated
-decision wins over an older one. Report a conflict you cannot settle by date.
+**At the start** read the main checkout's `STATUS.md`, run `git fetch` and search memory for the topic.
+Run `npm run context` for the shared briefing. It includes the warnings and errors from `npm run doctor`.
+Both work offline before installing dependencies. Check any flagged lines against [decisions](docs/decisions.md)
+and memory. A newer dated decision wins. Report a conflict you cannot settle by date.
+See [workspace checks](dev/README.md#workspace-checks) for older worktrees and exit codes.
 
 **At the end:** commit, then update your row in `STATUS.md`: state, commit, next step, and what is unverified.
 Record a new product decision in `docs/decisions.md`. If you cannot write to `STATUS.md`, say so in your reply.
@@ -62,8 +65,7 @@ cumulative energy consumption added. Homey SDK v3, written in TypeScript.
 - `homey app validate` — validate `app.json`/compose files before publishing.
 
 `npm run lint` fails repo-wide on pre-existing style (the codebase is 4-space, `eslint-config-athom` wants 2);
-untouched files fail identically, so it is not a useful signal on a change. That is why CI
-(`.github/workflows/ci.yml`) runs typecheck + tests + `homey app validate --level publish` and *not* lint.
+untouched files fail identically. [CI](.github/workflows/ci.yml) runs a separate set of correctness rules.
 
 Working in a git worktree? `node_modules` is gitignored, so a fresh worktree has none and `homey app install`
 fails its dependency check. `worktree.symlinkDirectories` in `.claude/settings.local.json` symlinks it from the
@@ -110,8 +112,8 @@ Review these together when preparing a release:
 
 Per release, not per build — these are documentation, not generated artifacts.
 
-Verify with `npm test`, `npm run typecheck`, `npx homey app validate --level publish` — the same
-four steps CI runs (`.github/workflows/ci.yml`).
+Verify with `npm run doctor`, `npm run typecheck` and `npm test`. Follow [CI](.github/workflows/ci.yml)
+for correctness lint, pinned Homey validation, manifest comparison and isolated package startup.
 
 ## Architecture
 

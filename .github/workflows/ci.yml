@@ -18,6 +18,9 @@ jobs:
           node-version: '22'
           cache: npm
 
+      - name: Check shared instructions, privacy and versions
+        run: npm run doctor
+
       - run: npm ci
 
       # Keep the existing Athom style preferences separate from correctness checks.

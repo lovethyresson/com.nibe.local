@@ -5,6 +5,31 @@ maintain the register and alarm tables; the rest are **probes** — read-only sc
 each against a live pump, written when reasoning from the register table had already produced a
 wrong answer.
 
+## Workspace checks
+
+Claude and Codex use the same commands from the worktree they are editing. Both need only Git and Node.
+Run `git fetch` separately to refresh the cached `origin/main`. These commands never fetch, contact Homey,
+probe a pump, run a job or write a report. Keep their output private.
+
+- `npm run context` shows the checkout, local main, cached origin/main, branch owners, recorded trial and
+  foundation revisions, plus all doctor findings. Versions come from the commits. Changed file counts
+  include individual untracked files. A clean checkout says nothing about the installed build.
+- `npm run doctor` exits 1 on broken instructions, unsafe status or packaging rules, or inconsistent
+  working file versions in package.json, Compose and app.json. Warnings cover local drift, missing notes,
+  stale assignments and explicit supersession notices. Warnings alone exit 0. Context stays readable
+  on errors and exits 0. Both exit 2 on invalid usage or an unavailable checkout.
+- For JSON use `npm run --silent context -- --json` or `npm run --silent doctor -- --json`.
+  In an older worktree, run `node /path/to/updated/checkout/dev/workspace.mjs context` or
+  `doctor` from the older tree. The working directory determines which tree gets inspected.
+
+The private source is `STATUS.md` beside Git's common directory. Keep branch names in backticks in
+the first column, followed by an optional short commit in parentheses, then Claude or Codex in the
+owner column. The briefing recognizes the existing "Running on … Homey … do not disturb" heading,
+"trial, build `<sha>`", "Homey trial <sha>", "foundation snapshot <sha>" and "Local S/F endurance"
+rows. It points to lines containing "supersedes" for human review. Keep these notes current.
+An unknown revision or missing heading gives no clearance to disturb a trial. Read the notes and
+check memory separately for decisions, dates and approvals. Neither command can check live state.
+
 ## The probes
 
 Each script's header states the question it answers and what was believed before it was written,

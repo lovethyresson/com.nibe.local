@@ -20,3 +20,6 @@ advancedflow*.json
 # Working plan, kept local.
 /docs/multiple-climate-systems-plan.md
 /docs/zones-plan.md
+
+# Private handoff notes shared across worktrees.
+/STATUS.md
