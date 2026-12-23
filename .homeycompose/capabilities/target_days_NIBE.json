@@ -1,0 +1,28 @@
+{
+  "type": "number",
+  "title": {
+    "en": "Days",
+    "sv": "Dagar",
+    "de": "Tage",
+    "nl": "Dagen",
+    "no": "Dager",
+    "da": "Dage"
+  },
+  "uiComponent": null,
+  "getable": true,
+  "setable": true,
+  "min": 1,
+  "max": 365,
+  "step": 1,
+  "decimals": 0,
+  "units": {
+    "en": "days",
+    "sv": "dagar",
+    "de": "Tage",
+    "nl": "dagen",
+    "no": "dager",
+    "da": "dage"
+  },
+  "insights": false,
+  "icon": "/assets/images/clock.svg"
+}

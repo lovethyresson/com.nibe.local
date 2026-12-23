@@ -641,8 +641,8 @@ export const registers: Register[] = [
     {address:  697, name: "hotwater_increase_NIBE.h697_onetimeincrease_hotwater", direction: Dir.Out, group: "hotwater", picker: true, pickerValues: [0, 2, 3, 6, 12, 24, 48], // Mer varmvatten engångshöjning 0 = Från, 2 = Engångshöjning, 3 = 3 timmar, 6 = 6 timmar, 12 = 12 timmar, 24 = timmar, 48 = 48 Timmar
      info: {en: "Selector for a one-time hot water boost", sv: "Väljare för engångshöjning av varmvatten"}},
         // Inställning Periodiskt varmvatten
-    {address:   66, name: "hotwater_periodic_interval_NIBE.h66_periodic_hw_interval", direction: Dir.Out, group: "hotwater", picker: true, pickerValues: [7, 14, 21, 28], // Periodiskt varmvatten intervall i dagar
-     info: {en: "Selector for days between periodic hot water boosts", sv: "Väljare för dagar mellan periodiska varmvattenhöjningar"}},
+    {address:   66, name: "target_days_NIBE.h66_periodic_hw_interval", direction: Dir.Out, group: "hotwater", scale: 1, min: 1, max: 90, // Periodiskt varmvatten intervall i dagar
+     info: {en: "Days between periodic hot water boosts", sv: "Dagar mellan periodiska varmvattenhöjningar"}},
     {address:   92, name: "hotwater_periodtime_NIBE.h92_periodtime_hotwater", direction: Dir.Out, group: "hotwater",   picker: true, pickerValues: [30, 45, 60, 120], // Periodiskt varmvatten längd i minuter
      info: {en: "Selector for the periodic hot water boost duration", sv: "Väljare för den periodiska varmvattenhöjningens längd"}},
 

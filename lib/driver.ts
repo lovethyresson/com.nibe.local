@@ -331,9 +331,9 @@ export abstract class NibePumpDriver extends Driver {
 
     // A picker's choices as its capability defines them in the manifest — the same ids and
     // translated titles its own dropdown on the tile shows, so card and tile always agree.
-    private pickerOptions(register: Register): {id: string; name: string}[] {
+    private pickerOptions(name: string): {id: string; name: string}[] {
         const language = this.homey.i18n.getLanguage();
-        const type = register.name.split('.')[0];
+        const type = name.split('.')[0];
         const values = (this.homey.manifest as any)?.capabilities?.[type]?.values ?? [];
         return values.map((value: any) => ({
             id: String(value.id),
@@ -351,7 +351,7 @@ export abstract class NibePumpDriver extends Driver {
                         id: parts[0],
                         name: this.homey.__(parts[1]) || parts[1]
                     }))
-                    : this.pickerOptions(register))
+                    : this.pickerOptions(register.name))
                     .filter((result: any) => result.name.toLowerCase().includes(query.toLowerCase()));
 
             if (this.actionSpecs[register.name + ".enum"]) {
@@ -374,6 +374,28 @@ export abstract class NibePumpDriver extends Driver {
                                 && args.device.getCapabilityValue(register.name) === expected;
                         }));
             }
+        }
+
+        // A picker that became a number keeps its hidden ".enum" cards under the old name, so Flows
+        // built with them still run: the stored option id is the number itself.
+        for (const [oldName, name] of Object.entries(this.profile.renamedRegisters ?? {})) {
+            const register = this.profile.registerByName[name];
+            const card = oldName + ".enum";
+            if (!register || register.enum || register.picker)
+                continue;
+            const options = async (query: string) => this.pickerOptions(oldName)
+                .filter((option) => option.name.toLowerCase().includes(query.toLowerCase()));
+            if (this.actionSpecs[card])
+                this.homey.flow.getActionCard(this.flowId(card))
+                    .registerArgumentAutocompleteListener("mode", options)
+                    .registerRunListener(this.tracked('action', card, register,
+                        async (args: any) => this.writeNumeric(args.device, register, Number(args.mode.id))));
+            if (this.conditionSpecs[card])
+                this.homey.flow.getConditionCard(this.flowId(card))
+                    .registerArgumentAutocompleteListener("mode", options)
+                    .registerRunListener(this.tracked('condition', card, register,
+                        async (args: any) => args.device.hasCapability(name)
+                            && args.device.getCapabilityValue(name) === Number(args.mode.id)));
         }
 
         // Dedicated less/greater-than card for a register whose value is a number even though its

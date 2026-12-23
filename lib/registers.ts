@@ -71,9 +71,9 @@ export interface Register  {
     picker?: boolean;
     // The values the picker capability actually offers. Required alongside `picker`, because a
     // picker is a curated shortlist and the register's real domain is usually far wider —
-    // periodic hot water accepts 1..90 days while the picker lists 7/14/21/28. Homey rejects an
-    // enum value it does not declare, so a pump holding 27 makes every poll throw
-    // "Invalid enum capability ... Expected: 7,14,21,28". Kept here rather than read from the
+    // periodic hot water runs for any number of minutes while the picker lists 30/45/60/120. Homey
+    // rejects an enum value it does not declare, so a pump holding 50 would make every poll throw
+    // "Invalid enum capability ... Expected: 30,45,60,120". Kept here rather than read from the
     // capability JSON because that file lives outside the TypeScript root; a unit test asserts
     // the two never drift apart.
     pickerValues?: number[];

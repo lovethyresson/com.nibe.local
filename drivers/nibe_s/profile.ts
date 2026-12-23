@@ -104,7 +104,7 @@ export const sProfile = makeProfile({
                 "target_temperature.h62_hotwater_stop_large",
                 // the periodic anti-legionella charge
                 "boolean_NIBE.h65_periodic_hotwater",
-                "hotwater_periodic_interval_NIBE.h66_periodic_hw_interval",
+                "target_days_NIBE.h66_periodic_hw_interval",
                 "target_temperature.h61_hotwater_stop_periodic",
                 "hotwater_periodtime_NIBE.h92_periodtime_hotwater",
                 // runtimes, then the circulation accessory most pumps do not have
@@ -342,7 +342,11 @@ export const sProfile = makeProfile({
         // stored selection is keyed by register name: a solar owner who unticked or re-sourced
         // this would otherwise silently lose that, and the collision means the old key could
         // have been written by either side.
-        "measure_power": "measure_power.i2176_solar_current"
+        "measure_power": "measure_power.i2176_solar_current",
+        // A picker of 7/14/21/28 days became a number: Nibe allows 1-90, and an S1155 held 27. The
+        // old name also keeps its two hidden dropdown Flow cards running, see registerFlows(), so
+        // its capability type has to stay declared for as long as they do.
+        "hotwater_periodic_interval_NIBE.h66_periodic_hw_interval": "target_days_NIBE.h66_periodic_hw_interval"
     },
 
     detection: {

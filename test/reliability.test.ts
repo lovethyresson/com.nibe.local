@@ -196,6 +196,75 @@ test('picker Flow cards offer the capability\'s own values, translated, and writ
     assert.deepEqual(writes, [['fan_mode_NIBE.h104_fan_mode', '4']]);
 });
 
+// Register 66 was a picker of 7/14/21/28 days, so a pump on 27 showed nothing. It is now a number,
+// set from Flows only, and Flows saved with the old dropdown cards must still run.
+test('the periodic hot water interval takes any day from 1 to 90, and its old Flow cards still run', async () => {
+    const oldName = 'hotwater_periodic_interval_NIBE.h66_periodic_hw_interval';
+    const name = 'target_days_NIBE.h66_periodic_hw_interval';
+    const interval = sProfile.registerByName[name];
+    const {d, caps, store} = device();
+    let raw = 27;
+    d.connection = {
+        writeRegisterValue: async (_r: Register, value: number) => { raw = value; },
+        readRegisterRaw: async () => raw
+    };
+    await d.setValue(interval, d.fromRegisterValue(interval, raw));
+    assert.equal(caps.get(name), 27);
+
+    const driver = new DriverClass();
+    const cards = new Map<string, any>();
+    const get = (id: string) => {
+        if (!cards.has(id)) cards.set(id, {
+            registerArgumentAutocompleteListener(_name: string, fn: any) { this.autocomplete = fn; return this; },
+            registerRunListener(fn: any) { this.run = fn; return this; }
+        });
+        return cards.get(id);
+    };
+    const {actions, conditions, capabilitiesOptions} = sProfile.compose as any;
+    Object.assign(driver, {
+        profile: sProfile,
+        actionSpecs: Object.fromEntries(actions.map((a: any) => [a.id, a])),
+        conditionSpecs: Object.fromEntries(conditions.map((a: any) => [a.id, a])),
+        homey: {__: (key: string) => key, manifest: require('../app.json'), i18n: {getLanguage: () => 'en'},
+            flow: {getActionCard: (id: string) => get('action:' + id), getConditionCard: (id: string) => get('condition:' + id),
+                getDeviceTriggerCard: (id: string) => get('trigger:' + id)}},
+        tracked: (_kind: any, _card: any, _reg: any, fn: any) => fn,
+        registerAutofillFlow: () => {}, log: () => {}
+    });
+    driver.registerFlows();
+    d.getName = () => 'Hot water';
+
+    const set = get(`action:${name}.set`);
+    for (const days of [1, 27, 90]) {
+        await set.run({device: d, value: days});
+        assert.equal(raw, days);
+        assert.equal(caps.get(name), days);
+    }
+    for (const days of [0, 91, NaN])
+        await assert.rejects(set.run({device: d, value: days}));
+    assert.equal(raw, 90, 'nothing out of range reaches the heat pump');
+
+    // What an existing Flow has stored: the picked option, its id a string.
+    const mode = {id: '14', name: '14 = Days'};
+    const wasSet = get(`action:${oldName}.enum`);
+    const is = get(`condition:${oldName}.enum`);
+    assert.equal(await is.run({device: d, mode}), false);
+    await wasSet.run({device: d, mode});
+    assert.equal(raw, 14);
+    assert.equal(await is.run({device: d, mode}), true);
+    assert.deepEqual((await wasSet.autocomplete('')).map((o: any) => o.id), ['7', '14', '21', '28']);
+    for (const card of [...actions, ...conditions].filter((c: any) => c.id === `${oldName}.enum`)) {
+        assert.equal(card.deprecated, true, 'hidden from new Flows');
+        assert.equal(card.$filter, `capabilities=${name}`, 'still matches the device');
+    }
+
+    // Upgrade: the owner's choice follows the new name, and nothing shows on the device.
+    store.set('selection', {groups: {hotwater: true}, overrides: {[oldName]: false}});
+    await d.migrateRenamedRegisters();
+    assert.deepEqual(store.get('selection').overrides, {[name]: false});
+    assert.equal(capabilitiesOptions[name].uiComponent, null);
+});
+
 test('invalid values never reach the device write transport; confirmations use canonical values', async () => {
     const {d} = device();
     const mode = sProfile.registerByName['operating_mode_NIBE.h237_operating_mode'];

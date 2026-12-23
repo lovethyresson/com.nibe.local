@@ -245,13 +245,16 @@ test('every Flow card resolves to a register that still exists', () => {
                    ...sProfile.compose.conditions] as {id: string}[];
     assert.ok(cards.length > 0);
 
-    for (const {id} of cards) {
+    for (const card of cards) {
+        const {id} = card;
         if (generic.has(id))
             continue;
         const suffix = id.slice(id.lastIndexOf('.') + 1);
         assert.ok(suffixes.includes(suffix), `${id} is neither a generic card nor a <register>.<${suffixes.join('|')}> card`);
         const name = id.slice(0, id.lastIndexOf('.'));
-        assert.ok(byName[name], `Flow card ${id} names a register that no longer exists`);
+        // A hidden card may keep the old name of a renamed register, so saved Flows still run.
+        const renamed = (card as any).deprecated && sProfile.renamedRegisters?.[name];
+        assert.ok(byName[renamed || name], `Flow card ${id} names a register that no longer exists`);
     }
 });
 
@@ -1343,8 +1346,8 @@ test('immersion heater wording is used consistently, and not on the master permi
 test('every picker declares exactly the values its capability offers', () => {
     // A picker is a curated shortlist; the register's domain is wider. Homey throws on an enum
     // value it was never told about, and the throw repeats every poll for as long as the pump
-    // holds that value — an S1155 sitting at 27 days of periodic hot water filled the log with
-    // "Invalid enum capability ... Expected: 7,14,21,28". setValue() screens against
+    // holds that value — an S1155 sitting at 27 days of periodic hot water, then a picker, filled
+    // the log with "Invalid enum capability ... Expected: 7,14,21,28". setValue() screens against
     // `pickerValues`, so a drift between that list and the capability JSON silently reopens the
     // hole. The JSON is the source of truth; this test is what stops the copy rotting.
     const fs = require('fs') as typeof import('fs');

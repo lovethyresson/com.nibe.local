@@ -181,7 +181,7 @@ maps one Nibe Modbus register to one Homey capability:
   `capability_turned_on`/`capability_turned_off` flow triggers.
 - `picker` — exposes the raw value as a string for a dropdown-style settings capability (used alongside a
   numeric/enum capability that represents the same underlying register for a different UI purpose — several
-  registers, e.g. address `26` and `30`, `56`, `66`, `92`, `109`, `5351`, intentionally appear twice in the table:
+  registers, e.g. address `26` and `30`, `56`, `92`, `109`, `5351`, intentionally appear twice in the table:
   once as a `measure_*`/`onoff` capability and once as a picker-style capability).
 - `min`/`max` — valid range enforced when writing via the `set_numeric_value` flow action.
 - `noAction` — register is read/displayed but excluded from the generic `set_numeric_value` flow action.

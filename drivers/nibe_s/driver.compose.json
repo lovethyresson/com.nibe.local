@@ -104,7 +104,7 @@
     "target_temperature.h58_hotwater_start_large",
     "target_temperature.h62_hotwater_stop_large",
     "boolean_NIBE.h65_periodic_hotwater",
-    "hotwater_periodic_interval_NIBE.h66_periodic_hw_interval",
+    "target_days_NIBE.h66_periodic_hw_interval",
     "target_temperature.h61_hotwater_stop_periodic",
     "hotwater_periodtime_NIBE.h92_periodtime_hotwater",
     "measure_hour_NIBE.i1091_compressor_usage_hotwater",
@@ -598,8 +598,12 @@
         "da": "Varighed periodisk varmtvand"
       }
     },
-    "hotwater_periodic_interval_NIBE.h66_periodic_hw_interval": {
+    "target_days_NIBE.h66_periodic_hw_interval": {
       "uiComponent": null,
+      "min": 1,
+      "max": 90,
+      "step": 1,
+      "decimals": 0,
       "title": {
         "en": "Periodic hot water interval",
         "sv": "Periodiskt varmvatten intervall",

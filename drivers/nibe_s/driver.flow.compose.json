@@ -2067,7 +2067,7 @@
         "no": "Dager mellom periodiske varmtvannshevinger.",
         "da": "Dage mellem periodiske varmtvandsforøgelser."
       },
-      "$filter": "capabilities=hotwater_periodic_interval_NIBE.h66_periodic_hw_interval",
+      "$filter": "capabilities=target_days_NIBE.h66_periodic_hw_interval",
       "args": [
         {
           "type": "autocomplete",
@@ -2079,6 +2079,52 @@
             "nl": "Stand",
             "no": "Modus",
             "da": "Indstilling"
+          }
+        }
+      ],
+      "deprecated": true
+    },
+    {
+      "id": "target_days_NIBE.h66_periodic_hw_interval.set",
+      "title": {
+        "en": "Set periodic hot water interval",
+        "sv": "Ställ in intervall för periodiskt varmvatten",
+        "de": "Intervall periodische Erhöhung einstellen",
+        "nl": "Interval periodiek warmtapwater instellen",
+        "no": "Still inn intervall periodisk varmtvann",
+        "da": "Indstil interval periodisk varmtvand"
+      },
+      "titleFormatted": {
+        "en": "Set periodic hot water interval to [[value]] days",
+        "sv": "Ställ in intervall för periodiskt varmvatten till [[value]] dagar",
+        "de": "Intervall periodische Erhöhung auf [[value]] Tage setzen",
+        "nl": "Interval periodiek warmtapwater instellen op [[value]] dagen",
+        "no": "Sett intervall periodisk varmtvann til [[value]] dager",
+        "da": "Indstil interval periodisk varmtvand til [[value]] dage"
+      },
+      "hint": {
+        "en": "Days between periodic hot water boosts. Accepts whole numbers from 1 to 90.",
+        "sv": "Dagar mellan periodiska varmvattenhöjningar. Tillåter heltal från 1 till 90.",
+        "de": "Tage zwischen periodischen Warmwassererhöhungen. Bereich: ganze Zahlen von 1 bis 90.",
+        "nl": "Dagen tussen periodieke warmwaterverhogingen. Bereik: hele getallen van 1 tot 90.",
+        "no": "Dager mellom periodiske varmtvannshevinger. Område: heltall fra 1 til 90.",
+        "da": "Dage mellem periodiske varmtvandsforøgelser. Område: heltal fra 1 til 90."
+      },
+      "$filter": "capabilities=target_days_NIBE.h66_periodic_hw_interval",
+      "args": [
+        {
+          "type": "number",
+          "name": "value",
+          "min": 1,
+          "max": 90,
+          "step": 1,
+          "title": {
+            "en": "Days",
+            "sv": "Dagar",
+            "de": "Tage",
+            "nl": "Dagen",
+            "no": "Dager",
+            "da": "Dage"
           }
         }
       ]
@@ -3603,7 +3649,7 @@
         "no": "Dager mellom periodiske varmtvannshevinger.",
         "da": "Dage mellem periodiske varmtvandsforøgelser."
       },
-      "$filter": "capabilities=hotwater_periodic_interval_NIBE.h66_periodic_hw_interval",
+      "$filter": "capabilities=target_days_NIBE.h66_periodic_hw_interval",
       "args": [
         {
           "type": "autocomplete",
@@ -3617,7 +3663,8 @@
             "da": "Indstilling"
           }
         }
-      ]
+      ],
+      "deprecated": true
     },
     {
       "id": "hotwater_periodtime_NIBE.h92_periodtime_hotwater.enum",

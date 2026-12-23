@@ -28,6 +28,8 @@ This repository is public: nothing about a particular home, its people or its ne
   sensors and solar production can be used. (2026-10-15)
 - **One `onoff` per device.** Homey does not let an app choose which of several drives the tile. Other booleans use
   a custom type.
+- **The periodic hot water interval is set from Flows only.** It is a number from 1 to 90 days, with no control on
+  the device: owners rarely change it. (2026-12-23)
 - **User-triggered actions throw on failure**, with the setting's name in the message, so Homey shows the error.
   Background reads recover on their own.
 
