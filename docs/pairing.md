@@ -72,7 +72,6 @@ Currently declared:
 | heating medium pump speed (GP1) | 1102 | 1636 | S330/S332 |
 | night cooling 1 | 227 | 2955 | S2125, S330/S332 |
 | pulse energy meter (BE6) | 398 | 396 | S320/S325 |
-| cooling energy delivered | 1579 | 2019 (passive cooling) | S1155/S1255, S1156/S1256 |
 
 ## Sources — when the pump cannot decide and the user must
 

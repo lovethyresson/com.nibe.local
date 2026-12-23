@@ -88,7 +88,8 @@ Known model gaps that have no fallback: register 195 "Hot water permitted" is ab
 S320/S325, S330/S332 and S735**, so the Hot Water device on those pumps has no on/off control — the pump
 does not expose that setting over Modbus. Cooling and pool delivered-energy counters (1579/1581) are
 likewise missing on several models, which removes that function's COP but nothing else. The S1155/S1255 and
-S1156/S1256 count passive cooling at 2019 instead, which detection falls back to.
+S1156/S1256 count passive cooling at 2019 instead. That is used only to detect cooling at pairing: it leaves
+out active cooling, so it cannot stand in for 1579.
 
 ## When something has no data
 

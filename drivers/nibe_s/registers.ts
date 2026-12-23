@@ -324,12 +324,13 @@ export const registers: Register[] = [
      info: {en: "Heat energy delivered to hot water (incl. electric additive)", sv: "Levererad värmeenergi till varmvatten (inkl. eltillsats)"}},
     {address: 1581, name: "meter_kwh_NIBE.i1581_pool_produced",              direction: Dir.In,  group: "energy", role: "pool",     scale: 10, size: 32, relative: true, // Pool, compressor only
      info: {en: "Heat energy delivered to the pool", sv: "Levererad värmeenergi till poolen"}},
-    // The ground-source S1155/S1255 and S1156/S1256 do not list 1579. They count free cooling
-    // from the ground at 2019 instead ("Cooling, passive"); no model lists both. Zero is a pump
-    // that has not cooled yet, so the band includes it.
     {address: 1579, name: "meter_kwh_NIBE.i1579_cooling_produced",           direction: Dir.In,  group: "energy", role: "cooling",  scale: 10, size: 32, relative: true, // Cooling, compressor only
-     altAddresses: [2019], altPlausible: {min: 0, max: 9_999_999},
      info: {en: "Cooling energy delivered", sv: "Levererad kylenergi"}},
+    // Free cooling from the ground, on the S1155/S1255 and S1156/S1256, which do not list 1579.
+    // `internal`: only evidence at detection that the pump cools. Not a fallback for 1579: it
+    // leaves out active cooling (HPAC/ACS), so a COP built on it would read far too low there.
+    {address: 2019, name: "meter_kwh_NIBE.i2019_cooling_passive",            direction: Dir.In,  group: "cooling", scale: 10, size: 32, noAction: true, internal: true, // Cooling, passive
+     info: {en: "Passive cooling energy delivered", sv: "Levererad passiv kylenergi"}},
 
     // ---- The pump's own energy accounting (Nibe "Energy log") -------------------------------
     // All `internal`: polled and logged, never capabilities. These exist so the app can stop

@@ -365,12 +365,13 @@ export const sProfile = makeProfile({
                 value("onoff.h691_pool_active") === 1
                 || inRange("measure_temperature.i27_pool", 5, 45),
             // Cooling now (priority 60), or a lifetime counter showing it has cooled before: most
-            // pairing happens outside summer. The delivered counter covers passive cooling, where
-            // the compressor never runs. The enable register is no evidence: it reads on
+            // pairing happens outside summer. 2019 covers passive cooling, where the compressor
+            // never runs. The enable register is no evidence: it reads on
             // essentially every S pump regardless of hardware.
             cooling: ({value}) =>
                 value("measure_enum_NIBE.i1028_priority") === 60
                 || (value("meter_kwh_NIBE.i1579_cooling_produced") ?? 0) > 0
+                || (value("meter_kwh_NIBE.i2019_cooling_passive") ?? 0) > 0
                 || (value("measure_hour_NIBE.i279_compressor_usage_cooling") ?? 0) > 0,
             ventilation: ({inRange}) =>
                 inRange("measure_temperature.i19_return_air", 5, 40)

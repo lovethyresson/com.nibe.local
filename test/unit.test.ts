@@ -727,17 +727,13 @@ test('recommendGroups: a pump that has cooled before is recommended cooling in w
     assert.equal(cooling({'measure_enum_NIBE.i1028_priority': {last: 60}}), true);
 });
 
-test('detection: passive cooling is found at 2019 on a pump without 1579', async () => {
-    const produced = 'meter_kwh_NIBE.i1579_cooling_produced';
+test('detection: passive cooling at 2019 recommends cooling but never feeds its COP', async () => {
     const found = await sampleAgainst({182: 1, 1028: 30, 2019: 412.5});
-    assert.equal(found.addresses[produced], 2019);
     assert.equal(recommendGroups(sProfile, found.probes).cooling?.recommended, true);
-    // Never cooled: the counter is still resolved, but the device is not pre-selected.
+    // It leaves out active cooling, so it must not become the delivered counter.
+    assert.equal(found.addresses['meter_kwh_NIBE.i1579_cooling_produced'], undefined);
     const unused = await sampleAgainst({182: 1, 1028: 30, 2019: 0});
-    assert.equal(unused.addresses[produced], 2019);
     assert.equal(recommendGroups(sProfile, unused.probes).cooling?.recommended, false);
-    // Where 1579 answers it is never second-guessed.
-    assert.equal((await sampleAgainst({182: 1, 1579: 12, 2019: 412.5})).addresses[produced], undefined);
 });
 
 test('recommendGroups: an opt-in sensor alone never recommends its group', () => {
