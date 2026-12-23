@@ -4,5 +4,8 @@
 /docs/
 /.github/
 /CLAUDE.md
+/AGENTS.md
+/STATUS.md
+/.codex/
 /tsconfig.test.json
 /Dockerfile.test

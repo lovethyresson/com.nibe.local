@@ -1,0 +1,3 @@
+# Codex stops reading AGENTS.md at 32 KiB by default, without a warning.
+# Ours is close to that on main and past it on the Autopilot branches.
+project_doc_max_bytes = 65536

@@ -1,6 +1,40 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Project instructions for every coding agent, Claude and Codex alike. `AGENTS.md` is a symlink to this file, so
+both tools read the same text. Edit `CLAUDE.md`; never replace the link with a copy.
+
+## Shared state between agents
+
+More than one agent works on this repository, often at the same time. Nothing counts as known until it is in one
+of these places. An agent's private memory is a convenience, never the only record.
+
+| What | Where |
+|---|---|
+| Rules and architecture | this file |
+| Product decisions and why | [docs/decisions.md](docs/decisions.md) |
+| Work in progress | `STATUS.md` in the **main checkout**, outside git. From any worktree: `"$(git rev-parse --path-format=absolute --git-common-dir)/../STATUS.md"` |
+| What is done | commits on `main` and [docs/releases.md](docs/releases.md) |
+| The maintainer's preferences, private facts, latest decisions | their memory server (`search_memory`, `add_memory`) |
+
+**At the start:** read `STATUS.md`, run `git fetch`, and search the memory server for the topic. A newer dated
+decision wins over an older one. Report a conflict you cannot settle by date.
+
+**At the end:** commit, then update your row in `STATUS.md`: state, commit, next step, and what is unverified.
+Record a new product decision in `docs/decisions.md`. If you cannot write to `STATUS.md`, say so in your reply.
+
+- One agent per branch. Check the owner in `STATUS.md` before you commit to a branch you did not create.
+- Edit only your own row, and re-read the file right before you write it.
+- "Done" means merged to `main` with CI's checks passing. Until then say "built", "tested" or "installed".
+- This repository is public. Addresses, device ids, logs from a home and anything about its people stay out of it.
+
+Rules that hold for every agent:
+
+- Never install on or restart the maintainer's Homey, write to the heat pump, publish or push without a yes for
+  that specific action. An earlier yes does not carry over.
+- Before changing anything a running trial measures, say what it does to the trial and wait.
+- Show a rendered mock before building our own views. For Homey-drawn surfaces, show the copy as text.
+- Review your own diff before reporting. Stage explicit paths, never `git add -A`: the tree may hold others' work.
+- Never poll through the `homey` CLI. Every call reaches Athom's cloud and the account gets rate limited.
 
 ## What this is
 
