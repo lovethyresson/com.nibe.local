@@ -13,7 +13,7 @@ without reading the whole codebase, which is the exact question this file exists
 > This file keeps the privacy prose, the consent flow, and the call sites; it does not get to invent
 > a name.
 
-Consent flow reviewed on **13 December 2026** for the changes following 1.6.1.
+Last verified against the code: **1.6.2** (events, properties, call sites and the consent flow).
 
 ## Why there is any of this
 
