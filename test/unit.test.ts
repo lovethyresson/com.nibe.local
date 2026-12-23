@@ -712,6 +712,34 @@ test('recommendGroups: a plausible in-range pool temp is recommended', () => {
     assert.equal(recs.pool?.evidence, 'plausible');
 });
 
+test('recommendGroups: a pump that has cooled before is recommended cooling in winter', () => {
+    const idle = {'measure_enum_NIBE.i1028_priority': {last: 30}, 'onoff.h182_enable_cooling': {last: 1}};
+    const cooling = (extra: Parameters<typeof probes>[0]) =>
+        recommendGroups(sProfile, probes({...idle, ...extra})).cooling?.recommended;
+    // The enable register alone, or counters at zero, say nothing about the hardware.
+    assert.equal(cooling({}), false);
+    assert.equal(cooling({
+        'meter_kwh_NIBE.i1579_cooling_produced': {last: 0},
+        'measure_hour_NIBE.i279_compressor_usage_cooling': {last: 0}
+    }), false);
+    assert.equal(cooling({'meter_kwh_NIBE.i1579_cooling_produced': {last: 412.5}}), true);
+    assert.equal(cooling({'measure_hour_NIBE.i279_compressor_usage_cooling': {last: 37}}), true);
+    assert.equal(cooling({'measure_enum_NIBE.i1028_priority': {last: 60}}), true);
+});
+
+test('detection: passive cooling is found at 2019 on a pump without 1579', async () => {
+    const produced = 'meter_kwh_NIBE.i1579_cooling_produced';
+    const found = await sampleAgainst({182: 1, 1028: 30, 2019: 412.5});
+    assert.equal(found.addresses[produced], 2019);
+    assert.equal(recommendGroups(sProfile, found.probes).cooling?.recommended, true);
+    // Never cooled: the counter is still resolved, but the device is not pre-selected.
+    const unused = await sampleAgainst({182: 1, 1028: 30, 2019: 0});
+    assert.equal(unused.addresses[produced], 2019);
+    assert.equal(recommendGroups(sProfile, unused.probes).cooling?.recommended, false);
+    // Where 1579 answers it is never second-guessed.
+    assert.equal((await sampleAgainst({182: 1, 1579: 12, 2019: 412.5})).addresses[produced], undefined);
+});
+
 test('recommendGroups: an opt-in sensor alone never recommends its group', () => {
     // BT22/BT23 at input 42/107: a model that does not list them may still answer there.
     const optional = probes({
