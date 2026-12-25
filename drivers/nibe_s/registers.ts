@@ -328,7 +328,7 @@ export const registers: Register[] = [
     // Free cooling from the ground, on the S1155/S1255 and S1156/S1256, which do not list 1579.
     // `internal`: only evidence at detection that the pump cools. Not a fallback for 1579: it
     // leaves out active cooling (HPAC/ACS), so a COP built on it would read far too low there.
-    {address: 2019, name: "meter_kwh_NIBE.i2019_cooling_passive",            direction: Dir.In,  group: "cooling", scale: 10, size: 32, noAction: true, internal: true, // Cooling, passive
+    {address: 2019, name: "meter_kwh_NIBE.i2019_cooling_passive",            direction: Dir.In,  group: "cooling", scale: 10, size: 32, noAction: true, internal: true, detectionOnly: true, // Cooling, passive
      info: {en: "Passive cooling energy delivered", sv: "Levererad passiv kylenergi"}},
 
     // ---- The pump's own energy accounting (Nibe "Energy log") -------------------------------

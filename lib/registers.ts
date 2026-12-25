@@ -96,6 +96,8 @@ export interface Register  {
     // Still sampled by detection, which is what decides whether it is usable on this model.
     // Combined with writeOnly for sensor-feed commands: no capability and no polling.
     internal?: boolean;
+    // Sampled by pairing and Repair only. Keep out of recurring reads even with debug enabled.
+    detectionOnly?: boolean;
     // Written from its own Flow card even though it is no capability. For an `internal` +
     // `writeOnly` register that exists only for automations, e.g. SG Ready's requested mode:
     // nothing on the tile, nothing polled, and a write-only on/off still gets its On/Off card.
@@ -268,7 +270,7 @@ export function encodeRegisterValue(register: Register, value: unknown): number 
 // Whether a register is worth reading on the poll loop. Command registers carry no
 // state to read back, and their capabilities (e.g. Homey's `button`) reject a value.
 export function isPollable(register: Register): boolean {
-    return !register.writeOnly;
+    return !register.writeOnly && !register.detectionOnly;
 }
 
 // Combine the words of a Modbus read into one raw integer. A 32-bit register is read

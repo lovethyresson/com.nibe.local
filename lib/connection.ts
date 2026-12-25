@@ -825,12 +825,11 @@ export class PumpConnection {
         // The power inputs above and the corroborating priority feed live decisions.
         // Hourly comparisons and compressor counters are diagnostics only. F's trace
         // is already scheduled above with its own time limit and background pacing.
-        // Other internal inputs, such as passive cooling, are for detection only.
         if (this.energyLogPriorityRegister)
             byName.set(this.energyLogPriorityRegister.name, this.energyLogPriorityRegister);
         if (this.debugOn && !this.profile.polling)
             for (const register of this.profile.registers)
-                if (register.internal && register.group === 'energy' && isPollable(register))
+                if (register.internal && isPollable(register))
                     byName.set(register.name, register);
         return [...byName.values()];
     }

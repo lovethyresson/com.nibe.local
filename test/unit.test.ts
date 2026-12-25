@@ -316,7 +316,7 @@ test('every register is present in the compose capabilities superset', () => {
         assert.ok(caps.has(r.name), `missing from compose.capabilities: ${r.name}`);
 });
 
-test('internal readings are polled, sensor commands are not, and neither becomes a capability', () => {
+test('internal readings skip detection-only inputs and commands, and never become capabilities', () => {
     const internal = registers.filter((r) => r.internal);
     assert.ok(internal.length > 0, 'expected at least the energy-log power fallback');
     const caps = new Set(sProfile.compose.capabilities);
@@ -325,6 +325,8 @@ test('internal readings are polled, sensor commands are not, and neither becomes
         // Sensor feeds (5987, 5217) and SG Ready's Flow-only writes (6008, 3032).
         if ([5987, 5217, 6008, 3032].includes(r.address))
             assert.ok(!isPollable(r), `${r.name} is a write-only command, not a reading`);
+        else if (r.address === 2019)
+            assert.ok(!isPollable(r), 'passive cooling is only evidence for pairing and Repair');
         else
             assert.ok(isPollable(r), `${r.name} must still be polled — the allocator reads it`);
         assert.ok(!isSelectableRegister(r, sProfile.pickerPrimary),
