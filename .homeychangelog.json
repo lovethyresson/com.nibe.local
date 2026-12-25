@@ -348,11 +348,11 @@
     "da": "Features: Privatliv. Vælg i appens indstillinger, om du vil dele anonyme brugsdata, nu også for F-serien. Tweaks: Køling foreslås, når du tilføjer en varmepumpe, der har kølet før, også om vinteren. Nye ikoner. Foreslåede enhedsnavne på dansk, norsk, tysk og nederlandsk. Alarmhistorikken har mørk tilstand."
   },
   "1.6.3": {
-    "en": "Refactored and simplified the pump code. Set periodic hot water boosts 1–90 days apart in S-series Flows. Confirm new IP addresses in device settings.",
-    "sv": "Vi har strukturerat om och förenklat kommunikationen med värmepumpen. På S-serien kan du nu välja 1–90 dagar mellan periodiska varmvattenhöjningar i Flows. Bekräfta nya IP-adresser i enhetens inställningar.",
-    "nl": "De communicatie met de warmtepomp is herzien en vereenvoudigd. Voor de S-serie kun je in Flows nu 1 tot 90 dagen tussen warmtapwaterverhogingen kiezen. Bevestig een nieuw IP-adres in de apparaatinstellingen.",
-    "de": "Die Kommunikation mit der Wärmepumpe wurde neu strukturiert und vereinfacht. Für die S-Serie kannst du in Flows 1 bis 90 Tage zwischen Warmwassererhöhungen wählen. Bestätige eine neue IP-Adresse in den Geräteeinstellungen.",
-    "no": "Vi har omstrukturert og forenklet kommunikasjonen med varmepumpen. På S-serien kan du nå velge 1–90 dager mellom periodiske varmtvannsøkninger i Flows. Bekreft ny IP-adresse i enhetsinnstillingene.",
-    "da": "Vi har omstruktureret og forenklet kommunikationen med varmepumpen. På S-serien kan du nu vælge 1–90 dage mellem periodiske varmtvandshævninger i Flows. Bekræft en ny IP-adresse i enhedens indstillinger."
+    "en": "Redesigned pairing and Repair with a preview of changes. Refactored and simplified the pump code. Set periodic hot water boosts 1–90 days apart in S-series Flows. Confirm new IP addresses in device settings.",
+    "sv": "Ny design för parkoppling och reparation med förhandsvisning av ändringar. Vi har strukturerat om och förenklat kommunikationen med värmepumpen. På S-serien kan du nu välja 1–90 dagar mellan periodiska varmvattenhöjningar i Flows. Bekräfta nya IP-adresser i enhetens inställningar.",
+    "nl": "Vernieuwde schermen voor koppelen en herstellen met een overzicht van wijzigingen. De communicatie met de warmtepomp is herzien en vereenvoudigd. Voor de S-serie kun je in Flows nu 1 tot 90 dagen tussen warmtapwaterverhogingen kiezen. Bevestig een nieuw IP-adres in de apparaatinstellingen.",
+    "de": "Neue Ansichten zum Koppeln und Reparieren mit Vorschau der Änderungen. Die Kommunikation mit der Wärmepumpe wurde neu strukturiert und vereinfacht. Für die S-Serie kannst du in Flows 1 bis 90 Tage zwischen Warmwassererhöhungen wählen. Bestätige eine neue IP-Adresse in den Geräteeinstellungen.",
+    "no": "Nye skjermbilder for sammenkobling og reparasjon med forhåndsvisning av endringer. Vi har omstrukturert og forenklet kommunikasjonen med varmepumpen. På S-serien kan du nå velge 1–90 dager mellom periodiske varmtvannsøkninger i Flows. Bekreft ny IP-adresse i enhetsinnstillingene.",
+    "da": "Nye skærmbilleder til parring og reparation med forhåndsvisning af ændringer. Vi har omstruktureret og forenklet kommunikationen med varmepumpen. På S-serien kan du nu vælge 1–90 dage mellem periodiske varmtvandshævninger i Flows. Bekræft en ny IP-adresse i enhedens indstillinger."
   }
 }

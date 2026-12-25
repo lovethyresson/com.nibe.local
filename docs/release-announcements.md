@@ -34,8 +34,8 @@ This is a timeline entry; phone push behavior follows Homey's notification setti
 
 ## 1.6.3
 
-No Timeline message is active. The changelog covers the refactor, address changes and the new interval
-card. Existing Flows keep working without an upgrade step.
+No Timeline message is active. The changelog covers pairing and Repair, the refactor, address
+changes and the new interval card. Existing Flows keep working without an upgrade step.
 
 ## Announcement in 1.6.1
 
