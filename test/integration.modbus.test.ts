@@ -1,3 +1,4 @@
+import type {PumpObservation} from '../lib/pump-observation';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs';
@@ -8,7 +9,7 @@ import {ModbusTCPServer} from 'jsmodbus';
 
 import {Dir, Register, signedValue, withResolvedAddresses} from '../lib/registers';
 import {LocalizedText, makeProfile, ModelProfile} from '../lib/profile';
-import {PumpConnection, PumpSubscriber, Transport, inLanguage} from '../lib/connection';
+import {PumpConnection, PumpSubscriber, Transport, existingConnection, inLanguage} from '../lib/connection';
 import {AllOnesResponseError, probeHost} from '../lib/detection';
 import {diagnoseNoData, reportServerId, tlsSubject, tryHost} from '../lib/discovery';
 import {Role} from '../lib/roles';
@@ -885,7 +886,7 @@ test('a full queue of unanswered registers is bounded by the poll deadline', {ti
         assert.equal(connection.isConnected(), false);
         assert.ok(sub.downCount >= 1);
         assert.equal(sub.raws.length, 0);
-        assert.equal((connection as any).wireLow.length, 0);
+        assert.equal((connection as any).wire.queued, 0);
         assert.equal((connection as any).polling, false);
     } finally {
         connection.shutdown();
@@ -909,9 +910,9 @@ test('live detection preserves sensor choices and uses the shared wire queue', {
     try {
         await sub.whenUp();
         const internal = connection as any;
-        const original = internal.withWireAccess.bind(connection);
+        const original = internal.wire.read.bind(internal.wire);
         let queued = 0;
-        internal.withWireAccess = (...args: any[]) => { queued++; return original(...args); };
+        internal.wire.read = (...args: any[]) => { queued++; return original(...args); };
         const result = await connection.probe(() => {});
         assert.deepEqual(result.choices.room.map((choice) => choice.address), [10, 20]);
         assert.equal(result.addresses.room, 10);
@@ -1228,7 +1229,7 @@ test('room sensors: pairing scan keeps slots whose humidity answers; a sensor su
         const {slotRegisters} = await import('../lib/room-sensors');
         const slot = slotRegisters(profile.roomSensors!, 0);
         const raws: {name: string; raw: number}[] = [];
-        const polls: Set<string>[] = [];
+        const polls: PumpObservation[] = [];
         const sensor: PumpSubscriber = {
             role: null,
             wantedRegisters: () => [slot.temperature, slot.humidity],
@@ -1248,6 +1249,31 @@ test('room sensors: pairing scan keeps slots whose humidity answers; a sensor su
             c.detach(sensor);
         });
     } finally {
+        await pump.close();
+    }
+});
+
+test('retired subscribers cannot remove a replacement socket or claim its role twice', {timeout: 10000}, async () => {
+    const pump = await startPump();
+    const host = '127.0.0.1';
+    const profile = tinyProfile([]);
+    const transport = {port: pump.port, unitId: 1};
+    const owner = new FakeSub('main', []);
+    try {
+        const old = PumpConnection.get(host, profile, transport);
+        old.attach(owner);
+        await owner.whenUp();
+        old.detach(owner);
+        const replacement = PumpConnection.get(host, profile, transport);
+        replacement.attach(new FakeSub('main', []));
+        old.detach(owner);
+        old.shutdown();
+        assert.equal(existingConnection(host), replacement);
+        assert.throws(() => replacement.attach(new FakeSub('main', [])), /already owns/);
+        assert.throws(() => PumpConnection.get(host, profile, {...transport, unitId: 2}), /different Modbus/);
+        assert.equal(existingConnection(host), replacement);
+    } finally {
+        existingConnection(host)?.shutdown();
         await pump.close();
     }
 });

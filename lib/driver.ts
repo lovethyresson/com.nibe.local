@@ -1,27 +1,32 @@
 import {averageSensors, cleanIndoorConfig, indoorInventory} from './indoor-sensors';
-import {Driver, FlowCard} from 'homey';
+import {Driver} from 'homey';
+import {PumpFlows} from './pump-flows';
+import {resolveSetup, unsupportedExtras} from './pump-setup';
 import PairSession from "homey/lib/PairSession";
 import net from "net";
+import {isDeepStrictEqual} from 'node:util';
+import {randomUUID} from 'node:crypto';
+import {applyPumpEdit, editingPump, sharedPumpId} from './pump-settings';
 import {
     Dir, GroupId, Register, RegisterInfo, Selection,
-    enumConditionValue, flowPredicates, groupIds, isAdjustable, isSelectableRegister, signedValue
+    groupIds, isAdjustable, isSelectableRegister, signedValue
 } from './registers';
 import {
     ACTIVE_POWER_CAPABILITY, ENERGY_CAPABILITIES, FUNCTION_COP_CAPABILITY,
     HEAT_RECOVERY_CAPABILITY, HOTWATER_VOLUME_CAPABILITY, METER_CAPABILITY, possibleExtraCapabilities,
-    Role, TOTAL_COP_CAPABILITY, allRoles, energyTitle, extraCapabilities, extraCapabilityOptions,
-    extraCapabilitySupport, functionRoles, powerTitle, registersForRole, roleClass, roleGroups, deviceClass, roomThermostatActive,
+    Role, TOTAL_COP_CAPABILITY, allRoles, energyTitle, capabilitySyncPlan, extraCapabilityOptions,
+    extraCapabilitySupport, functionRoles, powerTitle, roleGroups, deviceClass,
     roleNames, roleOf, roleRegisters
 } from './roles';
 import type {ModelProfile} from './profile';
 import {
-    AllOnesResponseError, DetectionResult, PROBE_PASSES, Recommendations, RegisterSample, SourceChoices,
+    AllOnesResponseError, NoAnswersError, DetectionResult, PROBE_PASSES, Recommendations, RegisterSample, SourceChoices,
     probeHost
 } from './detection';
-import {Transport, destroyAllConnections, existingConnection} from './connection';
+import {Transport, clampPollSeconds, existingConnection} from './connection';
 import {DiscoveryOptions, choosePumpCandidate, diagnoseNoData, discoverPumps} from './discovery';
 import {CONSENT_SETTING, InstallProfile, analyticsConsent, reportInstallProfile, setAnalyticsConsent, track} from './analytics';
-import {DEFAULT_INLET_C, MAX_TANK_LITRES, MIN_TANK_LITRES, cleanTankChoice} from './hotwater';
+import {DEFAULT_INLET_C, MAX_TANK_LITRES, MIN_TANK_LITRES} from './hotwater';
 
 // Optional per-device transport entered during F pairing (the gateway port / unit id).
 interface PairTransport {port?: number; unitId?: number; addressMode?: string}
@@ -30,9 +35,6 @@ interface PairTransport {port?: number; unitId?: number; addressMode?: string}
 // compose files, detection heuristics) comes from the concrete subclass's `profile`.
 export abstract class NibePumpDriver extends Driver {
     abstract profile: ModelProfile;
-
-    private actionSpecs: {[name: string]: any} = {};
-    private conditionSpecs: {[name: string]: any} = {};
 
     // Verbose logging, off unless one of this driver's devices has "Debug logging" enabled
     // (Advanced settings). Pairing/repair, Flow actions and manual changes always log.
@@ -46,8 +48,6 @@ export abstract class NibePumpDriver extends Driver {
     }
 
     async onInit() {
-        this.actionSpecs = Object.fromEntries(this.profile.compose.actions.map((a: any) => [a.id, a]));
-        this.conditionSpecs = Object.fromEntries(this.profile.compose.conditions.map((c: any) => [c.id, c]));
         this.debug(`Driver initialised — app v${(this.homey.manifest as any).version}, `
             + `${this.profile.registers.length} registers, ${this.getDevices().length} paired device(s)`);
         this.checkConfig();
@@ -65,16 +65,15 @@ export abstract class NibePumpDriver extends Driver {
         }
     };
 
+    async onUninit() {
+        this.homey.settings.removeListener('set', this.consentChanged);
+    }
+
     private recommendationSummary(recs: Recommendations): string {
         return groupIds
             .map((id) => recs[id] ? `${id}:${recs[id]!.evidence}${recs[id]!.recommended ? '(rec)' : ''}` : null)
             .filter(Boolean)
             .join(' ') || '(none)';
-    }
-
-    async onUninit() {
-        this.homey.settings.removeListener('set', this.consentChanged);
-        destroyAllConnections();
     }
 
     private options(name: string): any {
@@ -83,7 +82,8 @@ export abstract class NibePumpDriver extends Driver {
 
     // The compose capabilities list is the superset of everything any device can have.
     private checkConfig() {
-        const {capabilities} = this.profile.compose;
+        const {capabilities, actions} = this.profile.compose;
+        const actionIds = new Set(actions.map((a: any) => a.id));
         for (const register of this.profile.registers) {
             // Internal registers are engine infrastructure with no capability — nothing to
             // declare in the compose file, so they are not a config mismatch.
@@ -103,14 +103,14 @@ export abstract class NibePumpDriver extends Driver {
         for (const register of this.profile.registers) {
             if (!isAdjustable(register) || register.enum || register.bool || register.picker)
                 continue;
-            if (!this.actionSpecs[`${register.name}.set`])
+            if (!actionIds.has(`${register.name}.set`))
                 this.debug(`No dedicated "set" flow card for writable register ${register.name}`);
         }
         // Writable on/off registers should each have a dedicated ".onoff" card.
         for (const register of this.profile.registers) {
             if (register.direction !== Dir.Out || register.noAction || !register.bool || (register.writeOnly && !register.flowOnly))
                 continue;
-            if (!this.actionSpecs[`${register.name}.onoff`])
+            if (!actionIds.has(`${register.name}.onoff`))
                 this.debug(`No dedicated "onoff" flow card for writable on/off register ${register.name}`);
         }
     }
@@ -124,61 +124,8 @@ export abstract class NibePumpDriver extends Driver {
         };
     };
 
-    // Wraps a Flow card's run listener so every card reports through one place. Applied at the
-    // registration sites rather than card by card, so a card added later is instrumented by
-    // construction rather than by remembering. A failed run is tracked too (`ok: false`) and then
-    // rethrown untouched — an action that fails because the model lacks the register is exactly
-    // the signal worth having, and swallowing the error to report it would be worse than useless.
-    private tracked(kind: 'action' | 'condition', card: string, register: Register | null,
-                    run: (args: any, state: any) => any) {
-        const event = kind === 'action' ? 'Ran THEN Card' : 'Checked AND Card';
-        // `role` answers "which function was this run on?" — heating, hotwater, cooling, main …
-        // Every device this app creates carries an explicit `role` in its data (see
-        // deviceTemplate), so this is exact for real devices. It is NOT routed through roleOf()'s
-        // `?? "main"` default on a missing device, though: that default is right for the app (a
-        // device without a role IS main) but would silently attribute any unreadable device to
-        // Main here — inflating the exact number this property exists to measure. A card that
-        // somehow arrives without a device reports 'unknown', which is visible in Amplitude.
-        const describe = (args: any) => {
-            const data = args?.device?.getData?.();
-            return {
-                card,
-                register: register?.name ?? args?.register?.id,
-                role: data ? roleOf(data) : 'unknown'
-            };
-        };
-        return async (args: any, state: any) => {
-            try {
-                const result = await run(args, state);
-                track(event, {
-                    ...describe(args),
-                    ok: true,
-                    ...(kind === 'condition' ? {result: result === true} : {})
-                });
-                return result;
-            } catch (error) {
-                track(event, {...describe(args), ok: false});
-                throw error;
-            }
-        };
-    }
-
-    // `kind` decides whether the run listener is instrumented. Trigger cards go through here too,
-    // but their run listener is a *filter* that Homey calls for every Flow listening to the card —
-    // tracking there would count Flow subscriptions, not trigger fires. Triggers are instrumented
-    // once at the point they actually fire, in device.ts's checkTrigger.
-    private registerAutofillFlow(flow: FlowCard, registerFilter: (reg: Register) => boolean,
-                                 run: (args: any, state: any) => any,
-                                 kind: 'action' | 'condition' | 'trigger' = 'action') {
-        return flow
-            .registerArgumentAutocompleteListener("register", async (query, args) =>
-                (args.device.wantedRegisters() as Register[])
-                    .filter(registerFilter)
-                    .map(this.regToAutofill)
-                    .filter((result: any) => result.name.toLowerCase().includes(query.toLowerCase())))
-            .registerRunListener(kind === 'trigger'
-                ? async (args, state) => run(args, state)
-                : this.tracked(kind, flow.id, null, run));
+    private registerFlows() {
+        new PumpFlows(this.profile, this.homey, message => this.log(message), this.regToAutofill).register();
     }
 
     // The install as a shape rather than a stream of events: pump model, which of the six function
@@ -296,8 +243,9 @@ export abstract class NibePumpDriver extends Driver {
     // What the detect view shows when detection fails. An all-0xFFFF responder is the one failure
     // the user can act on, and it would otherwise read as a pump that works.
     private detectionFailure(error: any): string {
+        if (error instanceof NoAnswersError) return this.homey.__('pair.not_connected');
         if (error instanceof AllOnesResponseError)
-            return this.homey.__('pair.detect.no_data');
+            return this.homey.__(this.profile.addressModes ? 'pair.setup.gateway_check' : 'pair.detect.no_data');
         return error?.message ?? String(error);
     }
 
@@ -307,251 +255,6 @@ export abstract class NibePumpDriver extends Driver {
             registers_total: this.profile.registers.length,
             found_nothing: true
         });
-    }
-
-    private async writeNumeric(device: any, register: Register, value: number) {
-        this.log(`Flow: ${device.getName()} set ${register.name} = ${value}`);
-        await device.writeRegister(register, value);
-    }
-
-    // A Flow variable for a numeric picker, rounded to the picker's whole steps the way the other
-    // number cards round to their register's resolution. Its values are contiguous (a test holds
-    // that), so the range is the whole message.
-    private pickerNumber(register: Register, value: unknown): number {
-        const rounded = Math.round(Number(value));
-        const values = register.pickerValues ?? [];
-        if (!values.includes(rounded))
-            throw new Error(this.homey.__('flow.whole_number', {min: Math.min(...values), max: Math.max(...values)}));
-        return rounded;
-    }
-
-    private flowId(id: string): string {
-        return (this.profile.flowPrefix ?? "") + id;
-    }
-
-    // A picker's choices as its capability defines them in the manifest — the same ids and
-    // translated titles its own dropdown on the tile shows, so card and tile always agree.
-    private pickerOptions(name: string): {id: string; name: string}[] {
-        const language = this.homey.i18n.getLanguage();
-        const type = name.split('.')[0];
-        const values = (this.homey.manifest as any)?.capabilities?.[type]?.values ?? [];
-        return values.map((value: any) => ({
-            id: String(value.id),
-            name: value.title?.[language] || value.title?.en || String(value.id)
-        }));
-    }
-
-    private registerFlows() {
-        for (const register of this.profile.registers) {
-            if (!register.enum && !register.picker)
-                continue;
-            const enumOptions = async (query: string) =>
-                (register.enum
-                    ? Object.entries(register.enum as any).map((parts: any) => ({
-                        id: parts[0],
-                        name: this.homey.__(parts[1]) || parts[1]
-                    }))
-                    : this.pickerOptions(register.name))
-                    .filter((result: any) => result.name.toLowerCase().includes(query.toLowerCase()));
-
-            if (this.actionSpecs[register.name + ".enum"]) {
-                this.homey.flow.getActionCard(this.flowId(register.name + ".enum"))
-                    .registerArgumentAutocompleteListener("mode", async (query) => enumOptions(query))
-                    .registerRunListener(this.tracked('action', register.name + ".enum", register,
-                        async (args: any) => {
-                            this.log(`Flow: ${args.device.getName()} set ${register.name} = ${args.mode.name}`);
-                            await args.device.writeRegister(register, args.mode.id);
-                        }));
-            }
-            if (this.conditionSpecs[register.name + ".enum"]) {
-                this.homey.flow.getConditionCard(this.flowId(register.name + ".enum"))
-                    .registerArgumentAutocompleteListener("mode", async (query) => enumOptions(query))
-                    .registerRunListener(this.tracked('condition', register.name + ".enum", register,
-                        async (args: any) => {
-                            const expected = enumConditionValue(register, args.mode.id,
-                                (key) => this.homey.__(key));
-                            return args.device.hasCapability(register.name)
-                                && args.device.getCapabilityValue(register.name) === expected;
-                        }));
-            }
-        }
-
-        // A picker that became a number keeps its hidden ".enum" cards under the old name, so Flows
-        // built with them still run: the stored option id is the number itself.
-        for (const [oldName, name] of Object.entries(this.profile.renamedRegisters ?? {})) {
-            const register = this.profile.registerByName[name];
-            const card = oldName + ".enum";
-            if (!register || register.enum || register.picker)
-                continue;
-            const options = async (query: string) => this.pickerOptions(oldName)
-                .filter((option) => option.name.toLowerCase().includes(query.toLowerCase()));
-            if (this.actionSpecs[card])
-                this.homey.flow.getActionCard(this.flowId(card))
-                    .registerArgumentAutocompleteListener("mode", options)
-                    .registerRunListener(this.tracked('action', card, register,
-                        async (args: any) => this.writeNumeric(args.device, register, Number(args.mode.id))));
-            if (this.conditionSpecs[card])
-                this.homey.flow.getConditionCard(this.flowId(card))
-                    .registerArgumentAutocompleteListener("mode", options)
-                    .registerRunListener(this.tracked('condition', card, register,
-                        async (args: any) => args.device.hasCapability(name)
-                            && args.device.getCapabilityValue(name) === Number(args.mode.id)));
-        }
-
-        // Dedicated less/greater-than card for a register whose value is a number even though its
-        // capability is a picker (heat curve displacement: "3" on the tile). The generic "Value
-        // comparison" card stays scaled-only, since widening it to pickers would offer operating
-        // mode and the hot water modes, where greater-than means nothing.
-        for (const register of this.profile.registers) {
-            if (!this.conditionSpecs[register.name + ".compare"])
-                continue;
-            this.homey.flow.getConditionCard(this.flowId(register.name + ".compare"))
-                .registerRunListener(this.tracked('condition', register.name + ".compare", register,
-                    async (args: any) => {
-                        if (!args.device.hasCapability(register.name))
-                            return false;
-                        const value = Number(args.device.getCapabilityValue(register.name) ?? NaN);
-                        if (!Number.isFinite(value))
-                            return false;
-                        return args.comparison === "<" ? value < args.value : value > args.value;
-                    }));
-        }
-
-        // Gated on the card, like ".compare": a declared card always gets its listener. A numeric
-        // picker (heat curve, displacement) has one because a dropdown cannot take a Flow variable.
-        for (const register of this.profile.registers) {
-            if (!isAdjustable(register) || !this.actionSpecs[register.name + ".set"])
-                continue;
-            this.homey.flow.getActionCard(this.flowId(register.name + ".set"))
-                .registerRunListener(this.tracked('action', register.name + ".set", register,
-                    async (args: any) => this.writeNumeric(args.device, register,
-                        register.picker ? this.pickerNumber(register, args.value) : args.value)));
-        }
-
-        for (const register of this.profile.registers) {
-            if (!register.writeOnly || !this.actionSpecs[register.name + ".reset"])
-                continue;
-            this.homey.flow.getActionCard(this.flowId(register.name + ".reset"))
-                .registerRunListener(this.tracked('action', register.name + ".reset", register,
-                    async (args: any) => {
-                        this.log(`Flow: ${args.device.getName()} reset ${register.name}`);
-                        await args.device.writeRegister(register, true);
-                    }));
-        }
-
-        // Dedicated per-register on/off cards ("More hot water – On/Off"): the way to switch a
-        // register from a Flow. The generic enable/disable-feature cards duplicated them and are
-        // deprecated — hidden from new Flows, still run for existing ones. Flow-only registers
-        // (SG Ready's 3032) get one too. The `state` dropdown carries id "on"/"off".
-        for (const register of this.profile.registers) {
-            if (register.direction !== Dir.Out || register.noAction || !register.bool || (register.writeOnly && !register.flowOnly))
-                continue;
-            if (!this.actionSpecs[register.name + ".onoff"])
-                continue;
-            this.homey.flow.getActionCard(this.flowId(register.name + ".onoff"))
-                .registerRunListener(this.tracked('action', register.name + ".onoff", register,
-                    async (args: any) => {
-                        const on = (args.state?.id ?? args.state) === 'on';
-                        this.log(`Flow: ${args.device.getName()} set ${register.name} = ${on}`);
-                        await args.device.writeRegister(register, on);
-                    }));
-        }
-
-        if (this.actionSpecs["set_numeric_value"])
-            this.registerAutofillFlow(this.homey.flow.getActionCard(this.flowId("set_numeric_value")),
-            flowPredicates.numericAction,
-            async (args: any) => this.writeNumeric(args.device, this.profile.registerByName[args.register.id], args.value));
-
-        // `noAction` excludes a register from every generic write card, not just the numeric one:
-        // it marks a holding register the app reads for context but must never write. Without
-        // that check the "Room sensor regulation active" flag — legacy on zone firmware, where
-        // writing it does nothing useful — would be offered as something to switch.
-        if (this.actionSpecs["enable_feature"])
-            this.registerAutofillFlow(this.homey.flow.getActionCard(this.flowId("enable_feature")),
-            flowPredicates.boolAction,
-            async (args: any) => {
-                const register = this.profile.registerByName[args.register.id];
-                this.log(`Flow: ${args.device.getName()} enable ${register.name}`);
-                await args.device.writeRegister(register, true);
-            });
-
-        if (this.actionSpecs["disable_feature"])
-            this.registerAutofillFlow(this.homey.flow.getActionCard(this.flowId("disable_feature")),
-            flowPredicates.boolAction,
-            async (args: any) => {
-                const register = this.profile.registerByName[args.register.id];
-                this.log(`Flow: ${args.device.getName()} disable ${register.name}`);
-                await args.device.writeRegister(register, false);
-            });
-
-        this.registerAutofillFlow(this.homey.flow.getConditionCard(this.flowId("numeric_value_comparison")),
-            flowPredicates.numericCondition,
-            (args: any) => {
-                if (!args.device.hasCapability(args.register.id))
-                    return false;
-                const capabilityValue = args.device.getCapabilityValue(args.register.id);
-                if (typeof capabilityValue !== 'number' || !Number.isFinite(capabilityValue))
-                    return false;
-                return args.comparison === "<" ? capabilityValue < args.value : capabilityValue > args.value;
-            }, 'condition');
-
-        this.registerAutofillFlow(this.homey.flow.getConditionCard(this.flowId("feature_enabled")),
-            flowPredicates.boolState,
-            (args: any) => args.device.hasCapability(args.register.id) && args.device.getCapabilityValue(args.register.id),
-            'condition');
-
-        this.registerAutofillFlow(this.homey.flow.getDeviceTriggerCard(this.flowId("capability_changed")),
-            flowPredicates.enumTrigger,
-            (args: any, state: any) => args.register.id === state.register.id, 'trigger');
-
-        this.registerAutofillFlow(this.homey.flow.getDeviceTriggerCard(this.flowId("capability_turned_on")),
-            flowPredicates.boolState,
-            (args: any, state: any) => args.register.id === state.register.id && state.value, 'trigger');
-
-        this.registerAutofillFlow(this.homey.flow.getDeviceTriggerCard(this.flowId("capability_turned_off")),
-            flowPredicates.boolState,
-            (args: any, state: any) => args.register.id === state.register.id && !state.value, 'trigger');
-
-        // The litres estimate is derived rather than a register, so the generic autocomplete cards
-        // above cannot see it (their predicates take a Register) and it gets two cards of its own.
-        // Both are scoped by the compose file's $filter to devices that actually carry it.
-        if (this.conditionSpecs["hotwater_volume_below"])
-            this.homey.flow.getConditionCard(this.flowId("hotwater_volume_below"))
-            .registerRunListener(async (args: any) => {
-                const value = args.device.getCapabilityValue(HOTWATER_VOLUME_CAPABILITY);
-                // Blank until the tank has been measured. False is the safe answer: a Flow that
-                // waits for hot water to run low must not fire because we cannot see it yet.
-                if (typeof value !== 'number')
-                    return false;
-                return value < args.litres;
-            });
-
-        // Derived too, so the same reason for a card of its own. No figure (extract and outdoor air
-        // too close, or a sensor missed) answers false, like the litres card.
-        if (this.conditionSpecs["heat_recovery_below"])
-            this.homey.flow.getConditionCard(this.flowId("heat_recovery_below"))
-            .registerRunListener(async (args: any) => {
-                const value = args.device.getCapabilityValue(HEAT_RECOVERY_CAPABILITY);
-                return typeof value === 'number' && value < args.percent;
-            });
-
-        // Fires on the downward crossing only. The device fires this whenever the estimate falls
-        // at all, so the threshold test lives here — `previous` is the value before the drop, and
-        // requiring it to have been at or above the limit is what stops every subsequent poll of a
-        // still-falling tank re-triggering the same Flow.
-        if (this.profile.hotwaterTank)
-            this.homey.flow.getDeviceTriggerCard(this.flowId("hotwater_volume_dropped_below"))
-            .registerRunListener(async (args: any, state: any) => {
-                const crossed = state.previous >= args.litres && state.litres < args.litres;
-                // Tracked here rather than at the device, so the event counts a Flow actually
-                // firing rather than the estimate ticking down a litre — see fireHotwaterDropped.
-                if (crossed)
-                    track('Fired WHEN Card', {
-                        card: 'hotwater_volume_dropped_below',
-                        role: roleOf(args.device.getData())
-                    });
-                return crossed;
-            });
     }
 
     // Capabilities this pump cannot populate, according to a fresh detection pass: registers
@@ -570,16 +273,7 @@ export abstract class NibePumpDriver extends Driver {
                 && detection.samples[register.name]
                 && !detection.samples[register.name].read)
             .map((register) => register.name);
-        return [...names, ...this.unsupportedExtras(role, detection.samples)];
-    }
-
-    // The derived capabilities whose source registers detection did not read. Heat recovery is
-    // left out: it has no switch of its own and follows its three sources (see
-    // buildExtraCapabilities() in roles.ts), so an "off" for it would be stored and never read.
-    private unsupportedExtras(role: Role, samples: Record<string, RegisterSample>): string[] {
-        const support = extraCapabilitySupport(this.profile, role, (name) => samples[name]);
-        return possibleExtraCapabilities(this.profile, role)
-            .filter((name) => name !== HEAT_RECOVERY_CAPABILITY && support[name] === false);
+        return [...names, ...unsupportedExtras(this.profile, role, detection.samples)];
     }
 
     private groupInfo(role?: Role) {
@@ -608,7 +302,7 @@ export abstract class NibePumpDriver extends Driver {
                     description: (register.info as any)[language] || register.info.en
                 }));
             // Derived, so it is in no register group — listed here so Repair can switch it off
-            // like any other capability. Without a checkbox the override cleanSelection preserves
+            // like any other capability. Without a checkbox the override the setup resolver preserves
             // could never be set in the first place.
             if (id === 'hotwater' && role === 'hotwater' && this.profile.hotwaterTank)
                 entries.push({
@@ -617,9 +311,7 @@ export abstract class NibePumpDriver extends Driver {
                     adjustable: false,
                     optIn: false,
                     retired: false,
-                    description: lang === 'sv'
-                        ? 'Liter 40-gradigt varmvatten kvar. Kräver vald beredare nedan.'
-                        : 'Litres of 40 °C water left. Needs the tank you pick below.'
+                    description: this.homey.__('pair.setup.tank_detail')
                 });
             return entries;
         };
@@ -728,10 +420,6 @@ export abstract class NibePumpDriver extends Driver {
     // The tank dropdown's contents for a role, or null when this role/model has no tank. The
     // catalogue is model data (ModelProfile.hotwaterTank) so the views render whatever a profile
     // offers and know nothing about NIBE's product line.
-    //
-    // "auto" leads and is the default: the app measures the tank from the pump's own energy
-    // counter, so picking a size is an accelerant, never a requirement. That is what keeps the
-    // pairing screen unable to fail on this field.
     private tankChoices(role: Role) {
         const catalogue = this.profile.hotwaterTank;
         if (role !== 'hotwater' || !catalogue)
@@ -747,134 +435,19 @@ export abstract class NibePumpDriver extends Driver {
         };
     }
 
-    // `addresses` is mostly detection's answer rather than the user's: which address a register
-    // lives at is normally a fact about the pump, stamped in server-side, and a repair that
-    // skipped detection passes the device's existing map through unchanged.
-    //
-    // The exception is a `sources` register, where several addresses carry plausible but
-    // different values and only the user can say which one they mean. Those arrive in
-    // `raw.sources` from the view and are layered on top, but only for registers that actually
-    // declare sources and only for an address that register actually offers — the view is
-    // untrusted input, and a bad address here would silently point polling at a wrong register.
-    //
-    // `stored` is the device's map before this Repair. A `sources` register the view sent no pick
-    // for keeps its stored address rather than taking detection's first live candidate: the view
-    // only asks when it found two or more, so a zone that did not answer during this detection (a
-    // pump still starting after a power cut) left no question, and the thermostat was silently
-    // moved to zone 1, which on a pump whose zone 1 only displays regulates nothing.
-    private cleanSelection(raw: any, addresses?: Record<string, number>,
-                           stored?: Record<string, number>): Selection {
-        const groups: Selection["groups"] = {};
-        for (const id of groupIds)
-            groups[id] = !!raw?.groups?.[id];
-        const overrides: Selection["overrides"] = {};
-        const keep = (name: string, group: GroupId, optIn = false) => {
-            const override = raw?.overrides?.[name];
-            // An opt-in register is off without an override, so its "on" is the one worth keeping.
-            if (typeof override === "boolean" && (optIn ? override : override !== groups[group]))
-                overrides[name] = override;
-        };
-        for (const register of this.profile.registers) {
-            if (register.group === "core")
-                continue;
-            keep(register.name, register.group, !!register.optIn);
-        }
-        // The derived energy/COP capabilities are toggled like registers in the features view,
-        // so their overrides have to survive the round trip too — otherwise repair silently
-        // re-enables a COP the pump has no registers for.
-        for (const name of [...ENERGY_CAPABILITIES, TOTAL_COP_CAPABILITY, FUNCTION_COP_CAPABILITY])
-            keep(name, "energy");
-        // The litres estimate rides the hotwater group, not energy — its sensors are hotwater
-        // registers.
-        keep(HOTWATER_VOLUME_CAPABILITY, "hotwater");
-        const resolved: Record<string, number> = {...addresses};
-        for (const register of this.profile.registers) {
-            if (!register.sources?.length)
-                continue;
-            const offered = (address: unknown) =>
-                register.sources!.some((source) => source.address === address);
-            const chosen = Number(raw?.sources?.[register.name]);
-            if (offered(chosen))
-                resolved[register.name] = chosen;
-            else if (offered(stored?.[register.name]))
-                resolved[register.name] = stored![register.name];
-        }
-        const selection: Selection = {groups, overrides};
-        if (Object.keys(resolved).length)
-            selection.addresses = resolved;
-        const hotwater = this.cleanTankChoice(raw?.hotwater);
-        if (hotwater)
-            selection.hotwater = hotwater;
-        return selection;
-    }
-
-    // The tank the user picked, validated against the model's own catalogue.
-    //
-    // THIS FUNCTION IS A WHITELIST, and that is the trap: everything it does not copy is thrown
-    // away, because applySelection() overwrites the device's whole stored selection with what
-    // comes back from here. Leaving the tank out would mean a Repair silently discarding a choice
-    // made at pairing — the user would tick one box about cooling and lose their tank.
-    //
-    // An unrecognised id declines rather than being trusted: the view is untrusted input, and a
-    // bogus litre figure would bias every estimate built on it. Declining is the safe answer
-    // because there is no unattended alternative — deriving the volume from delivered energy was
-    // tested against hardware and measured 436 L for a 176 L tank.
-    private cleanTankChoice(raw: any): Selection["hotwater"] | undefined {
-        const catalogue = this.profile.hotwaterTank;
-        return catalogue ? cleanTankChoice(raw, catalogue.tanks) : undefined;
-    }
-
-    private static roleSelection(role: Role, recommendations: Recommendations): Selection {
-        const groups: Selection["groups"] = {};
-        for (const id of groupIds)
-            if ((roleGroups[role] as GroupId[]).includes(id))
-                groups[id] = recommendations[id] ? !!recommendations[id]!.recommended : true;
-        return {groups, overrides: {}};
+    private nextDeviceId(ip: string, role: Role) {
+        const used = new Set(this.getDevices().map(d => d.getData().id));
+        const base = `${ip}#${role}`;
+        let id = base;
+        for (let n = 2; used.has(id); n++) id = `${base}#${n}`;
+        return id;
     }
 
     private deviceTemplate(ip: string, role: Role, recommendations: Recommendations,
                            samples: Record<string, RegisterSample>, transport?: PairTransport,
-                           addresses: Record<string, number> = {}) {
+                           addresses: Record<string, number> = {}, choices?: any) {
         const language = this.homey.i18n.getLanguage();
-        const selection = NibePumpDriver.roleSelection(role, recommendations);
-        if (role === 'heating' && this.profile.roomThermostat)
-            selection.roomThermostat = roomThermostatActive(this.profile, (name) => samples[name]?.read ? samples[name].value : undefined);
-        // Where detection found a register at one of its alternate addresses, record it on the
-        // device so the runtime reads that address instead of the one in the table.
-        if (Object.keys(addresses).length)
-            selection.addresses = addresses;
-        for (const register of roleRegisters(this.profile, role)) {
-            if (register.optIn) {
-                if (samples[register.name]?.read && !register.retired)
-                    selection.overrides[register.name] = true;
-                continue;
-            }
-            if (register.group !== 'core'
-                && isSelectableRegister(register, this.profile.pickerPrimary)
-                && selection.groups[register.group]
-                && samples[register.name] && !samples[register.name].read)
-                selection.overrides[register.name] = false;
-        }
-        // Same rule for the derived energy/COP capabilities, which have no register of their
-        // own: turn one off when the registers it is computed from didn't answer. Otherwise a
-        // pump whose power source register is absent (S320/S325, S330/S332, S2125 have no
-        // 2166) is paired carrying "Energy used", "Current power" and a COP that can never
-        // hold a value. Re-running detection via repair re-enables them if that changes.
-        if (Object.keys(samples).length)
-            for (const name of this.unsupportedExtras(role, samples))
-                selection.overrides[name] = false;
-        // Group first, then the model's declared reading order within it. Anything the model does
-        // not name keeps its table position, after everything named — so an unlisted register
-        // lands at the end of its group rather than somewhere arbitrary.
-        const groupOrder = roleGroups[role] as GroupId[];
-        const declared = this.profile.role.displayOrder?.[role] ?? [];
-        const rank = (name: string) => {
-            const at = declared.indexOf(name);
-            return at === -1 ? Number.MAX_SAFE_INTEGER : at;
-        };
-        const roleRegs = registersForRole(this.profile, role, selection)
-            .sort((a, b) => groupOrder.indexOf(a.group) - groupOrder.indexOf(b.group)
-                || rank(a.name) - rank(b.name));
+        const selection = resolveSetup(this.profile, role, {mode: 'pair', recommendations, samples, addresses, choices});
         const options: {[name: string]: any} = {};
         for (const register of roleRegisters(this.profile, role))
             if (this.options(register.name))
@@ -898,7 +471,13 @@ export abstract class NibePumpDriver extends Driver {
             settings.unitId = transport.unitId;
         // Homey uses the first onoff-family capability as the tile's on/off, so put this role's
         // designated primary on/off (its enable register, or Main's bare `onoff`) first.
-        const caps = [...roleRegs.map((r) => r.name), ...extraCapabilities(this.profile, role, selection)];
+        const caps = capabilitySyncPlan(this.profile, role, selection, []).wanted;
+        // Preserve the view's display order, including derived capabilities.
+        const order = this.candidateGroups(role, recommendations, Object.keys(samples).length ? samples : undefined)
+            .flatMap(group => group.caps.map(c => c.name));
+        const ranks = new Map(order.map((name, i) => [name, i]));
+        const position = (name: string) => ranks.get(name) ?? order.length;
+        caps.sort((a, b) => position(a) - position(b));
         const primary = this.profile.role.primaryOnoff?.[role];
         const orderedCaps = primary && caps.includes(primary)
             ? [primary, ...caps.filter((name) => name !== primary)]
@@ -907,9 +486,10 @@ export abstract class NibePumpDriver extends Driver {
         return {
             name: roleNames[role][language] || roleNames[role].en,
             class: deviceClass(this.profile, role, selection),
-            data: {id: `${ip}#${role}`, role},
+            data: {id: this.nextDeviceId(ip, role), role},
             settings,
-            store: {selection},
+            store: {selection, ...(choices?.indoorSensors && role === 'heating' && this.profile.indoorSensorFeed
+                ? {indoorSensors: cleanIndoorConfig(choices.indoorSensors)} : {})},
             icon: `/${role}.svg`,
             capabilities: orderedCaps,
             capabilitiesOptions: options
@@ -978,10 +558,7 @@ export abstract class NibePumpDriver extends Driver {
     private candidateGroups(role: Role, recommendations: Recommendations,
                             samples: Record<string, RegisterSample> | undefined) {
         const lang = this.homey.i18n.getLanguage() as 'en' | 'sv';
-        // The pairing picker rebuilds `device.capabilities` from these lists, so this — not
-        // deviceTemplate — is what decides the order a paired device ends up storing, and a
-        // device's stored order is what the Homey app renders. Ordering deviceTemplate alone did
-        // nothing: the picker overwrote it every time.
+        // This order also drives the server-side capability list.
         const declared = this.profile.role.displayOrder?.[role] ?? [];
         const rank = (name: string) => {
             const at = declared.indexOf(name);
@@ -1002,11 +579,7 @@ export abstract class NibePumpDriver extends Driver {
                     title: this.regToAutofill(register).name,
                     detected: samples ? (samples[register.name]?.read ?? false) : !register.optIn
                 }));
-            // The litres estimate is derived, so it is in no register group and the filter above
-            // cannot find it — but the picker REBUILDS device.capabilities from these lists, so a
-            // capability missing here is dropped at pairing (syncCapabilities re-adds it at init,
-            // which works but leaves it stranded at the end of the tile). Appended for the same
-            // reason energyGroupEntries exists for the COP sensors.
+            // Include the derived estimate next to its source sensors.
             if (id === 'hotwater' && role === 'hotwater' && this.profile.hotwaterTank)
                 caps.push({
                     name: HOTWATER_VOLUME_CAPABILITY,
@@ -1063,13 +636,15 @@ export abstract class NibePumpDriver extends Driver {
     private pairingCandidates(ip: string, detection: DetectionResult | null, transport?: PairTransport) {
         const recommendations = detection?.recommendations ?? {};
         const samples = detection?.samples;
-        const paired = new Set(this.getDevices().map((device) => String(device.getData().id)));
+        const paired = new Set(this.getDevices().filter(d => d.getSettings().address === ip)
+            .map(d => roleOf(d.getData())));
         return allRoles
-            .filter((role) => !paired.has(`${ip}#${role}`))
+            .filter(role => !paired.has(role))
             .map((role) => ({
                 role,
                 name: roleNames[role][this.homey.i18n.getLanguage()] || roleNames[role].en,
                 description: this.roleDescription(role),
+                checkedByScan: !!detection,
                 detected: role === 'main'
                     ? true
                     : (roleGroups[role] as GroupId[])
@@ -1116,6 +691,13 @@ export abstract class NibePumpDriver extends Driver {
             .filter((device) => device.getSettings?.().address === host);
     }
 
+    private pairingIdentity(host: string) {
+        const members = this.pumpDevices(host);
+        if (members.some(device => device.profile !== this.profile))
+            throw new Error('This address is already paired with a different pump driver.');
+        return sharedPumpId(members);
+    }
+
     // Every address any of this app's drivers has a device at — a pump the user paired under the
     // other series still owns its address.
     private pairedAddresses(): Set<string> {
@@ -1124,22 +706,29 @@ export abstract class NibePumpDriver extends Driver {
             (driver.getDevices() as any[]).map((device) => String(device.getSettings?.().address))));
     }
 
-    // Move every device of the pump at `from` to `to`, keeping their history, settings and
-    // Flows — the whole point over re-pairing. `initiator` is a device whose own settings are
-    // already being saved by Homey (a user edit in onSettings); it is reconnected but not
-    // written, since setSettings() from inside onSettings is overwritten by the save.
-    async movePump(from: string, to: string, initiator?: any, initiatorSettings?: any): Promise<void> {
+    async configurePump(initiator: any, old: any, next: any, changed: string[]) {
+        const from = String(old.address);
+        const to = String(next.address ?? '');
+        if (!to || /\s/.test(to)) throw new Error(this.homey.__('pair.valid_ip_address'));
         const devices = this.pumpDevices(from);
-        if (initiator && !devices.includes(initiator))
-            devices.push(initiator);
-        if (this.pairedAddresses().has(to))
+        if (!devices.includes(initiator)) devices.push(initiator);
+        if (from !== to && (this.pairedAddresses().has(to) || existingConnection(to)))
             throw new Error(this.homey.__('connection.address_in_use', {host: to}));
-        this.log(`Moving ${devices.length} device(s) from ${from} to ${to}`);
-        for (const device of devices) {
-            if (device !== initiator)
-                await device.setSettings({address: to});
-            device.reconnectTo(to, from, device === initiator ? initiatorSettings : undefined);
+        const transport = this.validatePairTransport(next);
+        const patch: Record<string, any> = {};
+        if (from !== to) patch.address = to;
+        if (changed.some(key => ['port', 'unitId', 'addressMode', 'address'].includes(key))) {
+            if (devices.some(d => d.indoorBusy?.() || d.getStoreValue('indoorSensors')?.state === 'active'))
+                throw new Error('Return to your NIBE sensor in Repair before changing the pump address.');
+            Object.assign(patch, transport);
         }
+        if (changed.includes('pollInterval')) {
+            if (clampPollSeconds(next.pollInterval) !== next.pollInterval)
+                throw new Error('Invalid poll interval');
+            patch.pollInterval = next.pollInterval;
+        }
+        await applyPumpEdit(devices, initiator, from, next, patch);
+        this.suggested.delete(from);
     }
 
     // The subnet sweep behind relocatePump(), as a method so tests can stand in for the network.
@@ -1147,13 +736,12 @@ export abstract class NibePumpDriver extends Driver {
         return discoverPumps(localAddress, exclude, options);
     }
 
-    // The pump at `from` has not answered a connect for minutes. Sweep the subnet the way pairing
-    // does, and if exactly one unpaired pump of the same model answers, it is this one under a new
-    // DHCP lease: move its devices there. Anything else changes nothing — see choosePumpCandidate.
-    // Returns the new address, or undefined.
+    // A model code is shared by many pumps. Discovery can suggest an address, never
+    // transfer authority to send commands. Only an explicit settings edit moves devices.
+    private suggested = new Map<string, string>();
     private relocating = new Set<string>();
 
-    async relocatePump(from: string, transport: Transport): Promise<string | undefined> {
+    async relocatePump(from: string, transport: Transport, stillMissing = () => true): Promise<string | undefined> {
         if (this.relocating.has(from))
             return undefined;
         this.relocating.add(from);
@@ -1180,13 +768,15 @@ export abstract class NibePumpDriver extends Driver {
                 return undefined;
             }
             // Re-check: a pairing or a manual edit may have claimed the address mid-sweep.
-            if (!this.pumpDevices(from).length || this.pairedAddresses().has(pick.address))
+            if (!stillMissing() || !this.pumpDevices(from).length || this.pairedAddresses().has(pick.address))
                 return undefined;
-            this.log(`Found the pump at ${pick.address} — it moved from ${from}`);
-            await this.movePump(from, pick.address);
-            await this.homey.notifications.createNotification({
-                excerpt: this.homey.__('connection.moved', {from, to: pick.address})
-            }).catch((error: any) => this.error('Could not post the moved-pump notice', error));
+            if (this.suggested.get(from) !== pick.address) {
+                this.log(`Possible new address for ${from}: ${pick.address}. Waiting for the owner to confirm in settings.`);
+                await this.homey.notifications.createNotification({
+                    excerpt: this.homey.__('connection.candidate', {from, to: pick.address})
+                });
+                this.suggested.set(from, pick.address);
+            }
             return pick.address;
         } finally {
             this.relocating.delete(from);
@@ -1233,7 +823,18 @@ export abstract class NibePumpDriver extends Driver {
         };
     }
 
-    private registerIndoorHandlers(session: PairSession, device?: any) {
+    // Reject malformed drafts at the session boundary. The migration resolver
+    // remains tolerant of legacy settings, including an explicit "none".
+    private validateTank(role: Role, value: any) {
+        const catalogue = this.profile.hotwaterTank;
+        if (!catalogue || role !== 'hotwater' || value == null) return;
+        const valid = value.tankId === 'custom'
+            ? Number.isInteger(value.litres) && value.litres >= MIN_TANK_LITRES && value.litres <= MAX_TANK_LITRES
+            : value.tankId === 'none' || catalogue.tanks.some(tank => tank.id === value.tankId);
+        if (!valid) throw new Error(this.homey.__('pair.setup.volume_range'));
+    }
+
+    private registerIndoorHandlers(session: PairSession, device?: any, check = () => {}) {
         session.setHandler('get_indoor_sensors', async () => indoorInventory(this.homey));
         session.setHandler('validate_indoor_sensors', async (raw: any) => {
             const config = cleanIndoorConfig(raw);
@@ -1241,33 +842,101 @@ export abstract class NibePumpDriver extends Driver {
         });
         if (device && roleOf(device.getData()) === 'heating') {
             session.setHandler('indoor_status', async () => device.indoorSetupStatus());
-            session.setHandler('activate_indoor', async (raw: any) => device.activateIndoor(raw));
-            session.setHandler('deactivate_indoor', async () => device.deactivateIndoor());
+            session.setHandler('activate_indoor', async (raw: any) => { check(); return device.activateIndoor(raw); });
+            session.setHandler('pause_indoor', async () => { check(); return device.pauseIndoor(); });
+            session.setHandler('deactivate_indoor', async () => { check(); return device.deactivateIndoor(); });
         }
+    }
+
+    // Cache one completed probe per accepted endpoint. A cancelled probe can
+    // finish late, even after its replacement has started in the same view.
+    private detectionSession(session: PairSession, mode: 'pair' | 'repair',
+                             probe: (progress: (pass: number, passes: number) => void,
+                                     signal: AbortSignal) => Promise<DetectionResult>,
+                             checkEndpoint: () => void = () => {}) {
+        let result: DetectionResult | null = null;
+        let active: AbortController | undefined;
+        const cancel = () => {
+            active?.abort();
+            active = undefined;
+        };
+        session.setHandler('disconnect', async () => cancel());
+        session.setHandler('showView', async (viewId: string) => {
+            if (viewId !== 'detect') cancel();
+        });
+        session.setHandler('start_detection', async () => {
+            checkEndpoint();
+            if (result) {
+                session.emit('detection_done', {}).catch(() => {});
+                return true;
+            }
+            if (active) return true;
+            const controller = new AbortController();
+            active = controller;
+            const progress = (pass: number, passes: number) => {
+                if (active === controller)
+                    session.emit('detection_progress', {pass, passes}).catch(() => {});
+            };
+            const run = async () => {
+                try {
+                    const detected = await probe(progress, controller.signal);
+                    if (active !== controller) return;
+                    checkEndpoint();
+                    result = detected;
+                    const read = Object.values(result.samples).filter(s => s.read).length;
+                    this.log(`${mode} detection done: ${read}/${this.profile.registers.length} registers responded — `
+                        + this.recommendationSummary(result.recommendations));
+                    this.trackDetection(mode, result);
+                    session.emit('detection_done', {}).catch(() => {});
+                } catch (error) {
+                    if (active !== controller) return;
+                    this.error(`${mode} detection failed`, error);
+                    this.trackFailedDetection(mode);
+                    session.emit('detection_failed', {message: this.detectionFailure(error)}).catch(() => {});
+                } finally {
+                    if (active === controller) active = undefined;
+                }
+            };
+            void run();
+            return true;
+        });
+        return {
+            current: () => { checkEndpoint(); return result; },
+            reset: () => { cancel(); result = null; }
+        };
     }
 
     async onPair(session: PairSession): Promise<void> {
         this.log('onPair: pairing session started');
         let ipAddress: string | null = null;
+        let pumpId: string = randomUUID();
         let pairTransport: PairTransport = {};
-        let detection: DetectionResult | null = null;
-        let detectionRunning: Promise<DetectionResult> | null = null;
-        let detectionAbort: AbortController | null = null;
-        session.setHandler('disconnect', async () => { detectionAbort?.abort(); });
-        session.setHandler('showView', async (viewId: string) => {
-            if (viewId !== 'detect') detectionAbort?.abort();
+        const detection = this.detectionSession(session, 'pair', (onProgress, signal) => {
+            if (!ipAddress) throw new Error('Select a pump before starting detection.');
+            const live = existingConnection(ipAddress);
+            if (live && !live.matchesProfile(this.profile))
+                throw new Error('This address is already paired with a different pump driver. Remove that device before changing series.');
+            const viaLive = !!(live && live.isConnected());
+            this.log(`onPair detection: starting for ${ipAddress} via `
+                + `${viaLive ? 'existing live connection' : 'new probe socket'} `
+                + `(${this.profile.registers.length} registers × ${PROBE_PASSES} passes)`);
+            return viaLive
+                ? live!.probe(onProgress, signal)
+                : probeHost(this.profile, ipAddress, this.pairingTransport(pairTransport), onProgress, signal);
         });
 
         session.setHandler('get_connection_options', async () => ({addressModes: this.profile.addressModes ?? {}}));
         session.setHandler('discover', async (options: any) => {
-            if (this.profile.addressModes) pairTransport = this.validatePairTransport(options);
+            // Scans are speculative. Only accepting an endpoint may replace the
+            // transport against which the session cached its detection.
+            const scanTransport = this.validatePairTransport(options);
             const localAddress = await this.homey.cloud.getLocalAddress();
             const pairedAddresses = this.getDevices().map((device) => String(device.getSettings().address));
             this.log(`onPair discover: scanning subnet from ${localAddress}, skipping ${pairedAddresses.length} paired IP(s)`);
             const probe = this.profile.detection.discoveryProbe;
             const found = await discoverPumps(localAddress, new Set(pairedAddresses),
-                this.discoveryOptions(pairTransport), (done, total) =>
-                    session.emit('discovery_progress', {done, total}).catch(() => {}));
+                this.discoveryOptions(scanTransport), (done, total) =>
+                    session.emit('discovery_progress', {done, total, request: options?.request}).catch(() => {}));
             const byAddress = new Map(found.map((pump) => [pump.address, pump]));
             for (const address of new Set(pairedAddresses)) {
                 if (byAddress.has(address))
@@ -1290,9 +959,17 @@ export abstract class NibePumpDriver extends Driver {
             this.log('onPair: ip_address_entered:', data);
             if (!net.isIP(data.ipaddress))
                 throw new Error(this.homey.__('pair.valid_ip_address'));
+            const transport = this.validatePairTransport(data);
+            const live = existingConnection(data.ipaddress);
+            if (live && (!live.matchesProfile(this.profile) || !live.matchesTransport(this.pairingTransport(transport))))
+                throw new Error('This address is already in use with different pump settings.');
+            const known = this.pairingIdentity(data.ipaddress);
+            if (ipAddress !== data.ipaddress || JSON.stringify(pairTransport) !== JSON.stringify(transport)) {
+                detection.reset();
+                pumpId = known ?? randomUUID();
+            }
             ipAddress = data.ipaddress;
-            // F pairing may supply a gateway port / unit id alongside the IP.
-            pairTransport = this.validatePairTransport(data);
+            pairTransport = transport;
             return true;
         });
 
@@ -1301,82 +978,76 @@ export abstract class NibePumpDriver extends Driver {
 
         session.setHandler('get_context', async () => ({
             mode: 'pair',
+            address: ipAddress,
+            ...pairTransport,
+            addressLabel: this.profile.addressModes?.[pairTransport.addressMode ?? '']?.label,
             driverId: this.id,
             slowDetection: !!this.profile.addressModes,
             analyticsConsent: analyticsConsent(this.homey),
             indoorSupported: !!this.profile.indoorSensorFeed
         }));
 
-        session.setHandler('start_detection', async () => {
-            if (detection) {
-                session.emit('detection_done', {}).catch(() => {});
-                return true;
-            }
-            if (detectionRunning)
-                return true;
-            const controller = new AbortController();
-            detectionAbort = controller;
-            const onProgress = (pass: number, passes: number) =>
-                session.emit('detection_progress', {pass, passes}).catch(() => {});
-            const live = existingConnection(ipAddress!);
-            if (live && !live.matchesProfile(this.profile))
-                throw new Error('This address is already paired with a different pump driver. Remove that device before changing series.');
-            const viaLive = !!(live && live.isConnected());
-            this.log(`onPair detection: starting for ${ipAddress} via `
-                + `${viaLive ? 'existing live connection' : 'new probe socket'} `
-                + `(${this.profile.registers.length} registers × ${PROBE_PASSES} passes)`);
-            detectionRunning = viaLive
-                ? live!.probe(onProgress, controller.signal)
-                : probeHost(this.profile, ipAddress!, this.pairingTransport(pairTransport), onProgress, controller.signal);
-            detectionRunning
-                .then((result) => {
-                    if (controller.signal.aborted) throw new Error('Detection cancelled');
-                    detection = result;
-                    const read = Object.values(result.samples).filter((s) => s.read).length;
-                    this.log(`onPair detection done: ${read}/${this.profile.registers.length} registers responded — `
-                        + this.recommendationSummary(result.recommendations));
-                    this.trackDetection('pair', result);
-                    session.emit('detection_done', {}).catch(() => {});
-                })
-                .catch((error) => {
-                    detectionRunning = null;
-                    if (controller.signal.aborted) return;
-                    this.error('onPair detection failed', error);
-                    this.trackFailedDetection('pair');
-                    session.emit('detection_failed',
-                        {message: this.detectionFailure(error)}).catch(() => {});
-                });
-            return true;
+        session.setHandler('get_detection', async () => detection.current());
+
+        session.setHandler('resolve_pairing_device', async (choices: any) => {
+            if (!ipAddress || editingPump(ipAddress) || !allRoles.includes(choices?.role)
+                || this.getDevices().some(d => d.getSettings().address === ipAddress && roleOf(d.getData()) === choices.role))
+                throw new Error('This device is no longer available for pairing.');
+            const live = existingConnection(ipAddress);
+            if (live && (!live.matchesProfile(this.profile) || !live.matchesTransport(this.pairingTransport(pairTransport))))
+                throw new Error('Pump settings changed. Restart pairing.');
+            const identity = this.pairingIdentity(ipAddress);
+            if (identity && identity !== pumpId)
+                throw new Error('Pump identity changed. Restart pairing.');
+            const result = detection.current();
+            this.validateTank(choices.role, choices.hotwater);
+            const template = this.deviceTemplate(ipAddress, choices.role, result?.recommendations ?? {}, result?.samples ?? {},
+                pairTransport, result?.addresses, choices);
+            const sibling = this.getDevices().find(d => d.getSettings().address === ipAddress);
+            const interval = sibling?.getSettings().pollInterval;
+            if (interval !== undefined) Object.assign(template.settings, {pollInterval: interval});
+            return {...template, store: {...template.store, pumpId}};
         });
 
-        session.setHandler('get_detection', async () => detection);
-
         session.setHandler('get_pairing_devices', async () => {
-            const candidates = this.pairingCandidates(ipAddress!, detection, pairTransport);
+            const result = detection.current();
+            const candidates = this.pairingCandidates(ipAddress!, result, pairTransport);
             this.log(`onPair get_pairing_devices: offering ${candidates.length} device(s) —`,
                 candidates.map((c) => `${c.role}${c.detected ? '*' : ''}`).join(', '),
-                detection ? '' : '(detection skipped → all enabled)');
+                result ? '' : '(detection skipped → all enabled)');
             return candidates;
         });
     }
 
     async onRepair(session: PairSession, device: any): Promise<void> {
         const role = roleOf(device.getData());
+        const endpoint = () => {
+            const {address, port, unitId, addressMode} = device.getSettings();
+            return JSON.stringify([address, port, unitId, addressMode]);
+        };
+        const opened = endpoint();
+        const checkEndpoint = () => {
+            if (opened !== endpoint() || editingPump(device.getSettings().address))
+                throw new Error(this.homey.__('pair.setup.restart'));
+        };
         this.log(`onRepair: started for role ${role} —`,
             JSON.stringify(device.getStoreValue('selection') ?? null));
-        let detection: DetectionResult | null = null;
-        let detectionRunning: Promise<DetectionResult> | null = null;
-        let detectionAbort: AbortController | null = null;
-        session.setHandler('disconnect', async () => { detectionAbort?.abort(); });
-        session.setHandler('showView', async (viewId: string) => {
-            if (viewId !== 'detect') detectionAbort?.abort();
-        });
+        const detection = this.detectionSession(session, 'repair',
+            (progress, signal) => device.probeForDetection(progress, signal), checkEndpoint);
 
         this.registerAnalyticsHandlers(session);
-        this.registerIndoorHandlers(session, device);
+        const checkSelection = () => {
+            checkEndpoint();
+            if (device.savingSelection || device.indoorBusy())
+                throw new Error(this.homey.__('pair.setup.review_again'));
+        };
+        this.registerIndoorHandlers(session, device, checkSelection);
 
         session.setHandler('get_context', async () => ({
             mode: 'repair',
+            installed: device.getCapabilities(),
+            address: device.getSettings().address,
+            deviceName: device.getName(),
             slowDetection: !!this.profile.addressModes,
             role,
             indoorSensors: device.getStoreValue('indoorSensors') ?? null,
@@ -1390,43 +1061,9 @@ export abstract class NibePumpDriver extends Driver {
             indoorSupported: !!this.profile.indoorSensorFeed
         }));
 
-        session.setHandler('start_detection', async () => {
-            if (detection) {
-                session.emit('detection_done', {}).catch(() => {});
-                return true;
-            }
-            if (detectionRunning)
-                return true;
-            const controller = new AbortController();
-            detectionAbort = controller;
-            detectionRunning = device.probeForDetection((pass: number, passes: number) =>
-                session.emit('detection_progress', {pass, passes}).catch(() => {}), controller.signal);
-            detectionRunning!
-                .then((result: DetectionResult) => {
-                    if (controller.signal.aborted) throw new Error('Detection cancelled');
-                    detection = result;
-                    const read = Object.values(result.samples).filter((s) => s.read).length;
-                    this.log(`onRepair detection done: ${read} registers responded — `
-                        + this.recommendationSummary(result.recommendations));
-                    this.trackDetection('repair', result);
-                    session.emit('detection_done', {}).catch(() => {});
-                })
-                .catch((error: any) => {
-                    detectionRunning = null;
-                    if (controller.signal.aborted) return;
-                    this.error('onRepair detection failed', error);
-                    this.trackFailedDetection('repair');
-                    session.emit('detection_failed',
-                        {message: this.detectionFailure(error)}).catch(() => {});
-                });
-            return true;
-        });
-
-        // Repair hands the view the unsupported list alongside the samples, so a register the
-        // pump has just told us it cannot report arrives unticked rather than pre-checked
-        // purely because it is already on the device.
+        // Missing readings inform the review. An installed feature stays selected by default.
         session.setHandler('get_detection', async () => {
-            const result = detection as DetectionResult | null;
+            const result = detection.current();
             return result
                 ? {
                     ...result,
@@ -1438,19 +1075,57 @@ export abstract class NibePumpDriver extends Driver {
                 : null;
         });
 
+        // The client reviews the same plan the device will apply. A token is valid
+        // for one session, one draft and the same installed state only.
+        const plan = (raw: any) => {
+            checkSelection();
+            this.validateTank(role, raw?.hotwater);
+            const stored = device.getStoreValue('selection') as Selection | undefined;
+            const indoor = device.getStoreValue('indoorSensors');
+            const result = detection.current();
+            const discard = role === 'heating' && raw?.discardPending === true && indoor?.state === 'pending';
+            // Pausing an external feed leaves its display on BT50. A return to native
+            // without a source picker must use the previous address, even after Skip.
+            const choices = discard && !raw?.sources?.measure_temperature && stored?.addresses?.measure_temperature === 26
+                ? {...raw, sources: {...raw.sources, measure_temperature: device.getStoreValue('indoorNativeAddress') ?? 116}}
+                : raw;
+            const selection = resolveSetup(this.profile, role, {
+                mode: 'repair', choices, stored, samples: result?.samples ?? {}, addresses: result?.addresses,
+                indoorActive: indoor?.state === 'active'
+            });
+            const installed = [...device.getCapabilities()].sort();
+            const {toRemove, toAdd} = capabilitySyncPlan(this.profile, role, selection, installed);
+            const signature = JSON.stringify({stored, selection, installed, indoor, discard, toRemove, toAdd});
+            const unchanged = !discard && !toRemove.length && !toAdd.length && isDeepStrictEqual(stored, selection);
+            return {selection, toRemove, toAdd, discard, signature, unchanged};
+        };
+        let reviewed: {token: string; signature: string} | undefined;
+        const featureLabels = () => {
+            const titles = new Map(this.groupInfo(role).flatMap(group =>
+                group.registers.map(r => [r.name, r.title] as const)));
+            return (name: string) => titles.get(name) || this.extraDisplayTitle(role, name,
+                this.homey.i18n.getLanguage() === 'sv' ? 'sv' : 'en');
+        };
+        session.setHandler('preview_selection', async (raw) => {
+            const {signature, toRemove, toAdd, discard, unchanged} = plan(raw);
+            const label = featureLabels();
+            reviewed = {signature, token: randomUUID()};
+            return {token: reviewed.token, remove: toRemove.map(label), add: toAdd.map(label), discard, unchanged};
+        });
         session.setHandler('selection_done', async (raw) => {
-            const stored = (device.getStoreValue('selection') as Selection | null)?.addresses;
-            const resolved = (detection as DetectionResult | null)?.addresses ?? stored;
-            const selection = this.cleanSelection(raw, resolved, stored);
-            const previousTank = (device.getStoreValue('selection') as Selection | null)?.hotwater;
-            if (selection.hotwater && previousTank?.inletC !== undefined && raw?.hotwater?.inletC === undefined)
-                selection.hotwater.inletC = previousTank.inletC;
+            const {selection, signature, toRemove, discard} = plan(raw);
+            if (!reviewed || reviewed.token !== raw?.token || reviewed.signature !== signature
+                || (toRemove.length && raw.confirmRemoval !== true))
+                throw new Error(this.homey.__('pair.setup.review_again'));
+            reviewed = undefined;
             this.log('onRepair: selection:', JSON.stringify(selection));
-            if (role === 'heating' && device.getStoreValue('indoorSensors')?.state === 'active') {
-                selection.addresses = {...selection.addresses, measure_temperature: 26};
-                selection.overrides = {...selection.overrides, measure_temperature: true};
+            try {
+                await device.applySelection(selection, discard);
+            } catch (error) {
+                const failed = (error as {failedCapabilities?: string[]})?.failedCapabilities;
+                if (!failed) throw error;
+                throw new Error(this.homey.__('pair.setup.saved_retry') + ' · ' + failed.map(featureLabels()).join(', '));
             }
-            await device.applySelection(selection);
             // After the device has the new selection, not before — the profile must describe what
             // the install now is, and applySelection() can throw.
             track('Changed Device Set', {

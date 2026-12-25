@@ -41,9 +41,11 @@ test('the More hot water toggle keeps the existing Flow, translations and defaul
 test('both series use the same device silhouettes and distinct role artwork', () => {
     const roles = ['main', 'heating', 'cooling', 'hotwater', 'pool', 'solar'];
     const art = new Set<string>();
+    const inline = JSON.parse(svg('assets/pair/setup.js').match(/var artwork = (\{[^;]+\});/)![1]);
     for (const name of roles) {
         const image = svg('drivers/nibe_s/assets/' + name + '.svg');
         assert.equal(svg('drivers/nibe_f/assets/' + name + '.svg'), image);
+        assert.equal(inline[name], image.trim().replace(/>\s+</g, '><').replace(/#111111|#111|#000000|#000/g, 'currentColor'));
         art.add(image);
     }
     assert.equal(art.size, roles.length);

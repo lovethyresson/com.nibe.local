@@ -21,9 +21,10 @@ function syncGroups(deviceIndex, deviceChecked) {
     document.querySelectorAll('input[data-device="' + deviceIndex + '"][data-group]').forEach(function (box) {
         var fixed = box.dataset.fixed === '1';
         if (deviceChecked) {
-            box.checked = fixed || box.dataset.recommended === '1';
+            box.checked = fixed || (box.dataset.draft ?? box.dataset.recommended) === '1';
             box.disabled = fixed;
         } else {
+            box.dataset.draft = box.checked ? '1' : '';
             box.checked = false;
             box.disabled = true;
         }
@@ -115,7 +116,9 @@ function renderGroup(deviceIndex, candidate, group, deviceChecked) {
         line.className = 'register-line';
         var dot = document.createElement('span');
         dot.className = 'reg-dot ' + (c.detected ? 'reg-dot-on' : 'reg-dot-off');
-        line.appendChild(dot);
+        dot.setAttribute('role', 'img');
+        dot.setAttribute('aria-label', Homey.__(c.detected ? 'pair.devices.detected' : 'pair.devices.notdetected'));
+        if (candidate.checkedByScan !== false) line.appendChild(dot);
         line.appendChild(document.createTextNode(' ' + c.title));
         wrap.appendChild(line);
         // Temperature sources live in Heating Setup.
@@ -127,6 +130,20 @@ function render() {
     var list = document.getElementById('devices');
     list.innerHTML = '';
     setupSections = {};
+    var intro = document.querySelector('#nibe-pair-setup .pair-hero-sub');
+    if (!candidates.length || candidates[0].checkedByScan === false) {
+        intro.removeAttribute('data-i18n');
+        intro.textContent = candidates.length ? Homey.__('pair.setup.skipped') : '';
+    }
+    if (!candidates.length) {
+        var empty = document.createElement('p');
+        empty.textContent = Homey.__('pair.setup.all_added');
+        var done = document.createElement('button');
+        done.type = 'button'; done.className = 'homey-button-primary-full';
+        done.textContent = Homey.__('pair.setup.done'); done.onclick = function () { Homey.done(); };
+        list.append(empty, done);
+        return;
+    }
     candidates.forEach(function (candidate, index) {
         var item = document.createElement('div');
         item.className = 'feature-group';
@@ -143,28 +160,24 @@ function render() {
         // The device's groups follow its checkbox: never checked while the device isn't.
         toggle.onchange = function () {
             syncGroups(index, toggle.checked);
+            updateAdd();
         };
-        label.appendChild(toggle);
+        label.append(toggle, nibeIcon(candidate.role));
         label.appendChild(document.createTextNode(' ' + candidate.name));
         row.appendChild(label);
 
         var badge = document.createElement('span');
         badge.className = 'badge ' + (candidate.detected ? 'badge-detected' : 'badge-nodata');
-        badge.textContent = Homey.__(candidate.detected ? 'pair.devices.detected' : 'pair.devices.notdetected');
+        if (candidate.checkedByScan === false) {
+            badge.className = 'badge badge-nodata';
+            badge.textContent = Homey.__('pair.setup.unchecked');
+        } else badge.textContent = Homey.__(candidate.detected ? 'pair.devices.detected' : 'pair.devices.notdetected');
         row.appendChild(badge);
 
         var groups = candidate.groups || [];
-        var expand = null;
-        if (groups.length) {
-            expand = document.createElement('a');
-            expand.href = '#';
-            expand.className = 'expand';
-            expand.textContent = '▸';
-            row.appendChild(expand);
-        }
         item.appendChild(row);
 
-        if (candidate.description) {
+        if (candidate.description && candidate.role === 'main') {
             var desc = document.createElement('div');
             desc.className = 'register-desc';
             desc.textContent = candidate.description;
@@ -191,95 +204,62 @@ function render() {
         if (groups.length) {
             var details = document.createElement('div');
             details.className = 'registers';
-            details.style.display = 'none';
+            row.appendChild(nibeDisclosure(candidate.name, 'pair-groups-' + index, details));
             groups.forEach(function (g) {
                 details.appendChild(renderGroup(index, candidate, g, candidate.detected));
             });
             item.appendChild(details);
-            expand.onclick = function (e) {
-                e.preventDefault();
-                var open = details.style.display !== 'none';
-                details.style.display = open ? 'none' : 'block';
-                expand.textContent = open ? '▸' : '▾';
-            };
         }
 
         list.appendChild(item);
     });
     document.getElementById('add').style.display = 'block';
     document.getElementById('consent-row').hidden = true;
-    document.getElementById('add').textContent = Homey.__('pair.setup.next');
+    updateAdd();
 }
 
-// Rebuild the device to create from the group toggles: the core group is always
-// included; each checked group contributes the capabilities that had data, while its
-// no-data registers are recorded as overrides so they stay off.
-function buildDevice(candidate, index) {
-    var device = JSON.parse(JSON.stringify(candidate.device));
-    var caps = [];
-    var groups = {};
-    var overrides = {};
-    // An opt-in register (the ERS sensors, BT25/BT71) is off without an explicit "on". The
-    // template carries one for each that detection read. They are not a user choice here, so the
-    // selection rebuilt below has to keep them: without it the device was created with the
-    // capability and its first init removed it again.
-    var optedIn = (candidate.device.store && candidate.device.store.selection
-        && candidate.device.store.selection.overrides) || {};
-    (candidate.groups || []).forEach(function (g) {
-        if (g.id === 'core') {
-            g.caps.forEach(function (c) { caps.push(c.name); });
-            return;
-        }
-        var checked = groupChecked(index, g.id);
-        groups[g.id] = checked;
-        if (checked)
-            g.caps.forEach(function (c) {
-                if (!c.detected)
-                    overrides[c.name] = false;
-                else {
-                    caps.push(c.name);
-                    if (optedIn[c.name] === true)
-                        overrides[c.name] = true;
-                }
-            });
-    });
-    device.capabilities = caps;
-    device.store = device.store || {};
-    // Carry the resolved register addresses through. Detection put them on the template and
-    // they are not a user choice, so rebuilding the selection from the checkboxes must not
-    // drop them — without this a relocated register would silently fall back to the address
-    // its model doesn't implement.
-    var resolved = device.store.selection && device.store.selection.addresses;
-    device.store.selection = { groups: groups, overrides: overrides };
-    if (resolved)
-        device.store.selection.addresses = resolved;
-    // Where the user was offered a choice of source, their pick overrides detection's default.
-    // Layered on top of `resolved` rather than replacing it: the two write to the same map but
-    // cover different registers, and dropping the detection-resolved ones would undo relocation.
-    document.querySelectorAll('input[data-source]:checked').forEach(function (radio) {
-        if (Number(radio.dataset.device) !== Number(index))
-            return;
-        device.store.selection.addresses = device.store.selection.addresses || {};
-        device.store.selection.addresses[radio.dataset.source] = Number(radio.value);
-    });
-    // Re-attached for the same reason `addresses` is: the selection is rebuilt from scratch just
-    // above, so anything not copied across here is silently lost on the way to createDevice().
-    if (candidate.tanks) {
-        var tank = tankValue('pair' + index);
-        if (tank)
-            device.store.selection.hotwater = tank;
+function selectedDevices() {
+    return Array.from(document.querySelectorAll('#devices input[data-index]:checked'))
+        .map(function (box) { return candidates[box.dataset.index]; })
+        .filter(function (candidate) { return !createdIds.has(candidate.role); });
+}
+
+function updateAdd() {
+    var chosen = selectedDevices();
+    var add = document.getElementById('add');
+    var tasks = chosen.some(function (c) { return setupSections[candidates.indexOf(c)]; });
+    add.textContent = Homey.__(tasks ? 'pair.setup.title' : 'pair.setup.review') + ' (' + chosen.length + ')';
+    add.disabled = !chosen.length;
+    if (createdIds.size && !document.getElementById('finish-partial')) {
+        var finish = document.createElement('button');
+        finish.type = 'button'; finish.id = 'finish-partial'; finish.className = 'homey-button-secondary';
+        finish.textContent = Homey.__('pair.setup.done');
+        finish.onclick = function () { Homey.done(); };
+        add.before(finish);
     }
-    if (candidate.role === 'heating' && setup.indoorConfig())
-        device.store.indoorSensors = setup.indoorConfig();
-    return device;
+}
+
+// Only choices cross the RPC boundary. The driver owns detection, device class,
+// capabilities, addresses, defaults and validation.
+function deviceChoices(candidate, index) {
+    var choices = {role: candidate.role, groups: {}, sources: {}};
+    (candidate.groups || []).forEach(function (g) {
+        if (g.id !== 'core') choices.groups[g.id] = groupChecked(index, g.id);
+    });
+    document.querySelectorAll('input[data-source]:checked').forEach(function (radio) {
+        if (Number(radio.dataset.device) === Number(index))
+            choices.sources[radio.dataset.source] = Number(radio.value);
+    });
+    if (candidate.tanks) choices.hotwater = tankValue('pair' + index);
+    if (candidate.role === 'heating') choices.indoorSensors = setup.indoorConfig();
+    return choices;
 }
 
 // Keep successful creations across a retry if one later device fails.
 var createdIds = new Set();
-async function commitDevices() {
-    var chosen = [];
-    document.querySelectorAll('input[data-index]').forEach(function (box) {
-        if (box.checked) chosen.push(buildDevice(candidates[box.dataset.index], box.dataset.index));
+async function commitDevices(progress) {
+    var chosen = selectedDevices().map(function (candidate) {
+        return deviceChoices(candidate, candidates.indexOf(candidate));
     });
     if (!chosen.length) throw new Error(Homey.__('pair.devices.select_one'));
     Homey.showLoadingOverlay();
@@ -290,33 +270,45 @@ async function commitDevices() {
         });
         initialConsent = consent;
         if (consent) Homey.emit('track_ui', {view: 'pair_devices', button: 'add'}, function () {});
-        for (var device of chosen) {
-            if (createdIds.has(device.data.id)) continue;
-            await Homey.createDevice(device);
-            createdIds.add(device.data.id);
+        for (var choices of chosen) {
+            if (createdIds.has(choices.role)) continue;
+            var current = candidates.find(function (c) { return c.role === choices.role; });
+            await new Promise(function (resolve, reject) {
+                Homey.emit('resolve_pairing_device', choices, function (err, result) {
+                    if (err) reject(err); else resolve(result);
+                });
+            }).then(function (device) { return Homey.createDevice(device); }).catch(function (err) {
+                throw new Error(Homey.__('pair.setup.failed') + ' · ' + current.name + '. ' + (err.message || String(err)));
+            });
+            createdIds.add(choices.role);
+            var done = [];
+            candidates.forEach(function (c, i) {
+                if (!createdIds.has(c.role)) return;
+                done.push(c.name);
+                var input = document.querySelector('#devices input[data-index="' + i + '"]');
+                var item = input.closest('.feature-group');
+                item.querySelectorAll('input, button').forEach(function (b) { b.disabled = true; });
+                item.querySelector('.badge').textContent = Homey.__('pair.setup.added');
+            });
+            progress(done, selectedDevices().map(function (c) { return c.name; }));
         }
         Homey.done();
     } finally { Homey.hideLoadingOverlay(); }
 }
 
-setup = new NibeSetup({mode: 'pair', consent: document.getElementById('consent-row'),
-    summary: function () { return candidates.filter(function (c, i) {
-        return document.querySelector('input[data-index="' + i + '"]').checked;
-    }).map(function (c) { return c.name; }); }, commit: commitDevices});
+var initialConsent;
 document.getElementById('add').onclick = function (e) {
     e.preventDefault();
     var entries = [];
     var count = 0;
     document.querySelectorAll('input[data-index]').forEach(function (box) {
-        if (!box.checked) return;
+        if (!box.checked || createdIds.has(candidates[box.dataset.index].role)) return;
         count++;
         if (setupSections[box.dataset.index]) entries.push(setupSections[box.dataset.index]);
     });
     if (!count) { Homey.alert(Homey.__('pair.devices.select_one'), 'error'); return; }
     setup.start(entries);
 };
-
-var initialConsent;
 
 // Wait for the saved preference before making the form interactive. Ignore
 // late responses after a timeout so a retry cannot overwrite a user's edit.
@@ -360,6 +352,11 @@ function loadDevices() {
         request('get_pairing_devices', function (error, result) {
             if (error) { failed(error.message || String(error)); return; }
             candidates = result || [];
+            var endpoint = [ctx.address, ctx.addressLabel, ctx.port && Homey.__('pair.gateway.port') + ' ' + ctx.port,
+                ctx.unitId && Homey.__('pair.gateway.unit') + ' ' + ctx.unitId].filter(Boolean).join(' · ');
+            setup = new NibeSetup({mode: 'pair', consent: document.getElementById('consent-row'),
+                intro: candidates[0]?.checkedByScan === false ? Homey.__('pair.setup.skipped') : null,
+                address: endpoint, summary: selectedDevices, restore: updateAdd, commit: commitDevices});
             render();
             Homey.hideLoadingOverlay();
         });

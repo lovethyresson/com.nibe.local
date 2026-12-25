@@ -15,44 +15,7 @@ export interface Announcement {
 }
 
 // Opt in deliberately at release time. Keep only the latest announcement, never a backlog.
-export const CURRENT_ANNOUNCEMENT: Announcement | null = {
-    "id": "1.6.0-update",
-    "snippets": [
-        {
-            "driverIds": [
-                "nibe_s"
-            ],
-            "roles": [
-                "heating"
-            ],
-            "text": {
-                "en": "Your NIBE room units and wireless room sensors can now be their own devices, with temperature and humidity, in the room they are in. Add them under Add device → Nibe Live → Room sensor.",
-                "sv": "Nu kan dina NIBE-rumsenheter och trådlösa rumsgivare bli egna enheter, med temperatur och luftfuktighet, i rätt rum. Lägg till dem under Lägg till enhet → Nibe Live → Rumsgivare.",
-                "de": "Deine NIBE-Raumeinheiten und Funk-Raumfühler lassen sich jetzt als eigene Geräte anlegen, mit Temperatur und Luftfeuchtigkeit, im passenden Raum. Du findest sie unter Gerät hinzufügen → Nibe Live → Raumfühler.",
-                "nl": "Je NIBE-ruimte-units en draadloze ruimtesensoren kun je nu als losse apparaten toevoegen, met temperatuur en luchtvochtigheid, in de ruimte waar ze hangen. Ga naar Apparaat toevoegen → Nibe Live → Ruimtesensor.",
-                "no": "Nå kan NIBE-romenhetene og de trådløse romfølerne dine legges til som egne enheter, med temperatur og luftfuktighet, i rommet de står i. Du finner dem under Legg til enhet → Nibe Live → Romføler.",
-                "da": "Nu kan dine NIBE-rumenheder og trådløse rumfølere tilføjes som selvstændige enheder, med temperatur og luftfugtighed, i det rum de sidder i. Du finder dem under Tilføj enhed → Nibe Live → Rumføler."
-            }
-        },
-        {
-            "id": "1.6.1-ers",
-            "driverIds": [
-                "nibe_s"
-            ],
-            "roles": [
-                "main"
-            ],
-            "text": {
-                "en": "If you have an ERS, Main can now show the speed of both fans and how much heat it recovers. Run Repair on your Nibe Main device to add them.",
-                "sv": "Har du ett ERS-aggregat kan Main nu visa hastigheten på båda fläktarna och hur mycket värme aggregatet tar tillvara. Kör Reparera på din Nibe Main-enhet för att få med dem.",
-                "de": "Wenn du eine ERS hast, kann Main jetzt die Drehzahl beider Ventilatoren anzeigen und wie viel Wärme die ERS zurückgewinnt. Führe Reparieren auf deinem Nibe-Main-Gerät aus, um sie zu ergänzen.",
-                "nl": "Heb je een ERS, dan kan Main nu de snelheid van beide ventilatoren tonen en hoeveel warmte de ERS terugwint. Voer Repareren uit op je Nibe Main-apparaat om ze toe te voegen.",
-                "no": "Har du en ERS, kan Main nå vise hastigheten på begge viftene og hvor mye varme den tar vare på. Kjør Reparer på Nibe Main-enheten din for å få dem med.",
-                "da": "Har du en ERS, kan Main nu vise hastigheden på begge ventilatorer og hvor meget varme den genvinder. Kør Reparer på din Nibe Main-enhed for at få dem med."
-            }
-        }
-    ]
-};
+export const CURRENT_ANNOUNCEMENT: Announcement | null = null;
 export const ANNOUNCEMENT_SETTING = 'releaseAnnouncementsHandled';
 
 type Device = {driverId: string; role: string};

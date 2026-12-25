@@ -30,13 +30,13 @@
 // there, the write throws, Homey reverts the capability, and the setpoint appears to "snap back"
 // to its old value with no obvious error. This tries FC6 and FC16 in turn and reports which took.
 //
-//   THIS WRITES TO YOUR HEAT PUMP. It sets the zone 1 indoor setpoint to the value you give and
-//   leaves it there — it does not restore the previous value, because a failed restore would be
-//   worse than a known one. Note down your current setting first.
+//   THIS WRITES TO YOUR HEAT PUMP. Record the original setting first. The tool
+//   attempts to restore it after each test and stops on an unconfirmed restore.
+//   Interruption can leave the test value in place. Check the setting on the pump.
 //
 //   node dev/probe-room.mjs [host] [--watch] [--interval 10] [--expect 35]
 //   node dev/probe-room.mjs --write 21.5                              # zone 1 setpoint (2505)
-//   node dev/probe-room.mjs --register 66 --width 16 --divisor 1 --write 27   # harmless control
+//   node dev/probe-room.mjs --register 66 --width 16 --divisor 1 --write 27   # control
 //   node dev/probe-room.mjs --register 843 --width 16 --divisor 1 --write 0   # SPA off
 //   node dev/probe-room.mjs --scan 5960 6010                           # find undocumented ones
 //
@@ -45,6 +45,7 @@
 // 2505 specifically is protected. If the control is also discarded, the problem is broader.
 
 import net from 'net';
+import {restoreProbe} from './probe-restore.mjs';
 import {createRequire} from 'module';
 
 const require = createRequire(import.meta.url);
@@ -287,10 +288,15 @@ if (write !== undefined) {
         process.exit(1);
     }
     const raw = Math.round(write * divisor);
+    if (![16, 32].includes(width) || !Number.isFinite(divisor) || divisor <= 0 ||
+        !Number.isSafeInteger(raw) || raw < 0 || raw >= 2 ** width)
+        throw new Error('Invalid width, divisor or unsigned test value. Nothing written.');
     const readBack = async () => {
         const response = await client.readHoldingRegisters(target, width === 32 ? 2 : 1);
         const values = response.response.body.values;
         const combined = width === 32 ? values[1] * 65536 + values[0] : values[0];
+        if (!Number.isSafeInteger(combined) || combined === 2 ** (width - 1))
+            throw new Error('Cannot verify the register. Check its current setting on the pump.');
         return combined / divisor;
     };
     // A write the pump ACKs and then discards looks identical to a successful one until you
@@ -299,7 +305,7 @@ if (write !== undefined) {
     const settle = 3000;
 
     console.log(`\n=== WRITE TEST: holding ${target} (${width}-bit, ÷${divisor}) -> ${write} ===`);
-    console.log(`before: ${await readBack()}`);
+
 
     // Every shape the pump might accept, tried in turn. This exists because concluding "2505 is
     // read-only" from FC6 + FC16-low-word-first was wrong: halderex measured on an S735 that the
@@ -310,42 +316,29 @@ if (write !== undefined) {
     // The original value is restored between attempts, so each starts from the same place and a
     // later shape can't inherit an earlier one's success.
     const original = await readBack();
-    const restoreOriginal = async () => {
-        // Restore with whatever shape works; if none does, the register never changed anyway.
-        for (const words of [[Math.floor(rawOf(original) / 65536), rawOf(original) % 65536],
-            [rawOf(original) % 65536, Math.floor(rawOf(original) / 65536)]]) {
-            try {
-                if (width === 32)
-                    await client.writeMultipleRegisters(target, words);
-                else
-                    await client.writeSingleRegister(target, rawOf(original));
-                if (await readBack() === original)
-                    return;
-            } catch { /* try the next shape */ }
-        }
-    };
-    function rawOf(value) {
-        const r = Math.round(value * divisor);
-        return r < 0 ? r + 0x100000000 : r;
-    }
+    console.log(`before: ${original}`);
+    const wait = () => new Promise(resolve => setTimeout(resolve, settle));
+    const previous = Math.round(original * divisor);
+    const oldLo = previous % 65536;
+    const oldHi = Math.floor(previous / 65536);
 
-    const attempt = async (label, send) => {
-        let result;
+    const attempt = async (label, send, restore) => {
+        let result, settled;
         try {
             await send();
             const immediate = await readBack();
-            await new Promise((resolve) => setTimeout(resolve, settle));
-            const settled = await readBack();
+            await wait();
+            settled = await readBack();
             result = settled === write
                 ? `TOOK — reads back ${settled}`
                 : `ACKED BUT DISCARDED — immediately ${immediate}, after ${settle / 1000}s ${settled} `
                     + `(wanted ${write})`;
         } catch (error) {
             const body = error?.response?.body;
-            result = `REJECTED — ${body ? JSON.stringify(body) : (error?.message ?? String(error))}`;
+            result = `UNCONFIRMED — ${body ? JSON.stringify(body) : (error?.message ?? String(error))}`;
         }
         console.log(`  ${label}: ${result}`);
-        await restoreOriginal();
+        if (settled !== original) await restoreProbe(target, original, restore, wait, readBack);
     };
 
     const lo = raw % 65536;
@@ -354,23 +347,29 @@ if (write !== undefined) {
         // High word first is the one halderex measured as working. Tried first so a run that
         // succeeds says so before touching the shapes already known to be discarded.
         await attempt('FC16 [high, low]  (halderex order)',
-            () => client.writeMultipleRegisters(target, [hi, lo]));
+            () => client.writeMultipleRegisters(target, [hi, lo]),
+            () => client.writeMultipleRegisters(target, [oldHi, oldLo]));
         await attempt('FC16 [low, high]  (read order)    ',
-            () => client.writeMultipleRegisters(target, [lo, hi]));
+            () => client.writeMultipleRegisters(target, [lo, hi]),
+            () => client.writeMultipleRegisters(target, [oldLo, oldHi]));
         await attempt(`FC6  single word at ${target}       `,
-            () => client.writeSingleRegister(target, lo));
+            () => client.writeSingleRegister(target, lo),
+            () => client.writeSingleRegister(target, oldLo));
         await attempt(`FC6  single word at ${target + 1}       `,
-            () => client.writeSingleRegister(target + 1, hi));
+            () => client.writeSingleRegister(target + 1, hi),
+            () => client.writeSingleRegister(target + 1, oldHi));
     } else {
         await attempt('FC6  writeSingleRegister          ',
-            () => client.writeSingleRegister(target, raw));
+            () => client.writeSingleRegister(target, raw),
+            () => client.writeSingleRegister(target, previous));
     }
 
     console.log('\n  TOOK                 that shape genuinely writes the register.');
     console.log('  ACKED BUT DISCARDED  the pump accepts the request and ignores it. NOT evidence');
     console.log('                       the register is read-only — only that this shape is wrong.');
-    console.log('  REJECTED             the pump refused it outright, with the exception shown.');
-    console.log(`\nHolding ${target} restored to ${await readBack()} (was ${original}).`);
+    console.log('  UNCONFIRMED          the write or its readback failed. Check the setting on the pump.');
+    if (await readBack() !== original) throw new Error(`Check holding ${target} on the pump. Expected ${original}.`);
+    console.log(`\nHolding ${target} restored to ${original}.`);
 }
 
 if (watch) {

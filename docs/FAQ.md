@@ -315,6 +315,12 @@ advanced when the app could measure — so a numerator covering months was divid
 hours. Both sides now advance over identical intervals. The affected history is discarded rather than
 migrated, so COP is blank for a while after upgrading and then rebuilds correctly.
 
+### Why did hot water availability or COP briefly go blank?
+
+The app needs fresh readings from the same poll to estimate hot water availability.
+After a gap it waits for fresh temperatures before showing the estimate or checking for a drop
+below your Flow threshold. COP also needs enough measured energy to calculate a new ratio.
+
 ### How does the app know how much hot water I have left?
 
 You tell it which tank you have, and it reads the tank's two temperature sensors.
@@ -353,6 +359,12 @@ If it is missing, no tank has been chosen yet — run **Repair** on the Hot Wate
 
 If it is present but empty, the pump has not reported both tank temperatures yet; that clears on the
 next poll.
+
+### Where did the periodic hot water interval go?
+
+On S-series pumps, open a Flow and choose **Set periodic hot water interval** on your hot water
+device. Enter a whole number from 1 to 90 days. The interval is available in Flows only.
+Your current interval stays in place and Flows saved with the old dropdown keep working.
 
 ### Why does a hot water boost heat past my stop temperature?
 
@@ -428,12 +440,17 @@ and the Homey is on the same subnet. Otherwise enter the IP manually — that pa
 Nothing answered at the pump's address. Usually either the router gave the pump a new IP address, or
 the pump dropped off the network (Wi-Fi is the usual suspect). The app retries on its own, less often as
 the outage goes on (up to once a minute). After three minutes it also searches your Homey's subnet for
-the pump. If it finds **exactly one** unpaired pump of the same model, it moves all of that pump's
-devices there and posts a notification. It won't guess between two candidates. If the address is a host
-name rather than a number, the app never replaces it.
+the pump. If it finds exactly one candidate, it suggests the address in a notification. Two pumps
+of the same model can give the same answer, so the app waits for you to confirm.
 
-The durable fix is a **DHCP reservation** for the pump in your router. To change the address by hand,
-edit **IP address** on any one of the pump's devices; its other devices follow.
+Check the IP on your pump or router. Edit **IP address** on one of the pump's devices. The other
+devices, including room sensors, follow it. A **DHCP reservation** in your router can keep the
+address stable.
+
+If Heating supplies BT50, return control to the NIBE sensor and disable external BT50 on the pump
+first. In **Heating → Repair** confirm the handover. If the old address is unreachable, use
+**Pause updates while offline** after restoring the native sensor. After the move, verify the
+feed in Repair before relying on Homey temperature updates again.
 
 "Refused the connection" is different: something is at that address, but Modbus TCP is off
 (menu 7.5.9 on S-series).
@@ -448,6 +465,12 @@ address turned out to be.
 Your model probably doesn't implement that register. Turn on **Debug logging** in the device's settings,
 under **Advanced**: it names every register that has failed, with its address, and restates them after you enable it —
 so a log you send for support contains the cause even though the failure happened hours earlier.
+
+### Why does a setting say the pump did not confirm it?
+
+The app checks the pump’s value after a change from a device or Flow. A confirmation error
+means the pump may have accepted the change but the app could not verify it.
+Check the current reading before trying again.
 
 ### Why did a Flow action fail with a Modbus error?
 
@@ -489,16 +512,3 @@ applies to the entire installation, including F-series devices. Sharing is off b
 In the EU. The app sends to Amplitude's European servers and the data is held in their EU instance; it is not
 transferred outside. [docs/analytics.md](analytics.md) lists every single event and property, and everything
 deliberately excluded.
-
-
-### Why did hot-water availability or COP briefly go blank?
-
-From 1.2.1, a completed poll must contain the readings needed for that estimate. If a required
-reading is missing, the app shows no estimate until measurement resumes. It does not combine a
-fresh temperature with an old one or trigger a low-water crossing across a measurement gap.
-
-### Why does a setting now report that the pump did not confirm it?
-
-The app checks the pump's value after writes from both tiles and Flows. A successful Modbus
-acknowledgement alone does not guarantee that the pump applied the setting. A confirmation error
-means the requested value could not be verified; check the current reading before retrying.

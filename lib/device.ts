@@ -1,34 +1,39 @@
+import {asCommandError, CommandError, checkRequirements, requestedRegister, writeAndConfirm} from './pump-command';
+import type {PumpObservation} from './pump-observation';
 import {CaptureSummary, logCaptureSummary} from './diagnostic-capture';
-import {IndoorConfig, averageSensors, cleanIndoorConfig, selectedReadings} from './indoor-sensors';
+import {IndoorConfig, selectedReadings} from './indoor-sensors';
 import {Device} from 'homey';
+import {IndoorFeed} from './indoor-feed';
+import {systemClock} from './pump-runtime';
 import net from 'net';
+import {performance} from 'node:perf_hooks';
+import {editingPump, finishPumpEdits, recoverPumpEdit} from './pump-settings';
 import {analyticsConsent, setAnalyticsConsent, track} from './analytics';
 import {
-    Dir, Register, Selection, encodeRegisterValue, toNumericValue, enumLabel, isPollable, isUnavailableRaw, migrateSelection,
+    Dir, Register, Selection, encodeRegisterValue, toNumericValue, enumLabel, isPollable, isUnavailableRaw,
     resolvedAddress, signedValue, withResolvedAddresses
 } from './registers';
-import {dropMovedSensors} from './room-sensors';
+import {resolveSetup} from './pump-setup';
 import {
     ACTIVE_POWER_CAPABILITY, ALARM_ACTIVE_CAPABILITY, ALARM_TEXT_CAPABILITY,
     FUNCTION_COP_CAPABILITY, HEAT_RECOVERY_CAPABILITY, HOTWATER_VOLUME_CAPABILITY, METER_CAPABILITY,
     PUMP_ACTIVE_CAPABILITY, Role, SOLAR_METER_CAPABILITY, TOTAL_COP_CAPABILITY,
     capabilitySyncPlan, extraCapabilities, extraCapabilityOptions, functionRoles, heatRecoverySources, mirrorOptions,
     mirrorsForRole, registersForRole, roleClass, roleOf, roleRegisters, deviceClass, roomThermostatActive,
-    GroupMove, adoptMovedGroup, movedGroups
+    GroupMove, movedGroups
 } from './roles';
-import {ALARM_SOURCE_URL, alarmAdvice, alarmDescription} from './alarms';
+import {CopState, EnergyMeter} from './energy-state';
+import {TankState, keepColdSamples} from './tank-state';
+import {ALARM_SOURCE_URL, AlarmRecord, AlarmState, alarmAdvice, alarmDescription, prependAlarm} from './alarms';
 import {
-    ColdSample, COLD_WINDOW_DAYS, DEFAULT_INLET_C, MAX_TANK_LITRES, MIN_TANK_LITRES, MIX_C, cleanTankChoice,
-    TopPlateau, dayNumber, learnedInletC, usableLitres
+    ColdSample, DEFAULT_INLET_C, MAX_TANK_LITRES, MIN_TANK_LITRES, MIX_C,
+    dayNumber, learnedInletC
 } from './hotwater';
-import {HotwaterRun, HotwaterRunRecorder, formatHotwaterDay} from './hotwater-runs';
+import {formatHotwaterDay} from './hotwater-runs';
 import {heatRecoveryEfficiency} from './heat-recovery';
 import type {LocalizedText, ModelProfile} from './profile';
 import {ConnectionProblem, PumpConnection, PumpSubscriber, POLL_SECONDS_DEFAULT, Transport,
     clampPollSeconds, inLanguage} from './connection';
-
-// How long the indoor feed may keep failing before the user is told (10 missed 30 s updates).
-const INDOOR_ALERT_AFTER_MS = 5 * 60 * 1000;
 
 // One logical function of the physical pump (see roles.ts). All devices share a single
 // PumpConnection per pump host; this class is the Homey-facing subscriber: it maps its role's
@@ -40,23 +45,50 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
 
     role: Role = 'main';
     private capabilitiesSynced = false;
+    private temperatureOptionsPending = false;
     private connection: PumpConnection | null = null;
     private thermostatSync: Promise<void> | null = null;
 
-    private static indoorOwners = new Map<string, NibePumpDevice>();
-    private indoorTimer: ReturnType<typeof setTimeout> | null = null;
-    // When a selection was last applied. A Repair can move a register to another address (a
-    // different zone or sensor), and the first read there is not a change made on the pump.
     private selectionAppliedAt = 0;
-    private indoorWork: Promise<any> | null = null;
-    private indoorStopped = false;
-    private indoorStatus: any = {state: 'idle'};
-    private indoorFailingSince: number | null = null;
-    private indoorAlerted = false;
+    private readonly feed = new IndoorFeed({
+        address: () => this.host(),
+        otherFeed: () => (this.driver.getDevices() as any[]).some(d => d !== this
+            && d.getSettings().address === this.host() && d.getStoreValue('indoorSensors')?.state === 'active'),
+        config: () => this.getStoreValue('indoorSensors'),
+        save: config => config ? this.setStoreValue('indoorSensors', config) : this.unsetStoreValue('indoorSensors'),
+        native: () => this.getStoreValue('indoorNativeAddress'),
+        saveNative: address => this.setStoreValue('indoorNativeAddress', address),
+        selection: () => this.getSelection(),
+        apply: selection => this.applySelection(selection),
+        ensureTemperature: () => this.withSelectionUpdate(async () => {
+            // The selection can survive a failed Homey capability operation.
+            // Retry just the missing tile or its options without another store write.
+            const name = 'measure_temperature';
+            if (!this.hasCapability(name)) {
+                await this.addCapability(name);
+                this.temperatureOptionsPending = true;
+            }
+            if (this.temperatureOptionsPending) {
+                await this.ensureCapabilityOptions(name, this.options(name));
+                this.temperatureOptionsPending = false;
+            }
+        }),
+        sensors: config => this.readIndoorSensors(config),
+        enabled: () => this.indoorRaw(5986),
+        deliver: (value, valid) => this.deliverIndoor(value, valid),
+        warning: message => message ? this.setWarning(message) : this.unsetWarning(),
+        failed: message => this.log('Indoor feed update failed, retrying:', message),
+        alert: async message => {
+            await this.setWarning(message).catch(this.error);
+            await this.homey.notifications.createNotification({
+                excerpt: 'Nibe Live: indoor temperature feed needs attention. Open Heating → Repair. ' + message
+            }).catch(this.error);
+        }
+    }, systemClock);
 
     async indoorSetupStatus() {
         const config = this.getStoreValue('indoorSensors') as IndoorConfig | undefined;
-        return {...this.indoorStatus, config, enabled: await this.indoorRaw(5986),
+        return {...this.feed.status, config, online: !!this.connection?.isConnected(), enabled: await this.indoorRaw(5986),
             measured: await this.indoorCelsius(26), zone: await this.indoorCelsius(116)};
     }
 
@@ -72,129 +104,53 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
 
     protected readIndoorSensors(config: IndoorConfig) { return selectedReadings(this.homey, config.sensors); }
 
-    private async sendIndoor(config: IndoorConfig) {
-        config = cleanIndoorConfig(config);
-        const value = averageSensors(config, await this.readIndoorSensors(config));
+    private async deliverIndoor(value: number, ownsFeed: () => boolean) {
         const register = this.profile.registerByName['external_temperature.h5987_bt50'];
-        if (!register || !this.connection || this.indoorStopped) throw new Error('Heating feed is unavailable.');
-        await this.connection.writeRegisterValue(register, encodeRegisterValue(register, value));
+        if (!register || !this.connection || !ownsFeed()) throw new Error('Heating feed is unavailable.');
+        const connection = this.connection;
+        const generation = connection.sessionGeneration();
+        const valid = () => this.connection === connection && ownsFeed() && connection.canWrite()
+            && connection.sessionGeneration() === generation;
+        // The feed owns BT50 through the slow effective-input check. Release
+        // the command queue after the mailbox write so other controls can run.
+        await connection.runCommand(() => connection.writeRegisterValue(register, encodeRegisterValue(register, value), valid),
+            {source: 'indoor-feed', setting: register.name, address: register.address});
         let measured: number | null = null;
         for (let attempt = 0; attempt < 16; attempt++) {
-            await new Promise(resolve => setTimeout(resolve, 750));
+            await connection.waitForReadback(750);
+            if (!valid()) throw new Error('Heating feed changed before confirmation.');
             measured = await this.indoorRaw(26);
+            if (!valid()) throw new Error('Heating feed changed during confirmation.');
             if (measured === Math.round(value * 10)) break;
         }
         if (measured !== Math.round(value * 10))
             throw new Error(`BT50 confirmation is still pending. Sent ${value.toFixed(1)} °C; `
                 + (measured === null ? 'no BT50 reading was returned.' : `the pump reports ${(measured / 10).toFixed(1)} °C.`)
                 + ' The saved feed will retry in the background.');
-        const selection = this.getSelection() ?? {groups: {}, overrides: {}};
-        if (selection.addresses?.measure_temperature !== 26 || selection.overrides.measure_temperature !== true)
-            await this.applySelection({...selection, addresses: {...selection.addresses, measure_temperature: 26},
-                overrides: {...selection.overrides, measure_temperature: true}});
-        this.indoorStatus = {state: 'active', sent: value, measured: measured / 10, deliveredAt: Date.now()};
-        await this.unsetWarning();
-        return this.indoorStatus;
+        return measured / 10;
     }
 
-    // Persist before the first write. Closing Repair cannot cancel an established feed.
-    // Replacements are validated while the previous configuration remains the durable fallback.
-    async activateIndoor(raw: any) {
+    indoorBusy() { return this.feed.busy; }
+
+    async activateIndoor(raw: unknown) {
+        if (editingPump(this.host())) throw new Error('Pump settings are changing. Try again.');
         if (this.role !== 'heating') throw new Error('Only Heating can supply BT50.');
-        if (this.indoorWork) throw new Error('A temperature update is in progress. Please try again.');
-        const owner = NibePumpDevice.indoorOwners.get(this.host());
-        if (owner && owner !== this) throw new Error('Another Heating device already supplies this pump.');
-        NibePumpDevice.indoorOwners.set(this.host(), this);
-        const job = (async () => {
-            const duplicate = (this.driver.getDevices() as any[]).some(d => d !== this
-                && d.getSettings().address === this.host()
-                && d.getStoreValue('indoorSensors')?.state === 'active');
-            if (duplicate) throw new Error('Another Heating device already supplies this pump.');
-            const config = cleanIndoorConfig(raw);
-            averageSensors(config, await this.readIndoorSensors(config));
-            if (await this.indoorRaw(5986) !== 1)
-                throw new Error('Enable external BT50 on the heat pump before verifying.');
-            const previous = this.getStoreValue('indoorSensors') as IndoorConfig | undefined;
-            config.state = 'active';
-            if (previous?.state !== 'active') {
-                await this.setStoreValue('indoorNativeAddress', this.getSelection()?.addresses?.measure_temperature ?? 116);
-                await this.setStoreValue('indoorSensors', config);
-            }
-            try {
-                const status = await this.sendIndoor(config);
-                await this.setStoreValue('indoorSensors', config);
-                return status;
-            } finally {
-                this.scheduleIndoor();
-            }
-        })();
-        this.indoorWork = job;
-        try { return await job; } finally {
-            this.indoorWork = null;
-            if (this.getStoreValue('indoorSensors')?.state !== 'active') NibePumpDevice.indoorOwners.delete(this.host());
-        }
+        return this.feed.activate(raw);
     }
 
-    async deactivateIndoor() {
-        if (this.indoorWork) throw new Error('A temperature update is in progress. Please try again.');
-        const job = (async () => {
-            if (await this.indoorRaw(5986) !== 0)
-                throw new Error('First select your NIBE sensor for the zone and disable external BT50 on the heat pump.');
-            const selection = this.getSelection();
-            if (selection) await this.applySelection({...selection, addresses: {...selection.addresses,
-                measure_temperature: this.getStoreValue('indoorNativeAddress') ?? 116}});
-            await this.unsetStoreValue('indoorSensors');
-            if (this.indoorTimer) clearTimeout(this.indoorTimer);
-            this.indoorTimer = null;
-            NibePumpDevice.indoorOwners.delete(this.host());
-            this.indoorStatus = {state: 'idle'};
-            await this.unsetWarning();
-        })();
-        this.indoorWork = job;
-        try { return await job; } finally { this.indoorWork = null; }
+    async pauseIndoor() {
+        if (this.connection?.isConnected()) throw new Error('The pump is online. Verify the handover instead.');
+        await this.feed.pause();
     }
 
-    private scheduleIndoor() {
-        if (this.indoorTimer) clearTimeout(this.indoorTimer);
-        if (this.indoorStopped || this.getStoreValue('indoorSensors')?.state !== 'active') return;
-        this.indoorTimer = setTimeout(() => {
-            this.indoorTimer = null;
-            if (this.indoorWork) { this.scheduleIndoor(); return; }
-            this.indoorWork = this.sendIndoor(this.getStoreValue('indoorSensors'))
-                .then(() => { this.indoorFailingSince = null; this.indoorAlerted = false; })
-                .catch(async (error) => {
-                    this.indoorStatus = {state: 'error', message: error.message};
-                    // A missed cycle or two is routine (a slow Homey API call, a pump reconnect) and the
-                    // next one recovers. Warn and notify once, only when the feed has stayed down.
-                    if (this.indoorFailingSince === null) {
-                        this.indoorFailingSince = Date.now();
-                        this.log('Indoor feed update failed, retrying:', error.message);
-                    }
-                    if (this.indoorAlerted || Date.now() - this.indoorFailingSince < INDOOR_ALERT_AFTER_MS) return;
-                    this.indoorAlerted = true;
-                    await this.setWarning(error.message).catch(this.error);
-                    await this.homey.notifications.createNotification({
-                        excerpt: 'Nibe Live: indoor temperature feed needs attention. Open Heating → Repair. ' + error.message
-                    }).catch(this.error);
-                }).finally(() => { this.indoorWork = null; this.scheduleIndoor(); });
-        }, 30000);
-    }
+    discardPendingIndoor() { return this.feed.discardPending(); }
 
-    private async stopIndoor() {
-        this.indoorStopped = true;
-        if (this.indoorTimer) clearTimeout(this.indoorTimer);
-        this.indoorTimer = null;
-        await this.indoorWork?.catch(() => {});
-        if (this.role === 'heating' && NibePumpDevice.indoorOwners.get(this.host()) === this) NibePumpDevice.indoorOwners.delete(this.host());
-    }
+    deactivateIndoor() { return this.feed.deactivate(); }
 
-    // Energy bucket (function roles only). Charged by the connection's allocator.
-    private cumulativeEnergy = 0;
-
-    // Last seen alarm code, so the trigger fires once per new alarm rather than every poll.
-    // Undefined until the first read — a standing alarm at startup is reflected but not
-    // announced as if it had just occurred.
-    private lastAlarmCode: number | undefined = undefined;
+    private readonly meter = new EnergyMeter();
+    private readonly cop = new CopState();
+    private readonly alarms = new AlarmState();
+    private readonly tank = new TankState(Date.now());
 
     private host(): string {
         return this.getSettings().address;
@@ -237,38 +193,17 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         return (this.getStoreValue('selection') ?? null) as Selection | null;
     }
 
-    // One-shot and idempotent: rewrite the stored selection's keys for registers this model has
-    // renamed. A device with no stored selection has everything enabled and nothing to carry.
-    private async migrateRenamedRegisters() {
-        const selection = this.getSelection();
-        if (!selection)
-            return;
-        const migrated = migrateSelection(selection, this.profile.renamedRegisters);
-        if (migrated === selection)
-            return;
-        this.log('Migrating stored selection onto renamed registers: '
-            + Object.entries(this.profile.renamedRegisters ?? {})
-                .map(([from, to]) => `${from} -> ${to}`).join(', '));
-        await this.setStoreValue('selection', migrated).catch(this.error);
+    // Migrate old register names and catalogue-only tank choices in one store
+    // write. No selection is a valid legacy installation with all groups on.
+    private async restoreSetup() {
+        await this.withSelectionUpdate(() => this.restoreStoredSetup(), true);
     }
 
-    // Pairing stores the tank choice as the view sent it, and for a catalogue tank that is the id
-    // with no volume: only the driver knows the catalogue. Repair passes through the driver's
-    // validator and pairing does not, so the same validator runs here, where both routes end up.
-    // Without it a catalogue tank picked at pairing had no volume and gave no estimate until a
-    // Repair. Only a choice with no volume is touched: one that has a volume already works, and
-    // must not change because the catalogue did.
-    private async fillTankVolume() {
-        const catalogue = this.profile.hotwaterTank;
-        const selection = this.getSelection();
-        const stored = selection?.hotwater;
-        if (this.role !== 'hotwater' || !catalogue || !stored || typeof stored.litres === 'number')
-            return;
-        const cleaned = cleanTankChoice(stored, catalogue.tanks);
-        if (!cleaned || cleaned.litres === null)
-            return;
-        this.log(`Tank ${cleaned.tankId} chosen at pairing: volume ${cleaned.litres} L`);
-        await this.setStoreValue('selection', {...selection, hotwater: cleaned}).catch(this.error);
+    private async restoreStoredSetup() {
+        const stored = this.getSelection();
+        if (!stored) return;
+        const next = resolveSetup(this.profile, this.role, {mode: 'restore', stored});
+        if (next !== stored) await this.setStoreValue('selection', next).catch(this.error);
     }
 
     // Hand a moved feature group's selection from the device it left to the device it joined
@@ -304,6 +239,10 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     // From a sensor, only once this device has finished its own onInit: before that its onInit
     // still runs the drop itself, and a write in the middle of its migrations could be overwritten.
     async dropMovedRoomSensors(fromSensor = false) {
+        await this.withSelectionUpdate(() => this.dropSensorCapabilities(fromSensor), true);
+    }
+
+    private async dropSensorCapabilities(fromSensor = false) {
         if (fromSensor && !this.capabilitiesSynced)
             return;
         const selection = this.getSelection();
@@ -312,24 +251,31 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             .filter((device) => device.getSettings?.().address === this.host()
                 && typeof device.getData?.().slot === 'number')
             .map((device) => device.getData().slot as number);
-        const next = dropMovedSensors(this.profile, selection, slots);
+        if (!selection) return;
+        const next = resolveSetup(this.profile, 'heating', {mode: 'restore', stored: selection, slots});
         if (next === selection)
             return;
-        const dropped = Object.keys(selection!.overrides).filter((name) => !(name in next!.overrides));
+        const dropped = Object.keys(selection.overrides).filter((name) => !(name in next.overrides));
         this.log(`Room sensor devices now carry ${dropped.join(', ')}; dropping from Heating`);
-        await this.setStoreValue('selection', next);
+        await this.saveSelection(next);
         if (this.capabilitiesSynced)
             await this.syncCapabilities();
     }
 
     async adoptMoved(move: GroupMove, source: Selection | null | undefined) {
+        await this.withSelectionUpdate(() => this.adoptMovedGroup(move, source), true);
+    }
+
+    private async adoptMovedGroup(move: GroupMove, source: Selection | null | undefined) {
         const selection = this.getSelection();
         if (!selection)
             return;
-        const next = adoptMovedGroup(this.profile, selection, source, move.group);
+        if (this.getStoreValue(`moved.${move.group}`) === 'set') return;
+        const next = resolveSetup(this.profile, move.to, {mode: 'restore', stored: selection,
+            moved: {source, group: move.group}});
         this.log(`Moving the ${move.group} selection from ${move.from} to ${move.to}: `
             + (source === undefined ? `no ${move.from} device, so it stays off` : `${next.groups[move.group] ? 'on' : 'off'}, as on ${move.from}`));
-        await this.setStoreValue('selection', next);
+        await this.saveSelection(next);
         await this.setStoreValue(`moved.${move.group}`, source === undefined ? 'default' : 'adopted');
         // Before this device's own onInit has synced, that sync will pick the selection up.
         if (this.capabilitiesSynced)
@@ -374,10 +320,6 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         return value;
     }
 
-    private toRegisterValue(register: Register, value: unknown) {
-        return encodeRegisterValue(register, value);
-    }
-
     // Resolves the address for the same reason writeRegister() does — and it has to, because the
     // two are used as a pair. Every Flow card that writes then reads back to confirm
     // (writeNumeric, the .onoff and enable/disable cards) went through writeRegister here and
@@ -396,60 +338,87 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     // listener was created: listeners are registered once at init, but a repair can re-run
     // detection and move a relocated register, and reading the selection at write time picks
     // that up without a restart.
-    async writeRegister(register: Register, value: any): Promise<void> {
-        if (this.profile.readOnly) throw new Error("This driver is currently read-only.");
-        if (register.name === 'external_temperature.h5987_bt50' && this.getStoreValue('indoorSensors')?.state === 'active')
-            throw new Error('BT50 is managed by the automatic indoor sensor feed.');
-        if (register.role && register.role !== this.role)
-            throw new Error('This action is not available for this device');
-        if (!this.connection)
-            throw new Error('Not connected to the heat pump');
-        if (register.noAction && !register.writeOnly)
-            throw new Error('This register is read-only');
-        const room = this.profile.roomThermostat;
-        if (room && (register.name === room.target || (register.name === room.enabled && value === true))) {
-            const sensor = await this.readRegister(this.profile.registerByName[room.sensor]);
-            if (typeof sensor !== 'number' || sensor < 5 || sensor > 40)
-                throw new Error('A working indoor sensor is required for room temperature control.');
-            if (register.name === room.target && await this.readRegister(this.profile.registerByName[room.enabled]) !== true)
-                throw new Error('Room regulation is disabled. Adjust the heating curve instead.');
+    private selectionRevision = 0;
+    private selectionUpdate?: Promise<void>;
+
+    get savingSelection() { return !!this.selectionUpdate; }
+
+    // Repair must never queue a draft validated against an older device state.
+    // Startup work may wait because it recomputes from the current store.
+    private async withSelectionUpdate(work: () => Promise<void>, startup = false) {
+        while (this.selectionUpdate) {
+            if (!startup) throw new Error(this.homey.__('pair.setup.review_again'));
+            await this.selectionUpdate;
         }
-        const requirement = this.profile.writeRequirements?.[register.name];
-        if (requirement && !requirement.values.includes(Number(await this.readRegister(this.profile.registerByName[requirement.register]))))
-            throw new Error(inLanguage(requirement.message, this.homey.i18n.getLanguage()));
+        let release!: () => void;
+        this.selectionUpdate = new Promise(resolve => { release = resolve; });
+        try { await work(); }
+        finally {
+            this.selectionUpdate = undefined;
+            release();
+        }
+    }
+
+    async writeRegister(request: Register, value: unknown, source: 'tile' | 'flow' = 'tile'): Promise<void> {
         try {
-            const raw = this.toRegisterValue(register, value);
-            const canonical = this.fromRegisterValue(register, raw);
+            return await this.submitRegister(request, value, source);
+        } catch (error) {
+            throw asCommandError(error);
+        }
+    }
+
+    private async submitRegister(request: Register, value: unknown, source: 'tile' | 'flow') {
+        const register = requestedRegister(this.profile, this.role, request);
+        const indoorRevision = this.feed.version;
+        if (register.name === 'external_temperature.h5987_bt50' && !this.feed.manualAllowed(indoorRevision))
+            throw new Error('BT50 is managed by the automatic indoor sensor feed.');
+        const connection = this.connection;
+        if (!connection) throw new Error('Not connected to the heat pump');
+        const generation = connection.sessionGeneration();
+        const revision = this.selectionRevision;
+        const address = resolvedAddress(register, this.getSelection());
+        const valid = () => !this.savingSelection && !editingPump(this.host())
+            && this.connection === connection && this.selectionRevision === revision
+            && connection.sessionGeneration() === generation && resolvedAddress(register, this.getSelection()) === address
+            && (register.name !== 'external_temperature.h5987_bt50' || this.feed.manualAllowed(indoorRevision));
+        const command = () => this.executeWrite(connection, register, value, address, valid);
+        await connection.runCommand(command, {source, setting: register.name, address});
+    }
+
+    private async executeWrite(connection: PumpConnection, register: Register, value: unknown,
+                               address: number, valid: () => boolean) {
+        if (!valid()) throw new CommandError('superseded', 'Device configuration changed before write');
+        const read = (input: Register) => this.readRegister(input);
+        await checkRequirements(this.profile, register, value, read,
+            message => inLanguage(message, this.homey.i18n.getLanguage()));
+        try {
             for (const mirror of mirrorsForRole(this.profile, this.role)) {
-                if (mirror.register !== register.name || !mirror.writable)
+                if (mirror.register !== register.name || !mirror.writable || !mirror.validate)
                     continue;
-                const problem = mirror.validate?.(value, (name) => this.getCapabilityValue(name));
+                if (typeof value !== 'number' || !Number.isFinite(value))
+                    throw new Error('Expected a numeric setpoint');
+                const problem = mirror.validate(value, name => this.getCapabilityValue(name));
                 if (problem)
                     throw new Error(inLanguage(problem, this.homey.i18n.getLanguage()));
             }
-            const address = resolvedAddress(register, this.getSelection());
-            await this.connection.writeRegisterValue({...register, address}, raw);
-            if (!register.writeOnly) {
-                // Verify on the write lane, so confirmation cannot sit behind a full poll.
-                let confirmed = false;
-                for (let attempt = 0; attempt < 3; attempt++) {
-                    const actual = await this.readRegister(register);
-                    if (actual === canonical) {
-                        confirmed = true;
-                        break;
-                    }
-                    if (attempt < 2)
-                        await new Promise((resolve) => setTimeout(resolve, this.profile.writeReadbackIntervalMs ?? 100));
-                }
-                if (!confirmed)
-                    throw new Error('The pump did not confirm the requested value');
+            const receipt = await writeAndConfirm({...register, address}, value, {
+                valid, read,
+                decode: (r, raw) => this.fromRegisterValue(r, raw),
+                write: (r, raw, check) => connection.writeRegisterValue(r, raw, check),
+                wait: ms => connection.waitForReadback(ms)
+            }, this.profile.writeReadbackIntervalMs);
+            if (receipt.status === 'confirmed') {
+                const canonical = receipt.value;
                 this.recentWrites.set(register.name, {value: canonical, at: Date.now()});
-                await this.setValue(register, canonical);
-                await this.applyClearOnDisable(register, canonical);
+                // A failed Homey update cannot undo a confirmed pump write.
+                // Report it locally and let the next poll refresh the capability.
+                await this.setValue(register, canonical).catch(this.error);
+                await this.applyClearOnDisable(connection, register, canonical, valid);
             }
-        } catch (error: any) {
-            // Surface a clear, user-facing message instead of failing silently.
-            throw new Error(`Could not set "${this.registerTitle(register)}": ${error?.message ?? error}`);
+            return receipt;
+        } catch (error) {
+            const failure = asCommandError(error);
+            throw new CommandError(failure.status, `Could not set "${this.registerTitle(register)}": ${failure.message}`);
         }
     }
 
@@ -458,7 +427,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     // once Homey has already cut the function off. Cheap to call unconditionally from every
     // writable register's listener; only ever does anything for a bool register turned off that
     // the profile actually names.
-    private async applyClearOnDisable(register: Register, value: any) {
+    private async applyClearOnDisable(connection: PumpConnection, register: Register, value: any, valid: () => boolean) {
         if (!register.bool || value !== false)
             return;
         for (const rule of this.profile.role.clearOnDisable ?? []) {
@@ -471,7 +440,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
                 if (this.getCapabilityValue(target.name) === false)
                     continue; // already off — nothing to clear
                 this.log(`${register.name} disabled — also clearing ${target.name}`);
-                await this.writeRegister(target, false)
+                await this.executeWrite(connection, target, false, resolvedAddress(target, this.getSelection()), valid)
                     .catch((error) => this.error(`Failed to clear ${target.name} after disabling ${register.name}`, error));
             }
         }
@@ -679,8 +648,8 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             if (!differs)
                 return;
         }
-        await this.setCapabilityOptions(name, option)
-            .catch((error) => this.log(`Could not set options for ${name} — ${error?.message ?? error}`));
+        // syncCapabilities records each failure so Repair can report partial success.
+        await this.setCapabilityOptions(name, option);
     }
 
     // Per-instance options for the non-register energy/COP capabilities (same capability id,
@@ -690,58 +659,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             ?? extraCapabilityOptions(this.role, name, this.profile);
     }
 
-    // ---- Rolling 30-day COP -------------------------------------------------------------
-    private static readonly COP_WINDOW_MS = 30 * 24 * 3600 * 1000;
-    private static readonly COP_SNAPSHOT_MS = 6 * 3600 * 1000;
-    private copProduced: number | null = null;
-    private copUsed: number | null = null;
-
-    // ---- Keeping the COP's two halves over the same span ---------------------------------
-    // A function's COP divides delivered energy by electricity used. Those came from sources
-    // that measure different spans of time: the produced counter is the pump's own and runs
-    // whether or not we are watching, while `cumulativeEnergy` only advances when the app is
-    // running AND a power source reads. Divide one by the other and the ratio is inflated by
-    // however long the pump ran unobserved.
-    //
-    // That is not theoretical. On a pump with no register 2166 the allocator measured nothing
-    // at all until the 2305 fallback shipped, so weeks of produced energy met hours of measured
-    // consumption: 40 kWh / 2.64 kWh = 15.15, reported as a hot water "COP" of 14.96. Cooling
-    // came out at 10.17 the same way.
-    //
-    // So the numerator gets its own accumulator that only advances on polls where the allocator
-    // could measure — the same condition the denominator already obeys. `lastProducedSeen`
-    // resets whenever measurement stops (including app restart, since it starts null), which is
-    // what keeps energy accrued during a blind stretch from ever being counted.
-    //
-    // Main is deliberately untouched: it divides 3821 by 3823, two pump counters that advance
-    // together, and that symmetry is exactly what the function roles lack.
-    private copProducedAccum = 0;
-    private persistedProducedAccum = 0;
-    private lastProducedSeen: number | null = null;
-    private lastProducedAddress?: number;
-    private allocationLive = false;
-
-    // --- Hot water available, in litres -------------------------------------------------
-    //
-    // Two cached sensor readings, the top sensor's plateau since the last run, and the tank the
-    // user picked. That is the entire state: an earlier
-    // design also watched the pump's delivered-energy counter across charge cycles to measure the
-    // tank and how it divides between the sensors, and neither survived contact with hardware — see
-    // lib/hotwater.ts and docs/hot-water-estimate.md.
-    private tankTopC: number | null = null;
-    private tankLowerC: number | null = null;
-    // BT7 since the last hot water run, for the ramp to empty (lib/hotwater.ts).
-    private topPlateau = new TopPlateau();
-    private lastPublishedLitres: number | null = null;
-    // Hot water runs and the day's range of the litres figure, for the daily log line that lets a
-    // diagnostic report calibrate the estimate for another tank (lib/hotwater-runs.ts). Memory
-    // only: the day so far is logged when the app stops, and the first line after a start says it
-    // covers only the hours since.
-    private hotwaterRuns = new HotwaterRunRecorder();
-    private hotwaterDay: {runs: HotwaterRun[]; shownMinL: number | null; shownMaxL: number | null;
-        sinceAt: number | null} = {runs: [], shownMinL: null, shownMaxL: null, sinceAt: Date.now()};
-
-    // Range-checked here as well as in the driver's cleanSelection(), because the two arrive by
+    // Range-checked here as well as in the setup resolver, because the two arrive by
     // different routes: repair goes through the driver, but pairing writes the store value
     // client-side via Homey.createDevice() and never passes through a server-side validator.
     private tankConfig(): {tankId: string; litres: number | null; inletC: number} {
@@ -763,9 +681,6 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     }
 
     // --- the cold-water inlet, observed rather than asked for ---------------------------
-    private coldDay: number | null = null;
-    private coldDayMin: number | null = null;
-
     private coldSamples(): ColdSample[] {
         const stored = this.getStoreValue('coldSamples');
         return Array.isArray(stored)
@@ -777,27 +692,8 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         return learnedInletC(this.coldSamples(), dayNumber(Date.now()));
     }
 
-    // Track the day's low-water mark on the lower tank sensor, and roll it into the window when
-    // the day turns. Persisted once a day rather than per poll: this is a flash write, and the
-    // figure it feeds moves over weeks.
-    private noteColdWater(value: number) {
-        const today = dayNumber(Date.now());
-        if (this.coldDay === null) {
-            this.coldDay = today;
-            this.coldDayMin = value;
-            return;
-        }
-        if (today === this.coldDay) {
-            if (this.coldDayMin === null || value < this.coldDayMin)
-                this.coldDayMin = value;
-            return;
-        }
-        const finished = {day: this.coldDay, minC: this.coldDayMin ?? value};
-        this.coldDay = today;
-        this.coldDayMin = value;
-        const kept = [...this.coldSamples().filter((s) => s.day !== finished.day), finished]
-            .filter((s) => today - s.day < COLD_WINDOW_DAYS)
-            .sort((a, b) => a.day - b.day);
+    private finishColdDay(finished: ColdSample, today: number) {
+        const kept = keepColdSamples(this.coldSamples(), finished, today);
         this.setStoreValue('coldSamples', kept).catch(this.error);
         this.logHotwaterDay();
         this.debug(`Hot water: cold-water inlet estimated at ${learnedInletC(kept, today) ?? '?'} °C `
@@ -831,17 +727,27 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     // that missed this round still shows its last value, and a ratio of readings from different
     // minutes is not the unit's efficiency. Read from the poll's own values, not the capabilities,
     // which are still being written when the poll completes.
-    private updateHeatRecovery(readNames: Set<string>) {
+    private recovery?: {value: number; at: number};
+
+    currentRecovery(): number | undefined {
+        if (this.hasCapability(HEAT_RECOVERY_CAPABILITY) && this.recovery && performance.now() - this.recovery.at <= 2 * this.pollSeconds() * 1000)
+            return this.recovery.value;
+        return undefined;
+    }
+
+    private updateHeatRecovery(poll: PumpObservation) {
+        this.recovery = undefined;
         if (!this.hasCapability(HEAT_RECOVERY_CAPABILITY))
             return;
         const sources = heatRecoverySources(this.profile);
-        if (!sources.length || !sources.every((name) => readNames.has(name)))
+        if (!sources.length || !sources.every((name) => poll.has(name)))
             return;
         const [extract, supply, outdoor] = sources.map((name) => {
-            const raw = this.connection?.lastRawFor(name);
+            const raw = poll.raw(name);
             return raw === undefined ? null : toNumericValue(this.profile.registerByName[name], raw);
         });
         const efficiency = heatRecoveryEfficiency(extract, supply, outdoor);
+        if (efficiency !== null) this.recovery = {value: efficiency, at: performance.now()};
         if (efficiency !== this.getCapabilityValue(HEAT_RECOVERY_CAPABILITY))
             this.setCapabilityValue(HEAT_RECOVERY_CAPABILITY, efficiency).catch(this.error);
     }
@@ -850,23 +756,10 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         if (!this.hasCapability(HOTWATER_VOLUME_CAPABILITY))
             return;
         const {litres, inletC} = this.tankConfig();
-        if (litres === null || this.tankTopC === null || this.tankLowerC === null) {
-            this.lastPublishedLitres = null;
-            this.setCapabilityValue(HOTWATER_VOLUME_CAPABILITY, null).catch(this.error);
-            return;
-        }
-        const available = usableLitres(litres, this.tankTopC, this.tankLowerC, inletC, this.topPlateau.get());
-        if (available === null)
-            return;
-        const rounded = Math.round(available * 10) / 10;
-        const previous = this.lastPublishedLitres;
-        this.lastPublishedLitres = rounded;
-        this.setCapabilityValue(HOTWATER_VOLUME_CAPABILITY, rounded).catch(this.error);
-        const day = this.hotwaterDay;
-        day.shownMinL = day.shownMinL === null ? rounded : Math.min(day.shownMinL, rounded);
-        day.shownMaxL = day.shownMaxL === null ? rounded : Math.max(day.shownMaxL, rounded);
-        if (previous !== null && rounded < previous)
-            this.fireHotwaterDropped(previous, rounded);
+        const {previous, current} = this.tank.volume(litres, inletC);
+        this.setCapabilityValue(HOTWATER_VOLUME_CAPABILITY, current).catch(this.error);
+        if (previous !== null && current !== null && current < previous)
+            this.fireHotwaterDropped(previous, current);
     }
 
     // First run on a version that has the accumulator: the stored copSamples pair an absolute
@@ -875,13 +768,8 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     // better than continuing to publish a number we know to be wrong.
     private async loadCopAccumulator() {
         const stored = this.getStoreValue('copProducedAccum');
-        if (typeof stored === 'number') {
-            this.copProducedAccum = stored;
-            this.persistedProducedAccum = stored;
-            return;
-        }
-        this.copProducedAccum = 0;
-        this.persistedProducedAccum = 0;
+        this.cop.restoreProduction(typeof stored === 'number' ? stored : 0);
+        if (typeof stored === 'number') return;
         await this.setStoreValue('copProducedAccum', 0).catch(this.error);
         if ((this.getStoreValue('copSamples') ?? []).length) {
             this.log('Discarding COP history: it was measured against the pump\'s own counter, '
@@ -897,33 +785,22 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         return functionRoles.includes(this.role) ? FUNCTION_COP_CAPABILITY : null;
     }
 
-    private updateRollingCop() {
+    private resetCop() {
         const capability = this.copCapability();
-        if (!capability || !this.hasCapability(capability))
-            return;
-        if (this.copProduced === null || this.copUsed === null)
-            return;
-        const now = Date.now();
-        const samples: {t: number; p: number; u: number}[] = this.getStoreValue('copSamples') ?? [];
-        const last = samples[samples.length - 1];
-        let changed = false;
-        if (!last || now - last.t >= NibePumpDevice.COP_SNAPSHOT_MS) {
-            samples.push({t: now, p: this.copProduced, u: this.copUsed});
-            changed = true;
-        }
-        while (samples.length > 2 && now - samples[1].t > NibePumpDevice.COP_WINDOW_MS) {
-            samples.shift();
-            changed = true;
-        }
-        if (changed)
-            this.setStoreValue('copSamples', samples).catch(this.error);
-        const reference = samples.find((s) => now - s.t <= NibePumpDevice.COP_WINDOW_MS) ?? samples[0];
-        const producedDelta = this.copProduced - reference.p;
-        const usedDelta = this.copUsed - reference.u;
-        if (usedDelta > 0.1) {
-            const cop = Math.round((producedDelta / usedDelta) * 100) / 100;
-            this.setCapabilityValue(capability, cop).catch(this.error);
-        }
+        if (capability && this.hasCapability(capability))
+            this.setCapabilityValue(capability, null).catch(this.error);
+        this.cop.resetHistory();
+        this.setStoreValue('copSamples', []).catch(this.error);
+    }
+
+    private updateRollingCop(at: number) {
+        const capability = this.copCapability();
+        if (!capability || !this.hasCapability(capability)) return;
+        const result = this.cop.estimate(at, () => this.getStoreValue('copSamples') ?? []);
+        if (!result) return;
+        if (result.save) this.setStoreValue('copSamples', result.save).catch(this.error);
+        if (result.value !== this.getCapabilityValue(capability))
+            this.setCapabilityValue(capability, result.value).catch(this.error);
     }
 
     private applyBaseline(register: Register, value: number): number {
@@ -987,20 +864,38 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
                 if (typeof value === 'number') await this.setCapabilityValue('target_temperature', value);
             }
         }
+        this.temperatureOptionsPending = failed.includes('measure_temperature');
         return failed;
     }
 
-    async applySelection(selection: Selection) {
+    private async saveSelection(selection: Selection) {
+        this.selectionRevision++;
+        this.recovery = undefined;
+        try {
+            await this.setStoreValue('selection', selection);
+        } finally {
+            this.connection?.selectionChanged();
+        }
+    }
+
+    async applySelection(selection: Selection, discardPending = false) {
+        await this.withSelectionUpdate(async () => {
+            await this.applySelectionChanges(selection);
+            if (discardPending) await this.discardPendingIndoor();
+        });
+    }
+
+    private async applySelectionChanges(selection: Selection) {
         this.log("Applying selection", JSON.stringify(selection));
         this.selectionAppliedAt = Date.now();
-        await this.setStoreValue('selection', selection);
+        await this.saveSelection(selection);
         // The owner has now chosen moved groups here themselves; no handover may overwrite that.
         for (const move of movedGroups)
             if (this.role === move.to && selection.groups?.[move.group] !== undefined)
                 await this.setStoreValue(`moved.${move.group}`, 'set');
         const failed = await this.syncCapabilities();
         if (this.hasCapability(METER_CAPABILITY))
-            await this.setCapabilityValue(METER_CAPABILITY, this.cumulativeEnergy).catch(this.error);
+            await this.setCapabilityValue(METER_CAPABILITY, this.meter.kwh).catch(this.error);
         // A repair can change the tank, and everything downstream of it is now stale: the litres
         // and the settings labels. Without this the capability appeared and published correctly
         // while the settings still read "Pick your tank in Repair" — exactly the sort of
@@ -1010,9 +905,8 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             this.updateHotwaterVolume();
         }
         if (failed.length)
-            throw new Error(`${failed.length} capability/capabilities could not be applied: `
-                + `${failed.join(', ')}. The selection was saved — try Repair again, and if it `
-                + 'keeps failing please report it with the app logs.');
+            throw Object.assign(new Error('Selection saved. Failed to apply: ' + failed.join(', ')),
+                {failedCapabilities: failed});
     }
 
     // Which zone the thermostat writes, once per start and un-gated: a thermostat on a zone that
@@ -1034,11 +928,11 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     }
 
     async onInit() {
+        await recoverPumpEdit(this);
         this.role = roleOf(this.getData());
         // Before anything reads the selection: carry it across any register this model has
         // renamed, so an upgraded device keeps its overrides and its resolved addresses.
-        await this.migrateRenamedRegisters();
-        await this.fillTankVolume();
+        await this.restoreSetup();
         await this.migrateMovedGroups().catch(this.error);
         if (this.role === 'heating')
             await this.dropMovedRoomSensors().catch(this.error);
@@ -1055,25 +949,18 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             await this.setEnergy({meterPowerExportedCapability: SOLAR_METER_CAPABILITY}).catch(this.error);
 
         if (functionRoles.includes(this.role) || this.role === 'main') {
-            this.cumulativeEnergy = this.getSettings().cumulativeEnergy || 0;
-            this.persistedCumulativeEnergy = this.cumulativeEnergy;
+            this.meter.restore(this.getSettings().cumulativeEnergy || 0);
             // Tidy a total stored before it was rounded. persistCumulativeEnergy() only writes
             // once the figure has moved 0.01 kWh, so an idle device would otherwise keep showing
             // the full float for as long as it stays idle. Guarded, so this is a no-op after the
             // first start rather than a flash write on every one.
-            const tidy = Math.round(this.cumulativeEnergy * 1000) / 1000;
-            if (tidy !== this.cumulativeEnergy)
+            const tidy = Math.round(this.meter.kwh * 1000) / 1000;
+            if (tidy !== this.meter.kwh)
                 await this.setSettings({cumulativeEnergy: tidy}).catch(this.error);
         }
-        if (functionRoles.includes(this.role)) {
-            this.copUsed = this.cumulativeEnergy;
+        if (functionRoles.includes(this.role))
             await this.loadCopAccumulator();
-        }
-        // Restore the measured tank. The cycles themselves are persisted, so a restart costs the
-        // estimate nothing — unlike the COP numerator, which deliberately cannot carry across one.
-        // The distinction is that a cycle is a completed, self-contained measurement, whereas the
-        // COP accumulator is an open integral against a counter that keeps running while the app
-        // is down.
+        // Restore the tank settings. The first accepted poll supplies both temperatures.
         if (this.role === 'hotwater' && this.profile.hotwaterTank)
             this.publishTankState();
         // Re-render the alarm line from the stored log. It is otherwise written only when a NEW
@@ -1094,13 +981,15 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         try {
             // Failures are already logged by syncCapabilities(); at init there is no user
             // waiting on an answer, so unlike applySelection() this does not escalate them.
-            await this.syncCapabilities();
-            this.capabilitiesSynced = true;
+            await this.withSelectionUpdate(async () => {
+                await this.syncCapabilities();
+                this.capabilitiesSynced = true;
+            }, true);
             this.debug(`Device capabilities synced:${this.getCapabilities().length} — `
                 + this.getCapabilities().join(', '));
 
             if (this.hasCapability(METER_CAPABILITY))
-                await this.setCapabilityValue(METER_CAPABILITY, this.cumulativeEnergy).catch(this.error);
+                await this.setCapabilityValue(METER_CAPABILITY, this.meter.kwh).catch(this.error);
 
             for (const register of roleRegisters(this.profile, this.role)) {
                 if (register.direction === Dir.Out && !register.noAction) {
@@ -1156,21 +1045,14 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
                 logCaptureSummary(retained, (line) => this.log(line));
             }
         }
-        this.connection = PumpConnection.get(this.host(), this.profile, this.transport());
-        this.connection.attach(this);
-        if (this.role === 'heating') {
-            this.indoorStopped = false;
-            if (this.getStoreValue('indoorSensors')?.state === 'active') {
-                const owner = NibePumpDevice.indoorOwners.get(this.host());
-                if (owner && owner !== this) {
-                    this.indoorStopped = true;
-                    await this.setWarning('Another Heating device already supplies this pump.');
-                } else NibePumpDevice.indoorOwners.set(this.host(), this);
-            }
-            this.scheduleIndoor();
-            if (this.getStoreValue('indoorSensors')?.state === 'pending')
-                await this.setWarning('Finish your Homey sensor setup in Heating → Repair.');
+        const connection = PumpConnection.get(this.host(), this.profile, this.transport());
+        this.connection = connection;
+        try { connection.attach(this); }
+        catch (error) {
+            this.connection = null;
+            throw error;
         }
+        if (this.role === 'heating') await this.feed.start();
     }
 
     // ---- PumpSubscriber ----
@@ -1214,57 +1096,34 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         }, {priority: to, previous: from}).catch(this.error);
     }
 
-    // Cache whichever of the two tank sensors this was, and republish. They arrive on separate
-    // calls. Cache both and compute the estimate only when the poll is complete.
-    private noteTankReading(register: Register, value: number | null) {
-        const tank = this.profile.hotwaterTank;
-        if (this.role !== 'hotwater' || !tank)
-            return;
-        if (register.name === tank.topRegister) {
-            this.tankTopC = value;
-        } else if (register.name === tank.lowerRegister) {
-            this.tankLowerC = value;
-            if (value !== null) this.noteColdWater(value);
-        }
-    }
-
-    // One poll into the run recorder. Skipped when the priority did not read: without it a pause
-    // in the readings would look like the end of a run.
-    private hotwaterHeating(readNames: Set<string>): boolean | undefined {
+    // Missing priority leaves the run open. Treating it as idle would
+    // manufacture a stop whenever the priority register misses a poll.
+    private hotwaterHeating(poll: PumpObservation): boolean | undefined {
         const priority = this.profile.role.priorityRegisterName;
-        const raw = priority && readNames.has(priority) ? this.connection?.lastRawFor(priority) : undefined;
+        const raw = priority ? poll.raw(priority) : undefined;
         return raw === undefined ? undefined : this.profile.role.priorityToRole[raw] === 'hotwater';
     }
 
-    private recordHotwaterRun(readNames: Set<string>) {
-        const running = this.hotwaterHeating(readNames);
-        if (running === undefined)
-            return;
-        const counterName = this.profile.role.producedRegisterForRole.hotwater;
-        const counterRaw = counterName && readNames.has(counterName)
-            ? this.connection?.lastRawFor(counterName) : undefined;
-        const counterKwh = counterRaw === undefined
-            ? undefined : toNumericValue(this.profile.registerByName[counterName!], counterRaw);
-        const run = this.hotwaterRuns.feed({
-            at: Date.now(),
-            running,
-            topC: this.tankTopC,
-            lowerC: this.tankLowerC,
-            counterKwh: counterKwh ?? null,
-            litresShown: this.lastPublishedLitres
-        });
-        if (run)
-            this.hotwaterDay.runs.push(run);
+    private observeTank(poll: PumpObservation) {
+        const tank = this.profile.hotwaterTank;
+        if (!tank || this.role !== 'hotwater') return;
+        const reading = (name?: string) => {
+            if (!name) return null;
+            const raw = poll.raw(name);
+            return raw === undefined ? null : toNumericValue(this.profile.registerByName[name], raw) ?? null;
+        };
+        const heating = this.hotwaterHeating(poll);
+        const finished = this.tank.temperatures(poll.completedAt,
+            reading(tank.topRegister), reading(tank.lowerRegister), heating);
+        if (finished) this.finishColdDay(finished, dayNumber(poll.completedAt));
+        this.updateHotwaterVolume();
+        this.tank.record(poll.completedAt, heating, reading(this.profile.role.producedRegisterForRole.hotwater));
     }
 
-    // Once a day, when the day turns (see noteColdWater), and when the app stops, so a restart
-    // does not lose the day so far. Silent on a pump with no tank set up.
     private logHotwaterDay(title?: string) {
-        const day = this.hotwaterDay;
-        this.hotwaterDay = {runs: [], shownMinL: null, shownMaxL: null, sinceAt: null};
+        const day = this.tank.closeDay();
         const {tankId, litres, inletC} = this.tankConfig();
-        if (litres === null)
-            return;
+        if (litres === null) return;
         this.log(formatHotwaterDay({tankId, litres, inletC, ...day}, this.homey.clock.getTimezone(), title));
     }
 
@@ -1287,20 +1146,24 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             // A reply from before Repair may still be in flight.
             if (canonical && register.address !== resolvedAddress(canonical, this.getSelection())) return;
             if (register.name === this.profile.role.producedRegisterForRole[this.role]) {
-                if (this.lastProducedAddress !== register.address) {
-                    this.lastProducedSeen = null;
+                if (this.cop.productionAddress !== register.address) {
+                    const previous = this.cop.productionAddress ?? this.getStoreValue('copSource');
+                    if (previous != null && previous !== register.address) this.resetCop();
+                    this.setStoreValue('copSource', register.address).catch(this.error);
+                    this.cop.selectSource(register.address);
                     this.resetDeliveredCheck();
                 }
-                this.lastProducedAddress = register.address;
             }
         }
         const rawValue = this.fromRegisterValue(register, raw);
+        // Missing evidence never changes a confirmed alarm, boolean or enum.
+        if (rawValue === null) return;
 
         // The alarm register carries a bare fault code. Its capability is the *text*
         // (alarm_text_NIBE), and it also drives the derived alarm_generic flag and the alarm
         // log — so updateAlarm owns the capability value; don't write the raw number over it.
         if (this.profile.alarm && register.name === this.profile.alarm.registerName) {
-            this.updateAlarm(typeof rawValue === 'number' ? rawValue : 0);
+            if (typeof rawValue === 'number') this.updateAlarm(rawValue);
             return;
         }
 
@@ -1310,60 +1173,42 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
         this.setValue(register, value).catch(this.error);
 
         const rawScaled = typeof rawValue === 'number' ? rawValue : null;
-        this.noteTankReading(register, rawScaled);
         const {totalProductionRegister, totalConsumptionRegister, producedRegisterForRole} = this.profile.role;
         if (this.role === 'main') {
-            if (register.name === totalProductionRegister) {
-                this.copProduced = rawScaled;
-            } else if (register.name === totalConsumptionRegister) {
-                this.copUsed = rawScaled;
-            }
+            if (register.name === totalProductionRegister && this.cop.mainCounter('produced', rawScaled))
+                this.resetCop();
+            if (register.name === totalConsumptionRegister && this.cop.mainCounter('used', rawScaled))
+                this.resetCop();
         } else if (register.name === producedRegisterForRole[this.role]) {
             this.noteDeliveredCounter(rawScaled);
-            // Advance the numerator only across intervals the allocator could measure, so it
-            // covers the same span as `cumulativeEnergy`. A negative step (counter reset) is
-            // ignored rather than propagated.
-            if (rawScaled === null) this.lastProducedSeen = null;
-            if (rawScaled !== null) {
-                if (this.allocationLive && this.lastProducedSeen !== null) {
-                    this.copProducedAccum += Math.max(0, rawScaled - this.lastProducedSeen);
-                    // Persist in 0.01 kWh steps rather than every poll: an ungraceful restart
-                    // then loses at most that much, which moves the COP by nothing.
-                    if (this.copProducedAccum - this.persistedProducedAccum >= 0.01) {
-                        this.persistedProducedAccum = this.copProducedAccum;
-                        this.setStoreValue('copProducedAccum', this.copProducedAccum).catch(this.error);
-                    }
-                }
-                this.lastProducedSeen = rawScaled;
-            }
-            this.copProduced = this.copProducedAccum;
+            if (this.cop.functionCounter(rawScaled)) this.resetCop();
+            if (this.cop.needsSave()) this.persistProduction();
         }
     }
 
     // Reflect the pump's alarm number as a native alarm flag + a human-readable description,
     // and fire the "alarm occurred" trigger when a *new* alarm appears (code 0 = cleared).
     private updateAlarm(code: number) {
-        if (code === this.lastAlarmCode)
-            return;
-        const previous = this.lastAlarmCode;
-        this.lastAlarmCode = code;
+        const change = this.alarms.observe(code);
+        if (!change) return;
+        const {previous, active, raised} = change;
         const series = this.profile.alarm!.series;
         const description = alarmDescription(series, code, this.homey.i18n.getLanguage());
         this.log(`Alarm ${previous ?? '?'} -> ${code}: ${description}`);
         if (this.hasCapability(ALARM_ACTIVE_CAPABILITY))
-            this.setCapabilityValue(ALARM_ACTIVE_CAPABILITY, code !== 0).catch(this.error);
+            this.setCapabilityValue(ALARM_ACTIVE_CAPABILITY, active).catch(this.error);
         if (this.hasCapability(ALARM_TEXT_CAPABILITY))
             this.setCapabilityValue(ALARM_TEXT_CAPABILITY, description).catch(this.error);
         // Only fire on a real alarm, not on the initial read or when one clears. `previous`
         // is undefined on the first poll after start — don't re-announce a standing alarm.
-        if (code !== 0 && previous !== undefined) {
+        if (raised) {
             // The code, not the description: the code is the model's own identifier and is what
             // makes "which alarms actually occur in the wild" answerable across languages.
             track('Raised Alarm', {code});
             this.alarmTrigger.trigger(this, {code, description}, {}).catch(this.error);
         }
         // Record every alarm (including one already standing at startup) in the log.
-        if (code !== 0)
+        if (active)
             this.appendAlarmLog(code, description, alarmAdvice(series, code)).catch(this.error);
     }
 
@@ -1371,49 +1216,39 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     // "Alarm log" setting. This is the app's own record — the pump's Modbus interface exposes
     // only the *current* alarm number, not its internal alarm history — so it covers the time
     // the app has been running.
-    private static readonly ALARM_LOG_MAX = 20;
+    private alarmWrite?: Promise<void>;
 
-    private async appendAlarmLog(code: number, description: string, advice?: string) {
-        const log: {t: number; code: number; text: string}[] = this.getStoreValue('alarmLog') ?? [];
-        log.unshift({t: Date.now(), code, text: description});
-        log.length = Math.min(log.length, NibePumpDevice.ALARM_LOG_MAX);
+    private async appendAlarmLog(code: number, text: string, advice?: string) {
+        const entry = {t: Date.now(), code, text};
+        const host = this.host();
+        const device = this.getName();
+        // A second fault can arrive while Homey is still saving the previous
+        // one. Keep the device history, sibling labels and app history in order.
+        const save = () => this.saveAlarm(entry, host, device, advice);
+        const pending = this.alarmWrite ? this.alarmWrite.then(save, save) : save();
+        this.alarmWrite = pending;
+        return pending;
+    }
+
+    private async saveAlarm(entry: AlarmRecord, host: string, name: string, advice?: string) {
+        const log = prependAlarm<AlarmRecord>(this.getStoreValue('alarmLog') ?? [], entry, 'device');
         await this.setStoreValue('alarmLog', log).catch(this.error);
         // Device settings can only render a flat label, so they show just the newest alarm as
         // an at-a-glance line; the full history with NIBE's cause/action lives in the app's own
         // settings page (the label's hint points there). Homey renders the driver's settings
         // form on every device of this driver, so mirror it onto all devices of this pump —
         // the alarm is pump-wide and should read the same wherever you open it.
-        const latest = this.renderAlarmLine(log[0]);
+        const latest = this.renderAlarmLine(entry);
         for (const device of this.driver.getDevices() as any[])
-            if (device.getSettings?.().address === this.host())
+            if (device.getSettings?.().address === host)
                 await device.setSettings({alarm_log: latest}).catch(this.error);
-        await this.publishAlarmHistory(code, description, advice);
-    }
-
-    // The app-level alarm history behind the "Alarms" app settings page. Device settings can
-    // only render a flat label, so the richer view (per-alarm cause and suggested action) lives
-    // in the app's own settings page and reads this list. Kept in app settings rather than
-    // fetched from the devices so the page needs no app API.
-    private static readonly ALARM_HISTORY_MAX = 50;
-
-    private async publishAlarmHistory(code: number, description: string, advice?: string) {
-        const key = 'alarmHistory';
-        const history: any[] = this.homey.settings.get(key) ?? [];
-        history.unshift({
-            t: Date.now(),
-            code,
-            text: description,
-            advice: advice ?? null,
-            device: this.getName(),
-            host: this.host(),
-            source: ALARM_SOURCE_URL
-        });
-        history.length = Math.min(history.length, NibePumpDevice.ALARM_HISTORY_MAX);
-        this.homey.settings.set(key, history);
+        const full = {...entry, advice: advice ?? null, device: name, host, source: ALARM_SOURCE_URL};
+        const history = prependAlarm(this.homey.settings.get('alarmHistory') ?? [], full, 'app');
+        this.homey.settings.set('alarmHistory', history);
     }
 
     private republishAlarmLine() {
-        const log: {t: number; code: number; text: string}[] = this.getStoreValue('alarmLog') ?? [];
+        const log: AlarmRecord[] = this.getStoreValue('alarmLog') ?? [];
         if (!log.length)
             return;
         const latest = this.renderAlarmLine(log[0]);
@@ -1423,7 +1258,7 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
                 device.setSettings({alarm_log: latest}).catch(this.error);
     }
 
-    private renderAlarmLine(entry?: {t: number; code: number; text: string}): string {
+    private renderAlarmLine(entry?: AlarmRecord): string {
         if (!entry)
             return '';
         // sv-SE renders as "2026-07-24 11:26" — unambiguous and sorts naturally.
@@ -1546,25 +1381,22 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     }
 
     onConnectionDown(problem: ConnectionProblem) {
-        this.onEnergyUnavailable();
+        this.recovery = undefined;
+        this.cop.disconnect();
         this.resetDeliveredCheck();
-        this.tankTopC = null;
-        this.tankLowerC = null;
-        this.lastPublishedLitres = null;
-        this.copProduced = null;
-        this.copUsed = null;
+        this.tank.disconnect();
         // Say why on the tile. A bare greyed-out device is what turned "the router gave the pump
         // a new address" into a support mail.
         this.setUnavailable(this.homey.__(`connection.${problem}`, {host: this.host()})).catch(this.error);
     }
 
     // The connection has failed to reach the pump for minutes. The driver sweeps the subnet and
-    // moves this pump's devices if it finds it elsewhere. A host name is the user's own answer
+    // suggests a possible new address to the owner. A host name is the user's own answer
     // to changing addresses, so it is never replaced with a number.
-    async searchForPump(): Promise<void> {
+    async searchForPump(stillMissing: () => boolean): Promise<void> {
         if (!net.isIP(this.host()))
             return;
-        await (this.driver as any).relocatePump(this.host(), this.transport());
+        await (this.driver as any).relocatePump(this.host(), this.transport(), stillMissing);
     }
 
     // Every register answers 0xFFFF. The driver logs what is at this address and on the subnet.
@@ -1573,28 +1405,30 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     }
 
     // Point this device at another address. Called for every device of the pump by
-    // NibePumpDriver.movePump(), after its `address` setting has been written (or, for the
+    // applyPumpEdit(), after its `address` setting has been written (or, for the
     // device the user is editing, with the settings Homey is about to save).
     reconnectTo(host: string, from: string, settings?: {[key: string]: any}) {
-        if (NibePumpDevice.indoorOwners.get(from) === this) {
-            NibePumpDevice.indoorOwners.delete(from);
-            NibePumpDevice.indoorOwners.set(host, this);
-        }
+        this.feed.moved(from, host);
         this.connection?.detach(this);
         this.connection = PumpConnection.get(host, this.profile, this.transport(settings));
         this.connection.attach(this);
     }
 
-    onPollComplete(readNames: Set<string>) {
+    pumpIdentity(): string | undefined {
+        return this.getStoreValue('pumpId') || undefined;
+    }
+
+    onPollComplete(poll: PumpObservation) {
         if (this.dumpAfterPoll) {
             const reason = this.dumpAfterPoll;
             this.dumpAfterPoll = null;
             this.dumpRegisters(reason).catch(this.error);
         }
-        if (this.profile.roomThermostat && this.role === 'heating' && !this.thermostatSync) {
+        if (this.profile.roomThermostat && this.role === 'heating' && !this.thermostatSync && !this.savingSelection
+            && Object.values(this.profile.roomThermostat).every(name => poll.has(name))) {
             const active = roomThermostatActive(this.profile, (name) => {
-                if (!readNames.has(name)) return undefined;
-                const raw = this.connection?.lastRawFor(name);
+                if (!poll.has(name)) return undefined;
+                const raw = poll.raw(name);
                 return raw === undefined ? undefined : toNumericValue(this.profile.registerByName[name], raw);
             });
             if (active !== !!this.getSelection()?.roomThermostat) {
@@ -1602,36 +1436,28 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
                     .catch(this.error).finally(() => { this.thermostatSync = null; });
             }
         }
-        const tank = this.profile.hotwaterTank;
-        if (tank && this.role === 'hotwater') {
-            if (!readNames.has(tank.topRegister)) this.tankTopC = null;
-            if (!readNames.has(tank.lowerRegister)) this.tankLowerC = null;
-            this.topPlateau.feed(Date.now(), this.tankTopC, this.hotwaterHeating(readNames) ?? false);
-            this.updateHotwaterVolume();
-            this.recordHotwaterRun(readNames);
-        }
-        this.updateHeatRecovery(readNames);
+        this.observeTank(poll);
+        this.updateHeatRecovery(poll);
         const produced = this.profile.role.producedRegisterForRole[this.role];
-        if (produced && !readNames.has(produced)) this.lastProducedSeen = null;
+        if (produced && !poll.has(produced)) this.cop.productionGap();
         const required = this.role === 'main'
             ? [this.profile.role.totalProductionRegister, this.profile.role.totalConsumptionRegister]
             : [produced];
-        if (required.some((name) => !name || !readNames.has(name)) ||
-            (this.role !== 'main' && !this.allocationLive)) {
+        if (required.some((name) => !name || !poll.has(name)) ||
+            (this.role !== 'main' && !this.cop.measuring)) {
             const capability = this.copCapability();
             if (capability && this.hasCapability(capability))
                 this.setCapabilityValue(capability, null).catch(this.error);
             return;
         }
-        this.updateRollingCop();
+        this.updateRollingCop(poll.completedAt);
     }
 
     // No power source read this poll, so nothing could be measured. Drop the produced reference
     // so the energy the pump delivers during the blind stretch is never added to the COP
     // numerator — the denominator cannot see it either.
     onEnergyUnavailable() {
-        this.allocationLive = false;
-        this.lastProducedSeen = null;
+        this.cop.powerGap();
     }
 
     // ---- Measuring the allocator against the pump's own books ----------------------------
@@ -1712,6 +1538,11 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             + `${totals.log.toFixed(2)} kWh, counter ${totals.counter.toFixed(2)} kWh${ratio}.`);
     }
 
+    resetEnergyDiagnostics() {
+        this.bookedThisHour = 0;
+        this.resetDeliveredCheck();
+    }
+
     onEnergyLogHour(used: number | undefined, produced: number | undefined) {
         this.compareDelivered(produced);
         const booked = this.bookedThisHour;
@@ -1735,45 +1566,56 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     }
 
     onEnergy(deltaKwh: number, watts: number) {
-        this.allocationLive = true;
         if (deltaKwh) {
             // Record what the allocator credited, for the hourly comparison. The meter itself
             // is untouched — this is measurement, not correction.
-            this.bookedThisHour += deltaKwh;
-            this.cumulativeEnergy += deltaKwh;
+            if (this.debugEnabled()) this.bookedThisHour += deltaKwh;
+            this.meter.add(deltaKwh);
             if (this.hasCapability(METER_CAPABILITY))
-                this.setCapabilityValue(METER_CAPABILITY, this.cumulativeEnergy).catch(this.error);
+                this.setCapabilityValue(METER_CAPABILITY, this.meter.kwh).catch(this.error);
             this.persistCumulativeEnergy();
         }
         if (functionRoles.includes(this.role)) {
-            this.copUsed = this.cumulativeEnergy;
+            this.cop.allocate(this.meter.kwh);
         }
         if (this.hasCapability(ACTIVE_POWER_CAPABILITY))
             this.setCapabilityValue(ACTIVE_POWER_CAPABILITY, watts).catch(this.error);
     }
 
-    // Persist the meter in 0.01 kWh steps rather than on every poll, mirroring how
-    // `copProducedAccum` is stored. This used to write the setting whenever the allocator
-    // credited anything at all — i.e. every poll while the pump drew power, which at the
-    // default 10 s interval across four function devices is tens of thousands of flash writes
-    // a day, forever, on a Homey Pro. The capability itself still updates every poll, so
-    // nothing the user looks at moves any more slowly; only the durable copy is batched, and
-    // an ungraceful restart loses at most 0.01 kWh. onUninit() flushes, so an orderly restart
-    // or a repair loses nothing at all.
-    private persistedCumulativeEnergy = 0;
+    // Homey settings and store writes can outlive a poll. Serialize each
+    // series independently and mark a snapshot durable only after success.
+    private savingMeter?: Promise<void>;
+    private savingProduction?: Promise<void>;
 
-    private persistCumulativeEnergy(force = false) {
-        if (!force && Math.abs(this.cumulativeEnergy - this.persistedCumulativeEnergy) < 0.01)
-            return Promise.resolve();
-        // Rounded to milli-kWh on the way out. A settings number field renders the value exactly
-        // as stored — `decimals` is a capability option and is ignored here — so the raw
-        // accumulator showed as 99.39351378333367 in a box the user is invited to edit. The
-        // in-memory total keeps full precision; only the visible, editable copy is rounded, and
-        // reading it back at start-up costs at most half a milli-kWh.
-        const snapshot = this.cumulativeEnergy;
-        return this.setSettings({cumulativeEnergy: Math.round(snapshot * 1000) / 1000})
-            .then(() => { this.persistedCumulativeEnergy = snapshot; })
-            .catch(this.error);
+    private async persistCumulativeEnergy(force = false) {
+        if (force) await this.savingMeter;
+        if (this.savingMeter || !this.meter.needsSave(force)) return;
+        this.savingMeter = this.flushEnergy(this.meter, () => this.meter.kwh,
+            kwh => this.setSettings({cumulativeEnergy: Math.round(kwh * 1000) / 1000}))
+            .finally(() => { this.savingMeter = undefined; });
+        await this.savingMeter;
+    }
+
+    private async persistProduction(force = false) {
+        if (force) await this.savingProduction;
+        if (this.savingProduction || !this.cop.needsSave(force)) return;
+        this.savingProduction = this.flushEnergy(this.cop, () => this.cop.productionKwh,
+            kwh => this.setStoreValue('copProducedAccum', kwh))
+            .finally(() => { this.savingProduction = undefined; });
+        await this.savingProduction;
+    }
+
+    private async flushEnergy(series: EnergyMeter | CopState, current: () => number,
+                              save: (kwh: number) => Promise<unknown>) {
+        try {
+            do {
+                const kwh = current();
+                await save(kwh);
+                series.savedAt(kwh);
+            } while (series.needsSave());
+        } catch (error) {
+            this.error(error); // Keep the dirty value for the next poll or shutdown.
+        }
     }
 
     // ---- lifecycle ----
@@ -1790,19 +1632,24 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     async onSettings({oldSettings, newSettings, changedKeys}: {
         oldSettings: {[key: string]: any}, newSettings: {[key: string]: any}, changedKeys: string[]
     }) {
-        if (changedKeys.includes('cumulativeEnergy')) {
-            this.cumulativeEnergy = newSettings.cumulativeEnergy || 0;
-            // The user just set the durable copy by hand; don't let the next poll's debounce
-            // think it still owes a write of the old value.
-            this.persistedCumulativeEnergy = this.cumulativeEnergy;
-            if (this.hasCapability(METER_CAPABILITY))
-                this.setCapabilityValue(METER_CAPABILITY, this.cumulativeEnergy).catch(this.error);
+        const shared = ['address', 'port', 'unitId', 'addressMode', 'pollInterval'];
+        if (shared.some(k => changedKeys.includes(k))) {
+            await (this.driver as any).configurePump(this, oldSettings, newSettings, changedKeys);
+            if (changedKeys.includes('pollInterval'))
+                this.connection?.refreshPollInterval(newSettings.pollInterval);
+            if (!changedKeys.includes('address') && ['port', 'unitId', 'addressMode'].some(k => changedKeys.includes(k)))
+                this.connection?.applyTransport(this.transport(newSettings));
         }
-        if (changedKeys.includes('pollInterval')) {
-            const seconds = clampPollSeconds(newSettings.pollInterval);
-            this.log(`Poll interval set to ${seconds} s`);
-            this.syncPollIntervalToSiblings(seconds).catch(this.error);
-            this.connection?.refreshPollInterval();
+        if (changedKeys.includes('cumulativeEnergy')) {
+            // Finish a pending flush before Homey commits the manual edit.
+            await this.savingMeter;
+            this.meter.restore(newSettings.cumulativeEnergy || 0);
+            if (functionRoles.includes(this.role)) {
+                this.cop.editMeter(this.meter.kwh);
+                this.resetCop();
+            }
+            if (this.hasCapability(METER_CAPABILITY))
+                this.setCapabilityValue(METER_CAPABILITY, this.meter.kwh).catch(this.error);
         }
         if (changedKeys.includes('analyticsConsent')) {
             const consent = !!newSettings.analyticsConsent;
@@ -1834,46 +1681,6 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
             if (on)
                 this.dumpAfterPoll = 'debug logging enabled';
         }
-        if (changedKeys.includes('address')) {
-            const from = String(oldSettings.address);
-            // Not trimmed: Homey saves the value as typed, and siblings must match it exactly.
-            const to = String(newSettings.address ?? '');
-            if (!to.trim())
-                throw new Error(this.homey.__('pair.valid_ip_address'));
-            // Pump-wide, because the whole pump moves: the BT50 feed is owned by Heating, but
-            // editing Main's address moves Heating too.
-            const feeding = (this.driver.getDevices() as any[]).some((device) =>
-                (device === this || device.getSettings?.().address === from)
-                && device.getStoreValue?.('indoorSensors')?.state === 'active');
-            if (feeding)
-                throw new Error('Return to your NIBE sensor in Repair before changing the pump address.');
-            // An address and port edited in one save: siblings take the port first, or they
-            // would reconnect at the new address with the old one.
-            for (const key of ['port', 'unitId', 'addressMode'])
-                if (changedKeys.includes(key)) await this.syncToSiblings(key, newSettings[key]);
-            this.log(`Address changed from ${from} to ${to}, moving the pump's devices`);
-            // One edit moves every device of the pump. Doing only this one left the pump's other
-            // devices on the old address, each needing the same edit by hand.
-            await (this.driver as any).movePump(from, to, this, newSettings);
-        } else if (changedKeys.includes('port') || changedKeys.includes('unitId') || changedKeys.includes('addressMode')) {
-            this.log(`Transport changed (port/unit), reconnecting`);
-            const transport = this.transport(newSettings);
-            for (const key of ['port', 'unitId', 'addressMode']) {
-                if (changedKeys.includes(key)) await this.syncToSiblings(key, newSettings[key]);
-            }
-            this.connection?.applyTransport(transport);
-        }
-    }
-
-    private async syncPollIntervalToSiblings(seconds: number) {
-        const host = this.host();
-        for (const device of this.driver.getDevices() as any[]) {
-            if (device === this || device.getSettings?.().address !== host)
-                continue;
-            if (clampPollSeconds(device.getSettings().pollInterval) === seconds)
-                continue;
-            await device.setSettings({pollInterval: seconds}).catch(this.error);
-        }
     }
 
     // Mirror a setting onto the other devices of the same pump. Guarded on the value actually
@@ -1890,13 +1697,16 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     }
 
     async onUninit() {
-        await this.stopIndoor();
+        await this.feed.stop();
         if (this.role === 'hotwater')
             this.logHotwaterDay('Hot water so far today (app stopping)');
         // Flush the debounced meter before going away, so an orderly restart or a repair keeps
         // the fraction of a kWh the 0.01 step was still holding.
         this.connection?.detach(this);
-        await this.persistCumulativeEnergy(true);
+        this.connection = null;
+        await Promise.all([this.persistCumulativeEnergy(true),
+            functionRoles.includes(this.role) ? this.persistProduction(true) : undefined,
+            this.alarmWrite?.catch(this.error)]);
     }
 
     // onAdded, not onInit: onInit runs on every app start, so counting devices there would report
@@ -1907,10 +1717,16 @@ export abstract class NibePumpDevice extends Device implements PumpSubscriber {
     }
 
     async onDeleted() {
-        await this.stopIndoor();
+        await this.feed.stop();
+        // The driver may already omit the deleted device, but siblings still
+        // need its saved settings to retire the last completed edit.
+        const siblings = Object.values(this.homey.drivers.getDrivers()).flatMap(driver => driver.getDevices())
+            .filter(d => d !== this && d.getSettings().address === this.host());
+        await finishPumpEdits([this, ...siblings]).catch(this.error);
         this.log('Nibe device has been deleted');
         track('Changed Device Set', {action: 'removed', role: roleOf(this.getData())});
         this.connection?.detach(this);
+        this.connection = null;
         // After detach, so the profile describes the install as it now stands. The driver still
         // lists this device at this point on some SDK versions; the debounce means the snapshot
         // taken a few seconds later is the settled one either way.

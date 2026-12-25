@@ -107,6 +107,8 @@ export class AllOnesResponseError extends Error {
 // Collects every raw answer during detection, and throws AllOnesResponseError if they were all
 // all-ones. Without it detection read -0.1 as a "plausible non-zero" value everywhere and
 // recommended every group.
+export class NoAnswersError extends Error {}
+
 export class RawAnswers {
     private raws: {raw: number; size?: number}[] = [];
 
@@ -115,6 +117,7 @@ export class RawAnswers {
     }
 
     check() {
+        if (!this.raws.length) throw new NoAnswersError('No register answered during detection');
         if (isAllOnesResponse(this.raws))
             throw new AllOnesResponseError();
     }

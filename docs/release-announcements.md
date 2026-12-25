@@ -32,6 +32,11 @@ Notification errors are logged and retry on the next app start. Delivery and set
 an atomic transaction: a crash after Homey accepts a notification but before its ID is saved can repeat it.
 This is a timeline entry; phone push behavior follows Homey's notification settings.
 
+## 1.6.3
+
+No Timeline message is active. The changelog covers setup, address changes and the new interval
+card. Existing Flows keep working without an upgrade step.
+
 ## Announcement in 1.6.1
 
 `1.6.0-update` keeps its ID and gains a second snippet, for the ERS readings 1.6.1 added. The

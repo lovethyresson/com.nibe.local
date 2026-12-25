@@ -1,8 +1,13 @@
 import Homey from 'homey';
+import {destroyAllConnections} from './lib/connection';
 import {announceRelease} from './lib/release-announcements';
 import {CONSENT_SETTING, appVersion, initAnalytics, refreshConsent, track} from './lib/analytics';
 
 class NibeApp extends Homey.App {
+
+  async onUninit() {
+    destroyAllConnections();
+  }
 
   async onInit() {
     // A rejected promise nobody awaited is otherwise invisible here: Homey's app host doesn't

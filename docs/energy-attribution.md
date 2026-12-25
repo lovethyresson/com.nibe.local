@@ -4,7 +4,28 @@
 that touches attribution, the power sources, the role mapping or the COP accumulators — not on every build.
 The [README](../README.md) links here and carries the user-facing summary.
 
-Last reviewed against the code: **1.6.0**, which changed the meter integration (elapsed time from a monotonic clock, and a new integration after a stretch of 0xFFFF answers; see "Missing readings and reconnects"). Hardware accuracy measurements below retain their original dates. 1.4.3 adds a debug-only delivered check (per-function counter vs the hourly *produced* log); see "Delivered counters are not always trustworthy" below. 1.3.7 removed the attribution debug logging (within-hour trace, shadow power source, shadow monitor, hourly energy-log and reconciliation lines, 3804 changes); the measurements below were taken with it. Attribution itself is unchanged.
+Reviewed for **1.6.3** on 25 December 2026. Hardware measurements below
+retain their original dates.
+
+## Poll boundaries
+
+The wire trace retains raw readings. Devices, the hot-water run recorder, Flow transitions,
+boost resets and energy allocation consume one resolved priority. When 3804 corrects an idle
+1028, losing 3804 leaves idle unconfirmed. The gap cannot generate a transition or clear a
+boost. Fresh readings can confirm the end. Models that never report 3804 use 1028 alone.
+During unknown priority, measured electricity still goes to Main under the existing fallback.
+A confirmed transition is reported even without measured power. A reconnect starts a new baseline.
+
+A selection change invalidates pending reads. A reply superseded by a command cannot supply
+a fresh value. Changing a production source, editing a function meter, or a counter decrease
+starts a new COP window. Existing cumulative energy is preserved. The ratio clears when the
+current window has at most 0.1 kWh of measured consumption.
+
+The normal S poll retains priority, power and whole-pump counters. Debug logging adds 13 internal
+reads for the hourly comparison and compressor diagnostics. The first hourly boundary starts a
+new comparison. F traces use the existing two-hour limit and one background read per cycle.
+Neither comparison adjusts a meter. Debug logs include slow poll times, command time through
+confirmation, and bounded samples of queue and request times.
 
 ## F-series production sources (1.3.6 test)
 
@@ -138,10 +159,13 @@ The cause was a baseline asymmetry, not a bad reading: the per-function *deliver
 pump runs, but the *used* meter only advances while the allocator can measure. A numerator covering months
 was being divided by a denominator covering hours — 40 ÷ 2.64 = 15.15, essentially the reported figure.
 
-The fix (0.9.12) was to gate the numerator on the same condition as the denominator: `copProducedAccum` only
-takes a step while `allocationLive` is true and a previous reading exists, so both halves span identical
-intervals. A negative step (counter reset) is ignored rather than propagated. The accumulator is persisted in
-0.01 kWh increments, so an ungraceful restart loses an amount that cannot move the ratio.
+Since 0.9.12 the app accumulates delivered heat in `copProducedAccum`. A step now requires
+two consecutive observations with both electrical power and a valid production counter.
+During a power gap, even a valid counter cannot establish the next baseline. The first
+complete poll after a gap, restart or source change establishes that baseline. A negative
+step starts a new history at the reset counter. These rules apply to new readings and
+leave existing totals intact. The app saves changes of at least 0.01 kWh and flushes
+smaller changes on orderly shutdown.
 
 Main needs none of this — its two inputs are already aligned with each other.
 

@@ -1,3 +1,6 @@
+import {resolveSetup} from '../lib/pump-setup';
+import {observePoll, PumpObservation} from '../lib/pump-observation';
+import {fixtureWire, partialSession, offlineRuntime} from './fixtures/pump-session';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import Module from 'node:module';
@@ -7,7 +10,8 @@ import {fProfile} from '../drivers/nibe_f/profile';
 import {Dir, encodeRegisterValue, Register} from '../lib/registers';
 import {PumpConnection} from '../lib/connection';
 import {HEAT_RECOVERY_CAPABILITY, HOTWATER_VOLUME_CAPABILITY, FUNCTION_COP_CAPABILITY, extraCapabilities} from '../lib/roles';
-import {sampleRegisters} from '../lib/detection';
+import {sampleRegisters, RawAnswers, NoAnswersError} from '../lib/detection';
+import {recoverPumpEdit} from '../lib/pump-settings';
 
 // Exercise the real device/driver methods. Only the Homey runtime boundary is mocked.
 const loader = Module as any;
@@ -16,6 +20,7 @@ class HomeyBase {
     homey = {flow: {getDeviceTriggerCard: () => ({trigger: async () => {}})}};
 }
 let DeviceClass: any;
+let SensorClass: any;
 let DriverClass: any;
 try {
     loader._load = function (id: string, ...args: any[]) {
@@ -24,6 +29,7 @@ try {
     };
     DeviceClass = require('../lib/device').NibePumpDevice;
     DriverClass = require('../lib/driver').NibePumpDriver;
+    SensorClass = require('../lib/sensor-device').NibeSensorDevice;
 } finally {
     loader._load = originalLoad;
 }
@@ -48,6 +54,13 @@ function device() {
     return {d, caps, store};
 }
 
+function snapshot(names: string[], raw = new Map<string, number>()) {
+    const completedAt = Date.now();
+    return observePoll({configuration: 1, generation: 1, sequence: 1, completedAt},
+        names.map(name => register(name)), new Map(names.map(name => [name, raw.get(name) ?? 0])),
+        names.map(() => completedAt));
+}
+
 test('operating-mode Flows use raw ids and accept saved legacy labels', async () => {
     const driver = new DriverClass();
     const cards = new Map<string, any>();
@@ -61,15 +74,12 @@ test('operating-mode Flows use raw ids and accept saved legacy labels', async ()
     const mode = sProfile.registerByName['operating_mode_NIBE.h237_operating_mode'];
     Object.assign(driver, {
         profile: sProfile,
-        actionSpecs: Object.fromEntries(sProfile.compose.actions.map((a: any) => [a.id, a])),
-        conditionSpecs: Object.fromEntries(sProfile.compose.conditions.map((a: any) => [a.id, a])),
         homey: {__: (key: string) => key, flow: {
             getActionCard: (id: string) => get('action:' + id),
             getConditionCard: (id: string) => get('condition:' + id),
             getDeviceTriggerCard: (id: string) => get('trigger:' + id)
         }},
-        tracked: (_kind: any, _card: any, _reg: any, fn: any) => fn,
-        registerAutofillFlow: () => {}, log: () => {}
+        log: () => {}
     });
     driver.registerFlows();
     const action = get('action:' + mode.name + '.enum');
@@ -108,15 +118,12 @@ test('heat curve and displacement have number cards that take a variable', async
     };
     Object.assign(driver, {
         profile: sProfile,
-        actionSpecs: Object.fromEntries(sProfile.compose.actions.map((a: any) => [a.id, a])),
-        conditionSpecs: Object.fromEntries(sProfile.compose.conditions.map((a: any) => [a.id, a])),
         homey: {__: (key: string) => key, flow: {
             getActionCard: (id: string) => get('action:' + id),
             getConditionCard: (id: string) => get('condition:' + id),
             getDeviceTriggerCard: (id: string) => get('trigger:' + id)
         }},
-        tracked: (_kind: any, _card: any, _reg: any, fn: any) => fn,
-        registerAutofillFlow: () => {}, log: () => {}
+        log: () => {}
     });
     driver.registerFlows();
     const name = 'curve_displacement_NIBE.h30_heat_curve_displacement';
@@ -168,13 +175,10 @@ test('picker Flow cards offer the capability\'s own values, translated, and writ
     };
     Object.assign(driver, {
         profile: sProfile,
-        actionSpecs: Object.fromEntries(sProfile.compose.actions.map((a: any) => [a.id, a])),
-        conditionSpecs: Object.fromEntries(sProfile.compose.conditions.map((a: any) => [a.id, a])),
         homey: {__: (key: string) => key, manifest: require('../app.json'), i18n: {getLanguage: () => 'nl'},
             flow: {getActionCard: (id: string) => get('action:' + id), getConditionCard: (id: string) => get('condition:' + id),
                 getDeviceTriggerCard: (id: string) => get('trigger:' + id)}},
-        tracked: (_kind: any, _card: any, _reg: any, fn: any) => fn,
-        registerAutofillFlow: () => {}, log: () => {}
+        log: () => {}
     });
     driver.registerFlows();
     const demand = get('action:hotwater_demand_NIBE.h56_hotwater_demand_mode.enum');
@@ -205,7 +209,9 @@ test('the periodic hot water interval takes any day from 1 to 90, and its old Fl
     const {d, caps, store} = device();
     let raw = 27;
     d.connection = {
-        writeRegisterValue: async (_r: Register, value: number) => { raw = value; },
+        profile: sProfile, runtime: offlineRuntime, sessionGeneration: () => 1, runCommand: PumpConnection.prototype.runCommand,
+        checkWrite: () => {}, debug: () => {}, waitForReadback: async () => {},
+        writeRegisterValue: async (r: Register, value: number) => { assert.equal(r.address, 66); raw = value; },
         readRegisterRaw: async () => raw
     };
     await d.setValue(interval, d.fromRegisterValue(interval, raw));
@@ -223,13 +229,10 @@ test('the periodic hot water interval takes any day from 1 to 90, and its old Fl
     const {actions, conditions, capabilitiesOptions} = sProfile.compose as any;
     Object.assign(driver, {
         profile: sProfile,
-        actionSpecs: Object.fromEntries(actions.map((a: any) => [a.id, a])),
-        conditionSpecs: Object.fromEntries(conditions.map((a: any) => [a.id, a])),
         homey: {__: (key: string) => key, manifest: require('../app.json'), i18n: {getLanguage: () => 'en'},
             flow: {getActionCard: (id: string) => get('action:' + id), getConditionCard: (id: string) => get('condition:' + id),
                 getDeviceTriggerCard: (id: string) => get('trigger:' + id)}},
-        tracked: (_kind: any, _card: any, _reg: any, fn: any) => fn,
-        registerAutofillFlow: () => {}, log: () => {}
+        log: () => {}
     });
     driver.registerFlows();
     d.getName = () => 'Hot water';
@@ -260,16 +263,19 @@ test('the periodic hot water interval takes any day from 1 to 90, and its old Fl
 
     // Upgrade: the owner's choice follows the new name, and nothing shows on the device.
     store.set('selection', {groups: {hotwater: true}, overrides: {[oldName]: false}});
-    await d.migrateRenamedRegisters();
+    await d.restoreSetup();
     assert.deepEqual(store.get('selection').overrides, {[name]: false});
     assert.equal(capabilitiesOptions[name].uiComponent, null);
 });
 
 test('invalid values never reach the device write transport; confirmations use canonical values', async () => {
     const {d} = device();
+    d.role = 'main';
     const mode = sProfile.registerByName['operating_mode_NIBE.h237_operating_mode'];
     const writes: number[] = [];
     d.connection = {
+        profile: sProfile, runtime: offlineRuntime, sessionGeneration: () => 1, runCommand: PumpConnection.prototype.runCommand,
+        checkWrite: () => {}, debug: () => {}, waitForReadback: async () => {},
         writeRegisterValue: async (_r: Register, raw: number) => { writes.push(raw); },
         readRegisterRaw: async () => 1
     };
@@ -291,6 +297,8 @@ test('external temperature commands validate, use heating only, and do not read 
     d.role = 'heating';
     const writes: {address: number; raw: number}[] = [];
     d.connection = {
+        profile: sProfile, runtime: offlineRuntime, sessionGeneration: () => 1, runCommand: PumpConnection.prototype.runCommand,
+        checkWrite: () => {}, debug: () => {}, waitForReadback: async () => {},
         writeRegisterValue: async (r: Register, raw: number) => { writes.push({address: r.address, raw}); },
         readRegisterRaw: async () => { throw new Error('Mailbox clears after consumption'); }
     };
@@ -316,25 +324,23 @@ test('disconnect excludes offline produced energy from function COP', () => {
     const {d} = device();
     const produced = sProfile.registerByName[sProfile.role.producedRegisterForRole.hotwater!];
     d.setValue = async () => {};
-    d.allocationLive = true;
-    d.lastProducedSeen = 100;
-    d.copProducedAccum = 7;
+    d.cop.restoreProduction(7);
+    d.onEnergy(0, 1000);
+    d.onRegisterRaw(produced, 100 * (produced.scale || 1));
     d.onConnectionDown('unreachable');
-    assert.equal(d.allocationLive, false);
-    assert.equal(d.lastProducedSeen, null);
+    assert.equal(d.cop.measuring, false);
     d.onEnergy(0, 1000); // reconnect's baseline poll
     d.onRegisterRaw(produced, 110 * (produced.scale || 1));
-    assert.equal(d.copProducedAccum, 7);
+    assert.equal(d.cop.productionKwh, 7);
     d.onEnergy(0.1, 1000);
     d.onRegisterRaw(produced, 111 * (produced.scale || 1));
-    assert.equal(d.copProducedAccum, 8);
+    assert.equal(d.cop.productionKwh, 8);
 });
 
 test('F-series production feeds the shared rolling COP over the same observed span', () => {
     const {d, caps, store} = device();
     d.profile = fProfile;
     d.setValue = async () => {};
-    d.noteTankReading = () => {};
     d.role = 'hotwater';
     const produced = fProfile.registerByName[fProfile.role.producedRegisterForRole.hotwater!];
     d.onEnergy(0, 1000);
@@ -342,9 +348,9 @@ test('F-series production feeds the shared rolling COP over the same observed sp
     store.set('copSamples', [{t: Date.now(), p: 0, u: 0}]);
     d.onEnergy(1, 1000);
     d.onRegisterRaw(produced, 5025); // 2.5 kWh delivered, 1 kWh covered electricity
-    d.onPollComplete(new Set([produced.name]));
+    d.onPollComplete(snapshot([produced.name]));
     assert.equal(caps.get(FUNCTION_COP_CAPABILITY), 2.5);
-    d.onPollComplete(new Set());
+    d.onPollComplete(snapshot([]));
     assert.equal(caps.get(FUNCTION_COP_CAPABILITY), null);
 });
 
@@ -362,21 +368,22 @@ test('saved nibegw devices and discovery both resolve the corrected wire address
 test('F write verification gives a cached reply time to refresh', async () => {
     const {d} = device();
     assert.equal(fProfile.writeReadbackIntervalMs, 2100);
-    d.profile = {...fProfile, writeReadbackIntervalMs: 30}; d.role = 'heating';
-    d.connection = {writeRegisterValue: async () => {}};
-    const times: number[] = [];
-    d.readRegister = async (r: Register) => {
-        times.push(Date.now()); return d.fromRegisterValue(r, times.length === 1 ? 0 : 1);
-    };
+    d.profile = fProfile; d.role = 'heating';
+    d.connection = {sessionGeneration: () => 1, runCommand: (run: any) => run(), writeRegisterValue: async () => {}};
+    const waits: number[] = [];
+    d.connection.waitForReadback = async (ms: number) => { waits.push(ms); };
+    let reads = 0;
+    d.readRegister = async (r: Register) => d.fromRegisterValue(r, ++reads === 1 ? 0 : 1);
     d.setValue = async () => {};
     await d.writeRegister(fProfile.registerByName['curve_displacement_NIBE.h47011_curve_offset'], 1);
-    assert.equal(times.length, 2); assert.ok(times[1] - times[0] >= 25);
+    assert.equal(reads, 2);
+    assert.deepEqual(waits, [2100]);
 });
 
 test('F controls reject inactive room control and wrong operating mode before writing', async () => {
     const {d} = device(); d.profile = fProfile; d.role = 'heating';
     const writes: any[] = [];
-    d.connection = {writeRegisterValue: async (...args: any[]) => writes.push(args)};
+    d.connection = {sessionGeneration: () => 1, runCommand: (run: any) => run(), writeRegisterValue: async (...args: any[]) => writes.push(args)};
     const values = new Map<string, any>([['measure_temperature', 21],
         ['boolean_NIBE.h47394_room_control', false], ['operating_mode_NIBE.h47137_mode', '0']]);
     d.readRegister = async (r: Register) => values.get(r.name);
@@ -400,44 +407,41 @@ test('F live room state switches between heater and thermostat and wires the new
         registerCapabilityListener: (name: string, fn: any) => listeners.set(name, fn)});
     const cfg = fProfile.roomThermostat!;
     const raw = new Map([[cfg.sensor, 210], [cfg.enabled, 1], [cfg.target, 220]]);
-    d.connection = {lastRawFor: (name: string) => raw.get(name)};
+    d.connection = {selectionChanged: () => {}, lastRawFor: () => assert.fail('poll consumer read the cache')};
     store.set('selection', {groups: {heating: true, energy: false}, overrides: {}});
-    d.onPollComplete(new Set(raw.keys())); await d.thermostatSync;
+    d.onPollComplete(snapshot([...raw.keys()], raw)); await d.thermostatSync;
     assert.equal(deviceClass, 'thermostat');
     assert.equal(caps.has('target_temperature'), true);
     assert.equal(typeof listeners.get('target_temperature'), 'function');
+    d.onPollComplete(snapshot([cfg.target, cfg.enabled], raw)); await d.thermostatSync;
+    assert.equal(deviceClass, 'thermostat', 'one missing room sample does not remove a working dial');
     raw.set(cfg.enabled, 0);
-    d.onPollComplete(new Set(raw.keys())); await d.thermostatSync;
+    d.onPollComplete(snapshot([...raw.keys()], raw)); await d.thermostatSync;
     assert.equal(deviceClass, 'heater');
     assert.equal(caps.has('target_temperature'), false);
 });
 
 test('hot water derives once per snapshot and discards missing sensor readings', () => {
     const {d, caps} = device();
-    d.profile = {...sProfile, hotwaterTank: {...sProfile.hotwaterTank, topRegister: 'top', lowerRegister: 'lower'}};
+    const {topRegister: top, lowerRegister: lower} = sProfile.hotwaterTank!;
     d.tankConfig = () => ({litres: 175, inletC: 10});
-    d.noteColdWater = () => {};
     const drops: number[] = [];
     d.fireHotwaterDropped = (_previous: number, litres: number) => drops.push(litres);
-    const complete = () => d.onPollComplete(new Set(['top', 'lower']));
-    d.noteTankReading(register('top'), 55);
-    d.noteTankReading(register('lower'), 45);
-    complete();
+    const complete = (a: number, b: number) =>
+        d.onPollComplete(snapshot([top, lower], new Map([[top, a * 10], [lower, b * 10]])));
+    complete(55, 45);
     assert.equal(caps.get(HOTWATER_VOLUME_CAPABILITY), 210);
-    d.noteTankReading(register('top'), 54);
-    d.noteTankReading(register('lower'), 46);
-    complete();
+    complete(54, 46);
     assert.deepEqual(drops, []);
-    d.onPollComplete(new Set(['top']));
+    d.onPollComplete(snapshot([top], new Map([[top, 540]])));
     assert.equal(caps.get(HOTWATER_VOLUME_CAPABILITY), null);
     assert.equal(caps.get(FUNCTION_COP_CAPABILITY), null);
-    d.noteTankReading(register('lower'), 40);
-    complete();
+    complete(54, 40);
     assert.deepEqual(drops, [], 'recovery must not cross a threshold from an old sample');
 });
 
 test('power sources reject unavailable, negative, non-finite and partial readings', () => {
-    const connection: any = Object.create(PumpConnection.prototype);
+    const connection: any = partialSession();
     connection.powerGroups = [[register('preferred', {size: 32})], [register('fallback')]];
     connection.notePowerGroup = () => {};
     for (const raw of [0x80000000, 0xffffffff, NaN, Infinity])
@@ -448,7 +452,7 @@ test('power sources reject unavailable, negative, non-finite and partial reading
 });
 
 test('a missing power sample resets the integration baseline', () => {
-    const connection: any = Object.create(PumpConnection.prototype);
+    const connection: any = partialSession();
     const samples: number[] = [];
     Object.assign(connection, {
         lastPowerReading: 1000, lastPollTime: performance.now() - 1000,
@@ -460,34 +464,13 @@ test('a missing power sample resets the integration baseline', () => {
     assert.deepEqual(samples, [-1]);
 });
 
-test('the energy meter follows elapsed time, not the wall clock', () => {
-    const connection: any = Object.create(PumpConnection.prototype);
-    let booked = 0;
-    Object.assign(connection, {
-        lastPowerReading: 2000, lastPollTime: performance.now() - 10_000,
-        profile: {role: {priorityToRole: {}}}, totalWatts: () => 2000, notePowerAvailability: () => {},
-        deviceForRole: () => ({role: 'main'}), displayWatts: () => 2000,
-        energySubscribers: () => [{role: 'main', onEnergy: (kwh: number) => { booked += kwh; }}]
-    });
-    // Homey corrects its clock by three hours between two polls ten seconds apart.
-    const realNow = Date.now;
-    Date.now = () => realNow() + 3 * 3600_000;
-    try {
-        connection.allocateEnergy(new Map());
-    } finally {
-        Date.now = realNow;
-    }
-    // 2 kW for 10 s. The wall clock would have made this 6 kWh.
-    assert.ok(Math.abs(booked - 2 * 10 / 3600) < 0.0005, `booked ${booked} kWh`);
-});
-
 // A connection far enough along to run poll() against hand-fed answers.
 function pollable(registers: Register[], answer: (r: Register) => Promise<number | undefined>, extra: any = {}) {
-    const connection: any = Object.create(PumpConnection.prototype);
+    const connection: any = partialSession();
     Object.assign(connection, {profile: sProfile, transport: {}, connected: true, destroyed: false,
         polling: false, generation: 1, pollDeadlineMs: 1000, deadPolls: 0, problem: null,
         powerRegisters: [], unsupportedUntil: new Map(), knownAbsent: new Set(),
-        backgroundAttempted: new Map(), lastRaw: new Map(), writeSeq: 0, writtenAtSeq: new Map(),
+        backgroundAttempted: new Map(), lastRaw: new Map(), cachedAddress: new Map(), writeSeq: 0, writtenAtSeq: new Map(),
         unionRegisters: () => registers, readRegisterRaw: answer,
         applyEnergyLogPriorityOverride: () => {}, reportReadFailures: () => {}, reportEnergyLogSteps: () => {},
         traceSnapshot: () => {}, allocateEnergy: () => {}, log: () => {}, ...extra});
@@ -503,7 +486,7 @@ test('a stretch of 0xFFFF answers starts a new energy integration', async () => 
         allocateEnergy: () => assert.fail('no energy is booked from a poll with no data')});
     connection.poll();
     await new Promise((resolve) => setImmediate(resolve));
-    clearTimeout(connection.pollDeadline);
+    connection.pollDeadline?.();
     assert.deepEqual(downs, ['no_data']);
     // The first real reading after this must not be averaged with the one from before it.
     assert.equal(connection.lastPowerReading, null);
@@ -514,7 +497,7 @@ test('a poll does not publish a value it read before a write replaced it', async
     const other = sProfile.registerByName['measure_temperature.i1_outside'];
     const pump = new Map([[written.name, 0], [other.name, 55]]);
     let release: (() => void) | null = null;
-    let readNames = new Set<string>();
+    let readNames: PumpObservation = snapshot([]);
     const seen: string[] = [];
     const connection = pollable([written, other], (r) => new Promise((resolve) => {
         // The value is taken when the read reaches the pump; the poll gets it when released.
@@ -522,10 +505,9 @@ test('a poll does not publish a value it read before a write replaced it', async
         const previous = release;
         release = () => { previous?.(); resolve(raw); };
     }), {
-        withWireAccess: (fn: any) => fn(),
-        client: {writeSingleRegister: async (_address: number, raw: number) => { pump.set(written.name, raw); }},
+        wire: fixtureWire({writeSingleRegister: async (_address, raw) => { pump.set(written.name, raw); }}),
         subscribers: [{wantedRegisters: () => [written, other],
-            onPollComplete: (names: Set<string>) => { readNames = names; },
+            onPollComplete: (names: PumpObservation) => { readNames = names; },
             onRegisterRaw: (r: Register, raw: number) => seen.push(`${r.address}=${raw}`)}]});
     try {
         connection.poll();                                    // both reads reach the pump: 697 is 0
@@ -534,13 +516,13 @@ test('a poll does not publish a value it read before a write replaced it', async
         await new Promise((resolve) => setImmediate(resolve));
         assert.deepEqual(seen, [`${other.address}=55`], 'the replaced value is not published');
         assert.equal(connection.lastRaw.has(written.name), false);
-        assert.ok(readNames.has(written.name), 'it still counts as read');
+        assert.ok(!readNames.has(written.name), 'a superseded sample is not fresh');
         connection.poll();                                    // the next poll reads after the write
         release!();
         await new Promise((resolve) => setImmediate(resolve));
         assert.deepEqual(seen.slice(1), [`${written.address}=1`, `${other.address}=55`]);
     } finally {
-        clearTimeout(connection.pollDeadline);
+        connection.pollDeadline?.();
     }
 });
 
@@ -553,16 +535,16 @@ test('a catalogue tank chosen at pairing gets its volume when the device starts'
     // What the pairing view stores for a catalogue tank: the id, and no volume.
     store.set('selection', {groups: {hotwater: true}, overrides: {}, hotwater: {tankId: tank.id, litres: null}});
     assert.equal(extraCapabilities(sProfile, 'hotwater', store.get('selection')).includes(HOTWATER_VOLUME_CAPABILITY), false);
-    await d.fillTankVolume();
+    await d.restoreSetup();
     assert.deepEqual(store.get('selection').hotwater, {tankId: tank.id, litres: tank.litres});
     assert.equal(store.get('selection').groups.hotwater, true);
     assert.ok(extraCapabilities(sProfile, 'hotwater', store.get('selection')).includes(HOTWATER_VOLUME_CAPABILITY));
     // A choice that already has a volume, even for a tank the catalogue no longer lists, and a
     // declined tank are left as they are.
-    await d.fillTankVolume();
+    await d.restoreSetup();
     for (const hotwater of [{tankId: 'custom', litres: 275, inletC: 9}, {tankId: 'gone', litres: 180}, {tankId: 'none', litres: null}]) {
         store.set('selection', {groups: {}, overrides: {}, hotwater});
-        await d.fillTankVolume();
+        await d.restoreSetup();
         assert.deepEqual(store.get('selection').hotwater, hotwater);
     }
     assert.equal(writes.length, 1);
@@ -581,7 +563,7 @@ test('cancelled detection stops reading and cancels its between-pass wait', asyn
 test('shutdown awaits the last durable energy write', async () => {
     const {d} = device();
     let finish!: () => void;
-    d.cumulativeEnergy = 1.234;
+    d.meter.add(1.234);
     d.setSettings = () => new Promise<void>((resolve) => { finish = resolve; });
     let done = false;
     const closing = d.onUninit().then(() => { done = true; });
@@ -589,17 +571,21 @@ test('shutdown awaits the last durable energy write', async () => {
     assert.equal(done, false);
     finish();
     await closing;
-    assert.equal(d.persistedCumulativeEnergy, 1.234);
+    assert.equal(d.meter.needsSave(), false);
 });
 
 test('retiring a connection rejects queued writes and ignores an old in-flight result', async () => {
-    const connection: any = Object.create(PumpConnection.prototype);
+    const connection: any = partialSession();
     Object.assign(connection, {connected: true, destroyed: false, generation: 0,
-        wireHigh: [], wireLow: [], wireRunning: false, lastRaw: new Map(), unsupportedUntil: new Map(), knownAbsent: new Set(), backgroundAttempted: new Map()});
+        lastRaw: new Map(), unsupportedUntil: new Map(), knownAbsent: new Set(), backgroundAttempted: new Map()});
     let release!: () => void;
-    const running = connection.withWireAccess(() => new Promise<void>((resolve) => { release = resolve; }));
     let wrote = false;
-    const queued = connection.withWireAccess(async () => { wrote = true; }, 'write');
+    connection.wire = fixtureWire({
+        readInputRegisters: () => new Promise<number[]>(resolve => { release = () => resolve([1]); }),
+        writeSingleRegister: async () => { wrote = true; }
+    });
+    const running = connection.wire.read(true, 1, 1, 'read', () => {});
+    const queued = connection.wire.write(1, 1, () => {});
     const stopped = assert.rejects(queued, /closed/);
     const stale = assert.rejects(running, /changed/);
     connection.invalidateWork();
@@ -609,13 +595,14 @@ test('retiring a connection rejects queued writes and ignores an old in-flight r
 });
 
 test('only explicit unsupported-register errors put background reads on cooldown', async () => {
-    const connection: any = Object.create(PumpConnection.prototype);
+    const connection: any = partialSession();
     const selected = register('selected');
     const stored: string[][] = [];
     Object.assign(connection, {generation: 1, profile: {}, transport: {},
         readDiagnostics: new Map(), captureCounts: new Map(), unsupportedUntil: new Map(), knownAbsent: new Set(),
         subscribers: new Set([{wantedRegisters: () => [selected], onAbsentRegisters: (n: string[]) => stored.push(n)}]),
-        noteRead: () => {}, withWireAccess: async () => { throw {body: {code: 2}}; }});
+        noteRead: () => {}});
+    connection.wire.read = async () => { throw {body: {code: 2}}; };
     // Never confirmed on this pump (a reason input, an internal register): remembered as absent,
     // and handed to Main to keep across restarts, so it is never asked again until Repair.
     await connection.readRegisterRaw(register('missing'));
@@ -627,13 +614,13 @@ test('only explicit unsupported-register errors put background reads on cooldown
     await connection.readRegisterRaw(selected);
     const retry = connection.unsupportedUntil.get('selected');
     assert.ok(retry > Date.now() && retry <= Date.now() + 5 * 60_000);
-    connection.withWireAccess = async () => { throw {body: {code: 4}}; };
+    connection.wire.read = async () => { throw {body: {code: 4}}; };
     await connection.readRegisterRaw(register('warming'));
     assert.equal(connection.unsupportedUntil.has('warming'), false);
-    connection.withWireAccess = async () => { throw new Error('timeout'); };
+    connection.wire.read = async () => { throw new Error('timeout'); };
     await connection.readRegisterRaw(register('temporary'));
     assert.equal(connection.unsupportedUntil.has('temporary'), false);
-    connection.withWireAccess = async () => { throw {body: {code: 2}}; };
+    connection.wire.read = async () => { throw {body: {code: 2}}; };
     await connection.readRegisterRaw(register('probe'), false);
     assert.equal(connection.unsupportedUntil.has('probe'), false);
     assert.equal(connection.knownAbsent.has('probe'), false, 'detection reads never mark anything absent');
@@ -643,7 +630,7 @@ test('only explicit unsupported-register errors put background reads on cooldown
 // answered exception 1 for (pool and cooling on a pump without them), so each change added a
 // fresh batch of "Illegal function" lines. An input on cooldown reads as missing instead.
 test('a priority-change explanation does not re-read inputs on cooldown', async () => {
-    const connection: any = Object.create(PumpConnection.prototype);
+    const connection: any = partialSession();
     const seen: Record<string, number | undefined> = {};
     Object.assign(connection, {
         unsupportedUntil: new Map(), knownAbsent: new Set(['__reason.pool']),
@@ -663,6 +650,11 @@ test('a priority-change explanation does not re-read inputs on cooldown', async 
     assert.equal(seen.dm, 5);
 });
 
+function commandConnection(writeRegisterValue: (...args: any[]) => Promise<void>) {
+    return {sessionGeneration: () => 1, runCommand: (run: any) => run(), canWrite: () => true,
+        waitForReadback: async () => {}, writeRegisterValue};
+}
+
 function indoorDevice() {
     const {d, store} = device();
     d.role = 'heating';
@@ -680,30 +672,30 @@ function indoorDevice() {
 }
 test('initial BT50 verification failure leaves a durable retry owner, without claiming confirmed delivery', async (t) => {
     const {d, store, config} = indoorDevice();
-    t.after(() => d.stopIndoor());
-    d.sendIndoor = async () => {
+    t.after(() => d.feed.stop());
+    d.deliverIndoor = async () => {
         assert.equal(store.get('indoorSensors').state, 'active');
         throw new Error('BT50 has not confirmed');
     };
     await assert.rejects(d.activateIndoor(config), /not confirmed/);
     assert.equal(store.get('indoorSensors').state, 'active');
-    assert.ok(d.indoorTimer);
-    assert.notEqual(d.indoorStatus.state, 'active');
+    assert.ok(d.feed.cancel);
+    assert.notEqual(d.feed.status.state, 'active');
     assert.equal(store.get('selection').addresses.measure_temperature, 111);
 });
 test('replacement validation failure keeps the previous sensor selection and excludes competing writers', async (t) => {
-    const {d, store, config} = indoorDevice(); t.after(() => d.stopIndoor());
+    const {d, store, config} = indoorDevice(); t.after(() => d.feed.stop());
     const previous = {...config, state: 'active', sensors: [{deviceId: 'previous', capabilityId: 'measure_temperature'}]};
     store.set('indoorSensors', previous);
-    d.sendIndoor = async () => { throw new Error('No readback'); };
+    d.deliverIndoor = async () => { throw new Error('No readback'); };
     await assert.rejects(d.activateIndoor(config), /No readback/);
     assert.deepEqual(store.get('indoorSensors'), previous);
     await assert.rejects(d.writeRegister(sProfile.registerByName['external_temperature.h5987_bt50'], 22), /automatic/);
 });
 test('BT50 activation uses effective input readback and preserves the native source for manual handover', async (t) => {
-    const {d, store, config} = indoorDevice(); t.after(() => d.stopIndoor());
+    const {d, store, config} = indoorDevice(); t.after(() => d.feed.stop());
     const writes: any[] = [];
-    d.connection = {writeRegisterValue: async (r: Register, value: number) => { writes.push([r.address, value]); }};
+    d.connection = commandConnection(async (r: Register, value: number) => { writes.push([r.address, value]); });
     const status = await d.activateIndoor(config);
     assert.deepEqual(writes, [[5987, 220]]);
     assert.equal(status.measured, 22);
@@ -715,57 +707,61 @@ test('BT50 activation uses effective input readback and preserves the native sou
     await d.deactivateIndoor();
     assert.equal(store.get('indoorSensors'), undefined);
     assert.equal(store.get('selection').addresses.measure_temperature, 111);
-    assert.equal(d.indoorTimer, null);
+    assert.equal(d.feed.cancel, undefined);
 });
 test('simultaneous Heating devices cannot both activate the same pump', async (t) => {
     const first = indoorDevice(); const second = indoorDevice();
-    t.after(async () => { await first.d.stopIndoor(); await second.d.stopIndoor(); });
-    first.d.sendIndoor = async () => ({measured: 22});
+    t.after(async () => { await first.d.feed.stop(); await second.d.feed.stop(); });
+    first.d.deliverIndoor = async () => 22;
     const starting = first.d.activateIndoor(first.config);
     await assert.rejects(second.d.activateIndoor(second.config), /already supplies/);
     await starting;
 });
 
 test('BT50 verification allows delayed effective readback beyond the original three-second window', async (t) => {
-    const {d, config} = indoorDevice(); t.after(() => d.stopIndoor());
+    const {d, config} = indoorDevice(); t.after(() => d.feed.stop());
     let reads = 0;
-    d.connection = {writeRegisterValue: async () => {}};
+    const waits: number[] = [];
+    d.connection = commandConnection(async () => {});
+    d.connection.waitForReadback = async (ms: number) => { waits.push(ms); };
     d.indoorRaw = async (address: number) => address === 5986 ? 1 : (++reads < 5 ? 234 : 220);
     const result = await d.activateIndoor(config);
     assert.equal(reads, 5);
+    assert.deepEqual(waits, [750, 750, 750, 750, 750]);
     assert.equal(result.measured, 22);
 });
 
 test('BT50 repeatedly sends unchanged readings older than the legacy age limit', async (t) => {
-    const {d, config} = indoorDevice(); t.after(() => d.stopIndoor());
+    const {d, config} = indoorDevice(); t.after(() => d.feed.stop());
     const writes: number[] = [];
-    d.connection = {writeRegisterValue: async (_r: Register, value: number) => { writes.push(value); }};
+    d.connection = commandConnection(async (_r: Register, value: number) => { writes.push(value); });
     d.readIndoorSensors = async () => [{deviceId: 'room', capabilityId: 'measure_temperature',
         value: 22, available: true, updatedAt: Date.now() - 24 * 3600000}];
     await d.activateIndoor(config);
-    await d.sendIndoor(config);
+    await d.feed.send(config);
     assert.deepEqual(writes, [220, 220]);
     d.readIndoorSensors = async () => [{deviceId: 'room', capabilityId: 'measure_temperature',
         value: 22, available: false, updatedAt: Date.now()}];
-    await assert.rejects(d.sendIndoor(config), /unavailable/);
+    await assert.rejects(d.feed.send(config), /unavailable/);
     assert.deepEqual(writes, [220, 220]);
 });
 
 test('a briefly failing BT50 feed stays quiet; one that stays down notifies once', async (t) => {
     // The installed @types/node predates the options form and mocking Date; Node 20.4+ supports both.
     (t.mock.timers.enable as any)({apis: ['setTimeout', 'Date']});
-    const {d, store, config} = indoorDevice(); t.after(() => d.stopIndoor());
+    const {d, store, config} = indoorDevice(); t.after(() => d.feed.stop());
     store.set('indoorSensors', {...config, state: 'active'});
     const notices: string[] = []; const warnings: string[] = [];
     d.homey = {...d.homey, notifications: {createNotification: async (n: any) => { notices.push(n.excerpt); }}};
     d.setWarning = async (message: string) => { warnings.push(message); };
     let fail = true;
-    d.sendIndoor = async () => { if (fail) throw new Error('Timeout after 10000ms'); };
+    d.deliverIndoor = async () => { if (fail) throw new Error('Timeout after 10000ms'); };
     const cycle = async () => {
         t.mock.timers.tick(30000);
         for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
     };
-    d.scheduleIndoor();
+    d.feed.clock = {...d.feed.clock, elapsed: () => Date.now()};
+    await d.feed.start();
     // Fail, recover, fail: the pattern that used to post a notice per blip.
     await cycle(); fail = false; await cycle(); fail = true; await cycle();
     assert.deepEqual(notices, []);
@@ -818,7 +814,7 @@ test('debug toggles use new settings immediately across the pump while Homey sti
     let dumps = 0;
     d.dumpRegisters = async () => { assert.equal(d.debugEnabled(), true); dumps++; };
     const logs: string[] = [];
-    const c: any = Object.create(PumpConnection.prototype);
+    const c: any = partialSession();
     Object.assign(c, {subscribers: new Set([d, sibling]), debugOn: false,
         captureCounts: new Map(), transport: {port: 502, unitId: 1}, profile: fProfile,
         log: (s: string) => logs.push(s), logStandingFailures: () => {}});
@@ -834,7 +830,7 @@ test('debug toggles use new settings immediately across the pump while Homey sti
         settings.debugLogging = on;
     };
     // The dump reports what a poll read and makes no reads itself, so it waits for the next poll.
-    const poll = () => d.onPollComplete(new Set());
+    const poll = () => d.onPollComplete(snapshot([]));
     await toggle(true);
     assert.equal(dumps, 0);
     poll();
@@ -856,10 +852,9 @@ test('debug toggles use new settings immediately across the pump while Homey sti
 
 // The driver whitelist is the boundary that can drop a saved tank during Repair.
 test('selection cleaning carries the saved tank through unrelated feature changes', () => {
-    const driver = new DriverClass(); driver.profile = sProfile;
     const hotwater = {tankId: 'vpb300', litres: 276, inletC: 12};
-    const selection = driver.cleanSelection({groups: {hotwater: true, cooling: false}, hotwater});
-    const repaired = driver.cleanSelection({...selection, groups: {...selection.groups, cooling: true}});
+    const selection = resolveSetup(sProfile, 'hotwater', {mode: 'repair', samples: {}, choices: {groups: {hotwater: true, cooling: false}, hotwater}});
+    const repaired = resolveSetup(sProfile, 'hotwater', {mode: 'repair', samples: {}, stored: selection, choices: {groups: {...selection.groups, cooling: true}}});
     assert.deepEqual(repaired.hotwater, hotwater);
     assert.equal(repaired.groups.cooling, true);
 });
@@ -868,19 +863,21 @@ test('selection cleaning carries the saved tank through unrelated feature change
 // (the pump still starting after a power cut) offers no zone question, and must not move the
 // thermostat to zone 1 on detection's say-so.
 test('Repair keeps the chosen thermostat zone when detection did not offer it', () => {
-    const driver = new DriverClass(); driver.profile = sProfile;
     const stored = {target_temperature: 2507, measure_temperature: 116};
     const onlyZone1 = {target_temperature: 2505, measure_temperature: 116};
-    const kept = driver.cleanSelection({groups: {heating: true}}, onlyZone1, stored);
+    const repair = (choices: any, addresses: Record<string, number>, saved?: Record<string, number>) =>
+        resolveSetup(sProfile, 'heating', {mode: 'repair', choices, addresses, samples: {},
+            stored: {groups: {}, overrides: {}, addresses: saved}});
+    const kept = repair({groups: {heating: true}}, onlyZone1, stored);
     assert.equal(kept.addresses?.target_temperature, 2507);
     // A pick the owner actually made still wins, zone 1 included.
-    const picked = driver.cleanSelection({groups: {heating: true}, sources: {target_temperature: 2505}},
+    const picked = repair({groups: {heating: true}, sources: {target_temperature: 2505}},
         {target_temperature: 2505}, stored);
     assert.equal(picked.addresses?.target_temperature, 2505);
     // No earlier choice: detection's answer stands, as at pairing.
-    assert.equal(driver.cleanSelection({groups: {heating: true}}, onlyZone1).addresses?.target_temperature, 2505);
+    assert.equal(repair({groups: {heating: true}}, onlyZone1).addresses?.target_temperature, 2505);
     // A stored address the register does not offer is not carried.
-    assert.equal(driver.cleanSelection({groups: {heating: true}}, onlyZone1, {target_temperature: 9999})
+    assert.equal(repair({groups: {heating: true}}, onlyZone1, {target_temperature: 9999})
         .addresses?.target_temperature, 2505);
 });
 
@@ -892,21 +889,21 @@ test('production source changes cannot add unrelated lifetime totals or consume 
     const original = fProfile.registerByName[fProfile.role.producedRegisterForRole.heating!];
     const alternate = {...original, address: 44300};
     store.set('selection', {groups: {}, overrides: {}, addresses: {}});
-    d.allocationLive = true;
+    d.onEnergy(0, 1000);
     d.onRegisterRaw(original, 1000);
     d.onRegisterRaw(original, 1010);
-    assert.equal(d.copProducedAccum, 1);
+    assert.equal(d.cop.productionKwh, 1);
     store.set('selection', {groups: {}, overrides: {}, addresses: {[original.name]: 44300}});
     d.onRegisterRaw(alternate, 266604);
-    assert.equal(d.copProducedAccum, 1, 'lifetime source difference is not new production');
+    assert.equal(d.cop.productionKwh, 1, 'lifetime source difference is not new production');
     assert.equal(d.applyBaseline(alternate, 26660.4), 0);
     d.onRegisterRaw(original, 1020);
-    assert.equal(d.lastProducedSeen, 26660.4, 'old in-flight reply cannot reset the new baseline');
+    assert.equal(d.cop.productionAddress, 44300, 'old in-flight reply cannot reset the new baseline');
     d.onRegisterRaw(alternate, 266614);
-    assert.equal(d.copProducedAccum, 2);
+    assert.equal(d.cop.productionKwh, 2);
     store.set('selection', {groups: {}, overrides: {}, addresses: {}});
     d.onRegisterRaw(original, 1030);
-    assert.equal(d.copProducedAccum, 2, 'returning to an earlier source also starts a new interval');
+    assert.equal(d.cop.productionKwh, 2, 'returning to an earlier source also starts a new interval');
     assert.equal(d.applyBaseline(original, 103), 3, 'existing canonical display baseline is preserved');
 });
 
@@ -931,6 +928,8 @@ function pumpAt(address: string, others: any[] = []) {
         const {d, store} = device();
         const settings: any = {address: at, heatpump_type: '15'};
         d.role = role;
+        d.getData = () => ({role, id: at + '#' + role});
+        d.unsetStoreValue = async (key: string) => {store.delete(key);};
         d.getSettings = () => settings;
         d.setSettings = async (next: any) => { d.written.push(next); Object.assign(settings, next); };
         d.written = [] as any[];
@@ -980,7 +979,7 @@ test('changing one device\'s address moves the whole pump, never onto another pu
         newSettings: {address: '192.168.1.41'}, changedKeys: ['address']}), /Return to your NIBE sensor/);
 });
 
-test('a pump that moved is followed only when exactly one unpaired pump of its model answers', async () => {
+test('a sole same-model match is suggested and never authorizes relocation', async () => {
     const {driver, make, notices} = pumpAt('192.168.1.29');
     const {d: main} = make('main');
     const {d: heating} = make('heating');
@@ -1001,15 +1000,15 @@ test('a pump that moved is followed only when exactly one unpaired pump of its m
     answer = [{address: '192.168.1.40', identity: 15}, {address: '192.168.1.41', identity: 99}];
     assert.equal(await driver.relocatePump('192.168.1.29', transport), '192.168.1.40');
     for (const d of [main, heating]) {
-        assert.deepEqual(d.written, [{address: '192.168.1.40'}]);
-        assert.deepEqual(d.moves.map((m: any) => m.to), ['192.168.1.40']);
+        assert.deepEqual(d.written, []);
+        assert.deepEqual(d.moves, []);
     }
     assert.equal(notices.length, 1);
-    assert.match(notices[0], /connection\.moved .*192\.168\.1\.29.*192\.168\.1\.40/);
+    assert.match(notices[0], /connection\.candidate .*192\.168\.1\.29.*192\.168\.1\.40/);
 });
 
-test('a device follows its pump to a new address, BT50 ownership included', () => {
-    const {d} = device();
+test('a device follows its pump to a new address, BT50 ownership included', async () => {
+    const {d, store} = device();
     const settings: any = {address: '192.168.1.40'};
     d.role = 'heating';
     d.getSettings = () => settings;
@@ -1017,17 +1016,25 @@ test('a device follows its pump to a new address, BT50 ownership included', () =
     const fake = (host: string) => ({attach: () => attached.push(`attach ${host}`),
         detach: () => attached.push(`detach ${host}`)});
     d.connection = fake('192.168.1.29');
-    (DeviceClass as any).indoorOwners.set('192.168.1.29', d);
+    settings.address = '192.168.1.29';
+    store.set('indoorSensors', {state: 'active'});
+    await d.feed.start();
+    settings.address = '192.168.1.40';
     const realGet = PumpConnection.get;
     (PumpConnection as any).get = (host: string) => fake(host);
     try {
         d.reconnectTo('192.168.1.40', '192.168.1.29');
+        const other = device().d;
+        other.getSettings = () => settings;
+        assert.equal(other.feed.manualAllowed(0), false);
+        settings.address = '192.168.1.29';
+        assert.equal(other.feed.manualAllowed(0), true);
+
     } finally {
         (PumpConnection as any).get = realGet;
-        (DeviceClass as any).indoorOwners.delete('192.168.1.40');
+        await d.feed.stop();
     }
     assert.deepEqual(attached, ['detach 192.168.1.29', 'attach 192.168.1.40']);
-    assert.equal((DeviceClass as any).indoorOwners.has('192.168.1.29'), false);
 });
 
 test('delivered check compares the counter with the hourly log, skipping partial hours', () => {
@@ -1113,22 +1120,24 @@ test('heat recovery is worked out once per poll, from the readings of that poll'
     const [extract, supply, outdoor] = ['measure_temperature.i19_return_air',
         'measure_temperature.i42_ers_supply_air', 'measure_temperature.i107_ers_outdoor_air'];
     const raw = new Map([[extract, 220], [supply, 208], [outdoor, 88]]);
-    d.connection = {lastRawFor: (name: string) => raw.get(name)};
+    d.connection = {lastRawFor: () => assert.fail('poll consumer read the cache')};
     let writes = 0;
     const set = d.setCapabilityValue;
     d.setCapabilityValue = async (name: string, value: any) => {
         if (name === HEAT_RECOVERY_CAPABILITY) writes++;
         return set(name, value);
     };
-    const all = () => d.onPollComplete(new Set(raw.keys()));
+    const all = () => d.onPollComplete(snapshot([...raw.keys()], raw));
     all();
     assert.equal(caps.get(HEAT_RECOVERY_CAPABILITY), 91);
+    assert.equal(d.currentRecovery(), 91);
     all();
     assert.equal(writes, 1, 'an unchanged figure is not written again');
     // A poll that missed one sensor keeps the last figure, like the sensor's own row does.
     raw.set(supply, 150);
-    d.onPollComplete(new Set([extract, outdoor]));
+    d.onPollComplete(snapshot([extract, outdoor], raw));
     assert.equal(caps.get(HEAT_RECOVERY_CAPABILITY), 91);
+    assert.equal(d.currentRecovery(), undefined);
     all();
     assert.equal(caps.get(HEAT_RECOVERY_CAPABILITY), 47);
     // Outdoor air within 5 degrees of the house: nothing to recover, no figure.
@@ -1144,4 +1153,692 @@ test('heat recovery is worked out once per poll, from the readings of that poll'
     raw.set(outdoor, 88);
     all();
     assert.equal(writes, 3, '91, 47 and the cleared figure; nothing after the capability went');
+});
+
+const nextTurn = () => new Promise<void>(resolve => setImmediate(resolve));
+
+test('priority correction survives gaps, drives run state without power and resets only on fresh confirmation', async () => {
+    const priority = sProfile.registerByName[sProfile.role.priorityRegisterName!];
+    const secondary = sProfile.registerByName['measure_priority_NIBE.i3804_energylog_priority'];
+    const boost = sProfile.registerByName['boolean_NIBE.h697_more_hotwater'];
+    const values = new Map([[priority.name, 10], [secondary.name, 20], [boost.name, 2]]);
+    const {d} = device();
+    const heating: (boolean | undefined)[] = [], transitions: number[] = [], resets: number[] = [];
+    const c = pollable([priority, secondary, boost], async r => values.get(r.name), {
+        priorityRegister: priority, energyLogPriorityRegister: secondary, reasonRegisters: [],
+        applyEnergyLogPriorityOverride: (PumpConnection.prototype as any).applyEnergyLogPriorityOverride,
+        subscribers: [{wantedRegisters: () => [priority, boost], onRegisterRaw: () => {},
+            onPollComplete: (names: PumpObservation) => heating.push(d.hotwaterHeating(names)),
+            onPriorityChange: (_from: number, to: number) => transitions.push(to)}],
+        writeRegisterValue: async (r: Register, raw: number) => { assert.equal(raw, 0); resets.push(r.address); }});
+    d.connection = c;
+    for (const value of [20, undefined, 0x8000, 20, 10, 10]) {
+        if (value === undefined) values.delete(secondary.name);
+        else values.set(secondary.name, value);
+        c.poll();
+        await nextTurn();
+    }
+    assert.deepEqual(heating, [true, undefined, undefined, true, false, false]);
+    assert.deepEqual(transitions, [20, 10]);
+    assert.deepEqual(resets, [697]);
+    values.set(priority.name, 20);
+    c.poll(); await nextTurn();
+    values.set(priority.name, 10);
+    values.delete(boost.name);
+    c.poll(); await nextTurn();
+    assert.deepEqual(resets, [697], 'no reset on a stale boost');
+});
+
+test('a poll started under a previous selection cannot supply the new zone or its cache', async () => {
+    const target = sProfile.registerByName.target_temperature;
+    let address = 2505;
+    const seen: number[] = [];
+    const names: PumpObservation[] = [];
+    const wanted = () => [{...target, address}];
+    const c = pollable([], async () => 210, {configuration: 0, unionRegisters: wanted,
+        subscribers: [{wantedRegisters: wanted, onRegisterRaw: (r: Register) => seen.push(r.address),
+            onPollComplete: (fresh: PumpObservation) => names.push(fresh)}]});
+    c.poll();
+    address = 2507;
+    c.selectionChanged();
+    await nextTurn();
+    assert.deepEqual(seen, []);
+    assert.equal(names.length, 0);
+    assert.equal(c.lastRawFor(target.name), undefined);
+    c.poll(); await nextTurn();
+    assert.deepEqual(seen, [2507]);
+    assert.ok(names[0].has(target.name));
+});
+
+test('unavailable booleans and standing alarms produce no synthetic edges', async () => {
+    const {d, caps} = device();
+    const flag = sProfile.registerByName['boolean_NIBE.h697_more_hotwater'];
+    const alarm = sProfile.registerByName[sProfile.alarm!.registerName];
+    const edges: boolean[] = [], alarms: number[] = [];
+    caps.set(flag.name, true);
+    d.checkTrigger = (_r: Register, v: boolean) => edges.push(v);
+    d.checkChangedTrigger = () => {};
+    d.appendAlarmLog = async (code: number) => { alarms.push(code); };
+    for (const raw of [438, 0x8000, 438]) {
+        d.onRegisterRaw(alarm, raw);
+        d.onRegisterRaw(flag, raw === 438 ? 2 : raw);
+        await nextTurn();
+    }
+    assert.deepEqual(alarms, [438]);
+    assert.deepEqual(edges, []);
+    d.onRegisterRaw(alarm, 0);
+    d.onRegisterRaw(flag, 0);
+    await nextTurn();
+    assert.deepEqual(edges, [false]);
+    assert.equal(d.alarms.code, 0);
+});
+
+test('registered generic Flow listeners reject stale ids, input registers and the wrong command type', async () => {
+    const driver = new DriverClass();
+    const cards = new Map<string, any>();
+    const get = (id: string) => {
+        if (!cards.has(id)) cards.set(id, {
+            id, registerArgumentAutocompleteListener() { return this; },
+            registerRunListener(fn: any) { this.run = fn; return this; }
+        });
+        return cards.get(id);
+    };
+    Object.assign(driver, {profile: sProfile, log: () => {},
+        homey: {flow: {getActionCard: get, getConditionCard: get, getDeviceTriggerCard: get}}});
+    driver.registerFlows();
+    const {d} = device();
+    d.getName = () => 'Hot water';
+    const writes: string[] = [];
+    d.writeRegister = async (r: Register) => { writes.push(r.name); };
+    const run = (card: string, id: string) => get(card).run({device: d, register: {id}, value: 21});
+    const boost = 'boolean_NIBE.h697_more_hotwater';
+    for (const id of ['unknown', boost, 'measure_temperature.i1_outside', 'measure_degree_minutes_NIBE.h11_degree_minutes'])
+        await assert.rejects(run('set_numeric_value', id), /not available/);
+    await assert.rejects(run('enable_feature', 'target_temperature'), /not available/);
+    await run('enable_feature', boost);
+    assert.deepEqual(writes, [boost]);
+});
+
+test('queued writes reject no-data, forged descriptors, and a zone change before confirmation', async () => {
+    const {d, store} = device();
+    d.role = 'heating';
+    const calls: number[] = [];
+    const c = pollable([], async r => { calls.push(r.address); return 210; }, {
+        problem: 'no_data',
+        wire: fixtureWire({writeMultipleRegisters: async (address: number) => {
+            calls.push(address);
+            store.set('selection', {addresses: {target_temperature: 2507}});
+        }})});
+    d.connection = c;
+    const target = sProfile.registerByName.target_temperature;
+    await assert.rejects(d.writeRegister(target, 21), /No current/);
+    c.problem = null;
+    c.hasData = false;
+    await assert.rejects(d.writeRegister(target, 21), /Waiting for current/);
+    c.hasData = true;
+    const forged = {...sProfile.registerByName['measure_temperature.i1_outside'], direction: Dir.Out};
+    await assert.rejects(d.writeRegister(forged, 21), /read-only/);
+    await assert.rejects(c.writeRegisterValue(forged, 210), /read-only/);
+    await assert.rejects(d.writeRegister(sProfile.registerByName['boolean_NIBE.h697_more_hotwater'], true), /not available/);
+    assert.deepEqual(calls, []);
+    await assert.rejects(d.writeRegister(target, 21), /configuration changed/);
+    assert.deepEqual(calls, [2505]);
+});
+
+test('a second owner command waits through the first readback and recovers from rejection', async () => {
+    const c = pollable([], async () => 1);
+    const order: string[] = [];
+    let finish!: () => void;
+    const first = c.runCommand(async () => {
+        order.push('write');
+        await new Promise<void>(resolve => { finish = resolve; });
+        order.push('readback');
+        throw new Error('refused');
+    });
+    const second = c.runCommand(async () => { order.push('second'); });
+    assert.deepEqual(order, ['write']);
+    finish();
+    await assert.rejects(first, /refused/);
+    await second;
+    assert.deepEqual(order, ['write', 'readback', 'second']);
+});
+
+test('failed sibling settings are rolled back before reconnect, and discovery ignores a recovered outage', async () => {
+    const {driver, make, notices} = pumpAt('10.0.0.1');
+    const {d: main} = make('main');
+    const {d: heating} = make('heating');
+    const {d: water} = make('hotwater');
+    water.setSettings = async (next: any) => { if (next.address === '10.0.0.2') throw new Error('offline'); };
+    await assert.rejects(main.onSettings({oldSettings: main.getSettings(), newSettings: {address: '10.0.0.2'},
+        changedKeys: ['address']}), /offline/);
+    assert.equal(heating.getSettings().address, '10.0.0.1');
+    assert.deepEqual([...main.moves, ...heating.moves, ...water.moves], []);
+    driver.sweep = async () => [{address: '10.0.0.2', identity: 15}];
+    await driver.relocatePump('10.0.0.1', {port: 502, unitId: 1}, () => false);
+    assert.deepEqual(notices, []);
+});
+
+test('pairing checks current addresses after a move and avoids immutable id collisions at the old IP', () => {
+    const {driver, make} = pumpAt('10.0.0.1');
+    const {settings} = make('heating');
+    settings.address = '10.0.0.2';
+    driver.homey.i18n = {getLanguage: () => 'en'};
+    const offer = (ip: string) => driver.pairingCandidates(ip, null).find((c: any) => c.role === 'heating');
+    assert.equal(offer('10.0.0.2'), undefined);
+    assert.notEqual(offer('10.0.0.1').device.data.id, '10.0.0.1#heating');
+});
+
+test('the accepted poll interval drives the scheduler even before Homey saves the edited device', async () => {
+    const {make} = pumpAt('10.0.0.1');
+    const {d, settings} = make('main');
+    const {d: heating} = make('heating');
+    settings.pollInterval = 10;
+    const c = pollable([], async () => 1, {connected: false, subscribers: [d], pollSeconds: 10});
+    d.connection = c;
+    await d.onSettings({oldSettings: settings, newSettings: {...settings, pollInterval: 30}, changedKeys: ['pollInterval']});
+    assert.equal(d.pollSeconds(), 10);
+    assert.equal(c.pollSeconds, 30);
+    assert.equal(heating.getSettings().pollInterval, 30);
+});
+
+test('pausing a BT50 feed offline keeps the choice pending across a move and stops retries', async () => {
+    const {d, config, store} = indoorDevice();
+    store.set('indoorSensors', {...config, state: 'active'});
+    d.connection = {isConnected: () => true};
+    d.setWarning = async () => {};
+    await assert.rejects(d.pauseIndoor(), /online/);
+    d.connection = {isConnected: () => false};
+    await d.pauseIndoor();
+    assert.equal(store.get('indoorSensors').state, 'pending');
+    await d.feed.start();
+    assert.equal(d.feed.cancel, undefined);
+});
+
+test('an edited consumption meter starts a new COP reference and a low delta clears an old ratio', async () => {
+    const {d, store, caps} = device();
+    store.set('copSamples', [{t: Date.now(), p: 100, u: 50}]);
+    caps.set(FUNCTION_COP_CAPABILITY, 5);
+    d.cop.restoreProduction(120);
+    d.cop.allocate(50);
+    d.cop.functionCounter(300);
+    d.updateRollingCop(Date.now());
+    assert.equal(caps.get(FUNCTION_COP_CAPABILITY), null);
+    await d.onSettings({oldSettings: {}, newSettings: {cumulativeEnergy: 80}, changedKeys: ['cumulativeEnergy']});
+    assert.deepEqual(store.get('copSamples'), []);
+    assert.equal(d.cop.estimate(Date.now(), () => []).save[0].u, 80);
+});
+
+test('F pairing and Repair use observed thermostat readiness and preserve it on incomplete reads', () => {
+    const driver = new DriverClass();
+    Object.assign(driver, {profile: fProfile, getDevices: () => [], log: () => {},
+        homey: {__: (key: string) => key, i18n: {getLanguage: () => 'en'}}});
+    const cfg = fProfile.roomThermostat!;
+    const samples = Object.fromEntries(([[cfg.sensor, 21], [cfg.target, 22], [cfg.enabled, 1]] as const)
+        .map(([name, value]) => [name, {read: true, moved: false, value: Number(value)}]));
+    const choices = {groups: {heating: true}};
+    const built = driver.deviceTemplate('10.0.0.5', 'heating', {}, samples, {}, {}, choices);
+    assert.equal(built.class, 'thermostat');
+    assert.ok(built.capabilities.includes('target_temperature'));
+    const repaired = resolveSetup(fProfile, 'heating', {mode: 'repair', choices, samples: {}, stored: built.store.selection});
+    assert.equal(repaired.roomThermostat, true);
+    samples[cfg.enabled].value = 0;
+    assert.equal(resolveSetup(fProfile, 'heating', {mode: 'repair', choices, samples, stored: repaired}).roomThermostat, false);
+});
+
+test('incomplete pump edits reconcile from the initiating device before a sibling connects', async () => {
+    const {driver, make} = pumpAt('10.0.0.1');
+    const {d: main, settings} = make('main');
+    const {d: heating, store} = make('heating');
+    heating.homey = driver.homey;
+    const change = () => main.onSettings({oldSettings: settings, newSettings: {address: '10.0.0.2'}, changedKeys: ['address']});
+    await change();
+    assert.equal(heating.getSettings().address, '10.0.0.2');
+    await recoverPumpEdit(heating);
+    assert.equal(heating.getSettings().address, '10.0.0.1');
+    assert.equal(store.has('pendingPumpEdit'), false);
+    await change();
+    settings.address = '10.0.0.2';
+    await recoverPumpEdit(heating);
+    assert.equal(heating.getSettings().address, '10.0.0.2');
+});
+
+test('zero answers fail detection, and the same session cannot reuse a previous endpoint', async () => {
+    assert.throws(() => new RawAnswers().check(), NoAnswersError);
+    const {driver} = pumpAt('10.0.0.1');
+    driver.homey.i18n = {getLanguage: () => 'en'};
+    const handlers: any = {};
+    await driver.onPair({setHandler: (name: string, fn: any) => {handlers[name] = fn;}});
+    await handlers.ip_address_entered({ipaddress: '10.0.0.1'});
+    const first = await handlers.resolve_pairing_device({role: 'heating', groups: {heating: true}});
+    assert.equal(first.settings.address, '10.0.0.1');
+    await handlers.ip_address_entered({ipaddress: '10.0.0.2'});
+    const next = await handlers.resolve_pairing_device({role: 'heating', groups: {heating: true}});
+    assert.equal(next.settings.address, '10.0.0.2');
+});
+
+test('a gateway search cannot silently replace the accepted pairing transport', async () => {
+    const {driver} = pumpAt('10.0.0.1');
+    driver.profile = fProfile;
+    driver.homey.i18n = {getLanguage: () => 'en'};
+    driver.homey.cloud = {getLocalAddress: async () => { throw new Error('offline'); }};
+    const handlers: any = {};
+    await driver.onPair({setHandler: (name: string, fn: any) => {handlers[name] = fn;}});
+    const ipaddress = '10.0.0.1';
+    await handlers.ip_address_entered({ipaddress, addressMode: 'nibegw'});
+    await assert.rejects(handlers.discover({addressMode: 'modbus40'}), /offline/);
+    const mode = async () => (await handlers.resolve_pairing_device({role: 'heating'})).settings.addressMode;
+    assert.equal(await mode(), 'nibegw');
+    await handlers.ip_address_entered({ipaddress, addressMode: 'modbus40'});
+    assert.equal(await mode(), 'modbus40');
+});
+
+test('humidity cannot keep a missing room temperature online, and expires independently', () => {
+    const s = new SensorClass();
+    const changes: any[] = [];
+    Object.assign(s, {slot: {temperature: {name: 'temp'}, humidity: {name: 'rh'}},
+        lastSeen: 0, humiditySeen: 0, homey: {__: (key: string) => key}, log: () => {},
+        setAvailable: async () => changes.push('available'), setUnavailable: async () => changes.push('unavailable'),
+        getCapabilityValue: () => 53, setCapabilityValue: async (name: string, v: unknown) => changes.push([name, v])});
+    s.onPollComplete(snapshot(['rh']));
+    assert.deepEqual(changes, ['unavailable']);
+    s.humiditySeen = 0;
+    s.onPollComplete(snapshot(['temp']));
+    assert.deepEqual(changes.slice(1), [['measure_humidity', null], 'available']);
+});
+
+test('diagnostic-only S counters are off the normal poll while corroboration and power stay live', () => {
+    const c: any = partialSession();
+    Object.assign(c, {profile: sProfile, subscribers: new Set(), debugOn: false,
+        energyLogPriorityRegister: sProfile.registerByName['measure_priority_NIBE.i3804_energylog_priority'],
+        powerRegisters: sProfile.role.powerSources.flat().map(n => sProfile.registerByName[n])});
+    const addresses = () => c.unionRegisters().map((r: Register) => r.address);
+    const normal = addresses();
+    assert.ok(normal.includes(3804) && normal.includes(2305));
+    assert.ok(!normal.includes(2283) && !normal.includes(1585));
+    c.debugOn = true;
+    const diagnostics = addresses();
+    assert.equal(diagnostics.length - normal.length, 13);
+    assert.ok(diagnostics.includes(2283));
+    assert.ok(!normal.includes(2019) && !diagnostics.includes(2019), 'passive cooling is sampled only at detection');
+});
+
+test('two successive edits from different devices cannot cause a rollback to the first address', async () => {
+    const {driver, make} = pumpAt('10.0.0.1');
+    const main = make('main'), heating = make('heating');
+    main.d.homey = heating.d.homey = driver.homey;
+    for (const [member, address] of [[main, '10.0.0.2'], [heating, '10.0.0.3']] as const) {
+        await member.d.onSettings({oldSettings: member.settings, newSettings: {address}, changedKeys: ['address']});
+        member.settings.address = address;
+    }
+    await recoverPumpEdit(main.d);
+    await recoverPumpEdit(heating.d);
+    assert.deepEqual([main.settings.address, heating.settings.address], ['10.0.0.3', '10.0.0.3']);
+});
+
+test('an F background read completing after a Repair is neither cached nor dispatched', async () => {
+    const frequent = fProfile.registerByName[fProfile.role.priorityRegisterName!];
+    const background = fProfile.registers.find(r => r.address === 47011)!;
+    let finish!: (raw: number) => void;
+    const delivered: string[] = [];
+    const c = pollable([frequent, background], async r => r === frequent ? 10 :
+        new Promise<number>(resolve => { finish = resolve; }), {
+        profile: fProfile, configuration: 0,
+        subscribers: [{wantedRegisters: () => [background], onRegisterRaw: (r: Register) => delivered.push(r.name)}]});
+    c.poll(); await nextTurn();
+    c.selectionChanged();
+    finish(1); await nextTurn();
+    assert.deepEqual(delivered, []);
+    assert.equal(c.lastRawFor(background.name), undefined);
+});
+
+test('cancelled detection cannot overwrite or send progress into a replacement session', async () => {
+    const {driver, make} = pumpAt('10.0.0.1');
+    const {d, settings} = make('main');
+    const handlers: Record<string, (arg?: any) => Promise<any>> = {};
+    const events: string[] = [];
+    const probes: {progress: (n: number, total: number) => void; signal: AbortSignal; finish: (r: any) => void}[] = [];
+    d.probeForDetection = (progress: any, signal: AbortSignal) =>
+        new Promise(resolve => probes.push({progress, signal, finish: resolve}));
+    driver.trackDetection = () => {};
+    await driver.onRepair({setHandler: (key: string, handler: any) => { handlers[key] = handler; },
+        emit: async (name: string) => { events.push(name); }}, d);
+    await handlers.start_detection();
+    await handlers.start_detection();
+    assert.equal(probes.length, 1);
+    await handlers.showView('features');
+    assert.equal(probes[0].signal.aborted, true);
+    await handlers.start_detection();
+    probes[0].progress(1, 2);
+    probes[0].finish({samples: {}, recommendations: {}});
+    await nextTurn();
+    assert.deepEqual(events, []);
+    probes[1].progress(2, 2);
+    probes[1].finish({samples: {}, recommendations: {}});
+    await nextTurn();
+    assert.deepEqual(events, ['detection_progress', 'detection_done']);
+    settings.address = '10.0.0.2';
+    await assert.rejects(handlers.get_detection(), /pair.setup.restart/);
+    await assert.rejects(handlers.start_detection(), /pair.setup.restart/);
+});
+
+test('a BT50 confirmation from a replacement connection cannot activate a feed', async t => {
+    const {d, config, store} = indoorDevice();
+    t.after(() => d.feed.stop());
+    let writes = 0;
+    const c = commandConnection(async () => { writes++; });
+    c.waitForReadback = async () => { c.sessionGeneration = () => 2; };
+    d.connection = c;
+    await assert.rejects(d.activateIndoor(config), /changed before confirmation/);
+    assert.equal(writes, 1);
+    assert.equal(store.get('selection').addresses.measure_temperature, 111);
+    assert.notEqual(d.feed.status.state, 'active');
+});
+
+test('a queued manual BT50 request expires across a complete indoor feed handover', async t => {
+    const {d, config} = indoorDevice();
+    t.after(() => d.feed.stop());
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const connection = commandConnection(async () => assert.fail('obsolete BT50 request'));
+    connection.runCommand = run => gate.then(() => run());
+    d.connection = connection;
+    d.deliverIndoor = async () => 22;
+    const manual = d.writeRegister(sProfile.registerByName['external_temperature.h5987_bt50'], 22);
+    await d.activateIndoor(config);
+    d.indoorRaw = async () => 0;
+    await d.deactivateIndoor();
+    release();
+    await assert.rejects(manual, {status: 'superseded'});
+});
+
+test('slow Homey writes coalesce energy updates and flush both final fractions at shutdown', async () => {
+    const {d} = device();
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const meter: number[] = [];
+    const production: number[] = [];
+    d.setSettings = async ({cumulativeEnergy}: any) => { meter.push(cumulativeEnergy); await gate; };
+    d.setStoreValue = async (name: string, value: number) => {
+        assert.equal(name, 'copProducedAccum');
+        production.push(value);
+        await gate;
+    };
+    d.cop.allocate(0);
+    d.cop.functionCounter(100);
+    for (const value of [101, 102, 103]) {
+        d.onEnergy(1, 1000);
+        d.cop.functionCounter(value);
+        d.persistProduction();
+    }
+    assert.deepEqual([meter, production], [[1], [1]]);
+    release();
+    await Promise.all([d.savingMeter, d.savingProduction]);
+    assert.deepEqual([meter, production], [[1, 3], [1, 3]]);
+    d.onEnergy(0.005, 1000);
+    d.cop.functionCounter(103.005);
+    await d.onUninit();
+    assert.deepEqual(meter, [1, 3, 3.005]);
+    assert.deepEqual(production, [1, 3, 103.005 - 100]);
+});
+
+test('failed meter saves remain eligible for retry', async () => {
+    const {d} = device();
+    d.setSettings = async () => { throw new Error('store unavailable'); };
+    d.meter.add(1);
+    await d.persistCumulativeEnergy();
+    assert.equal(d.meter.needsSave(), true);
+    d.setSettings = async () => {};
+    await d.persistCumulativeEnergy();
+    assert.equal(d.meter.needsSave(), false);
+});
+
+test('a Homey capability failure after pump confirmation does not invite a second command', async () => {
+    const {d} = device();
+    const writes: number[] = [];
+    d.connection = commandConnection(async (_r, raw) => { writes.push(raw); });
+    d.connection.readRegisterRaw = async () => 2;
+    const errors: Error[] = [];
+    d.error = (error: Error) => errors.push(error);
+    d.setValue = async () => { throw new Error('Homey update failed'); };
+    await d.writeRegister(sProfile.registerByName['boolean_NIBE.h697_more_hotwater'], true);
+    assert.deepEqual(writes, [2]);
+    assert.equal(errors[0].message, 'Homey update failed');
+});
+
+test('overlapping alarms persist in order in the device and app histories', async () => {
+    const {d, store} = device();
+    d.getName = () => 'Pump';
+    d.getSettings = () => ({address: 'pump.invalid'});
+    d.driver = {getDevices: () => [d]};
+    d.homey.clock = {getTimezone: () => 'Europe/Stockholm'};
+    let history: any[] = [];
+    d.homey.settings = {get: () => history, set: (_key: string, value: any[]) => { history = value; }};
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    d.setStoreValue = async (name: string, value: any) => { await gate; store.set(name, value); };
+    const first = d.appendAlarmLog(1, 'first');
+    const second = d.appendAlarmLog(2, 'second');
+    release();
+    await Promise.all([first, second]);
+    const records = store.get('alarmLog');
+    assert.deepEqual(records.map((entry: any) => entry.code), [2, 1]);
+    assert.deepEqual(history.map(({code, text, t}) => ({code, text, t})), records);
+});
+
+test('removing a duplicate BT50 configuration cannot release the active owner', async t => {
+    const owner = indoorDevice(), duplicate = indoorDevice();
+    t.after(async () => { await owner.d.feed.stop(); await duplicate.d.feed.stop(); });
+    owner.d.deliverIndoor = async () => 22;
+    await owner.d.activateIndoor(owner.config);
+    const warnings: string[] = [];
+    duplicate.d.setWarning = async (message: string) => { warnings.push(message); };
+    duplicate.store.set('indoorSensors', {...duplicate.config, state: 'active'});
+    await duplicate.d.feed.start();
+    assert.match(warnings[0], /already supplies/);
+    assert.equal(duplicate.d.feed.cancel, undefined);
+    duplicate.d.indoorRaw = async () => 0;
+    await duplicate.d.deactivateIndoor();
+    await assert.rejects(duplicate.d.activateIndoor(duplicate.config), /already supplies/);
+    await assert.rejects(duplicate.d.writeRegister(sProfile.registerByName['external_temperature.h5987_bt50'], 22), /automatic/);
+    await owner.d.feed.stop();
+    assert.equal(duplicate.d.feed.manualAllowed(duplicate.d.feed.version), true);
+});
+
+test('stopping an indoor feed during sensor validation leaves no owner, delivery or retry', async () => {
+    const {d, config, store} = indoorDevice();
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    const read = d.readIndoorSensors;
+    d.readIndoorSensors = async () => { await pending; return read(); };
+    d.deliverIndoor = async () => assert.fail('stopped feed wrote to the pump');
+    const attempt = assert.rejects(d.activateIndoor(config), /unavailable/);
+    const stopping = d.feed.stop();
+    release();
+    await Promise.all([attempt, stopping]);
+    assert.equal(d.feed.cancel, undefined);
+    assert.equal(store.has('indoorSensors'), false);
+    assert.equal(indoorDevice().d.feed.manualAllowed(0), true);
+});
+
+test('startup combines renames and tank migration in one retryable, idempotent store write', async () => {
+    const {d, store} = device();
+    d.profile = {...sProfile, renamedRegisters: {old: 'new'}};
+    const tank = sProfile.hotwaterTank!.tanks[0];
+    const original = {groups: {hotwater: true}, overrides: {old: true}, addresses: {old: 456},
+        hotwater: {tankId: tank.id, litres: null, inletC: 9}};
+    store.set('selection', original);
+    const save = d.setStoreValue;
+    let attempts = 0;
+    d.setStoreValue = async (key: string, value: any) => {
+        if (++attempts === 1) throw new Error('store unavailable');
+        await save(key, value);
+    };
+    await d.restoreSetup();
+    assert.equal(store.get('selection'), original);
+    await d.restoreSetup();
+    await d.restoreSetup();
+    assert.equal(attempts, 2);
+    assert.deepEqual(store.get('selection'), {groups: {hotwater: true}, overrides: {new: true},
+        addresses: {new: 456}, hotwater: {tankId: tank.id, litres: tank.litres, inletC: 9}});
+    assert.deepEqual(original.addresses, {old: 456});
+});
+
+test('Repair keeps valid saved sources, restricts retired registers and respects an active feed', () => {
+    const retired = sProfile.registers.find(r => r.retired)!;
+    const choices = {groups: {heating: true}, overrides: {[retired.name]: true},
+        sources: {measure_temperature: 116, target_temperature: 9999}};
+    const stored = {groups: {heating: true}, overrides: {}, addresses: {target_temperature: 2507}};
+    const input = {mode: 'repair' as const, samples: {}, choices, stored};
+    const result = resolveSetup(sProfile, 'heating', {...input, indoorActive: true});
+    assert.equal(result.addresses?.target_temperature, 2507);
+    assert.equal(result.addresses?.measure_temperature, 26);
+    assert.equal(result.overrides.measure_temperature, true);
+    assert.equal(result.overrides[retired.name], undefined);
+    const legacy = resolveSetup(sProfile, 'heating', {...input,
+        stored: {...stored, overrides: {[retired.name]: true}}});
+    assert.equal(legacy.overrides[retired.name], true);
+    assert.equal(legacy.addresses?.measure_temperature, 116);
+});
+
+async function repairSession(role: string) {
+    const {driver, make} = pumpAt('192.0.2.1');
+    const {d, store, settings} = make(role);
+    const handlers: Record<string, (arg?: any) => Promise<any>> = {};
+    const installed: string[] = [];
+    const applied: any[] = [];
+    d.getName = () => role;
+    d.getCapabilities = () => installed;
+    d.applySelectionChanges = async (value: any) => { applied.push(value); };
+    driver.homey.i18n = {getLanguage: () => 'en'};
+    driver.homey.settings = {get: () => false};
+    driver.syncInstallProfile = () => {};
+    await driver.onRepair({setHandler: (key: string, handler: any) => { handlers[key] = handler; }, emit: async () => {}}, d);
+    return {handlers, installed, applied, store, settings, d, driver};
+}
+
+test('Repair binds one confirmation to the reviewed device, choices and actual removal list', async () => {
+    const {handlers, installed, applied, store, settings} = await repairSession('pool');
+    const key = 'status_NIBE.i1828_pool_circulation';
+    installed.push(key);
+    const groups = {pool: true, energy: true};
+    store.set('selection', {groups, overrides: {}});
+    const draft = {groups, overrides: {[key]: false}};
+    assert.deepEqual((await handlers.get_context()).installed, [key]);
+    const preview = await handlers.preview_selection(draft);
+    assert.equal(preview.remove.length, 1);
+    assert.notEqual(preview.remove[0], key);
+    const request = {...draft, token: preview.token, confirmRemoval: true};
+    await assert.rejects(handlers.selection_done({...request, confirmRemoval: false}), /review_again/);
+    await assert.rejects(handlers.selection_done({...request, overrides: {}}), /review_again/);
+    installed.pop();
+    await assert.rejects(handlers.selection_done(request), /review_again/);
+    installed.push(key);
+    assert.equal(applied.length, 0);
+    await handlers.selection_done(request);
+    assert.equal(applied[0].overrides[key], false);
+    await assert.rejects(handlers.selection_done(request), /review_again/);
+    settings.address = '192.0.2.2';
+    await assert.rejects(handlers.preview_selection(draft), /pair.setup.restart/);
+});
+
+test('Repair rejects an invalid custom volume before offering a preview', async () => {
+    const {handlers} = await repairSession('hotwater');
+    for (const litres of [2, 1001, 200.5, '250', null])
+        await assert.rejects(handlers.preview_selection({hotwater: {tankId: 'custom', litres}}), /volume_range/);
+    for (const litres of [50, 1000])
+        assert.ok((await handlers.preview_selection({hotwater: {tankId: 'custom', litres}})).token);
+});
+
+test('a pending feed is discarded only on an explicit, successful save and never after activation', async () => {
+    const {d, handlers, store, applied} = await repairSession('heating');
+    store.set('selection', {groups: {heating: true}, overrides: {}, addresses: {measure_temperature: 26}});
+    store.set('indoorNativeAddress', 111);
+    let discarded = 0;
+    d.discardPendingIndoor = async () => { discarded++; };
+    store.set('indoorSensors', {state: 'pending', sensors: []});
+    const draft = {discardPending: true};
+    const {token, discard} = await handlers.preview_selection(draft);
+    assert.equal(discard, true);
+    assert.equal(discarded, 0);
+    store.set('indoorSensors', {state: 'active', sensors: []});
+    await assert.rejects(handlers.selection_done({...draft, token}), /review_again/);
+    assert.equal(discarded, 0);
+    store.set('indoorSensors', {state: 'pending', sensors: []});
+    const next = await handlers.preview_selection(draft);
+    await handlers.selection_done({...draft, token: next.token, confirmRemoval: true});
+    assert.equal(discarded, 1);
+    assert.equal(applied[0].addresses.measure_temperature, 111);
+});
+
+test('Repair refuses previews and saves while another session is applying capabilities', async () => {
+    const {d, driver, handlers} = await repairSession('heating');
+    const other: any = {};
+    await driver.onRepair({setHandler: (name: string, fn: any) => { other[name] = fn; }}, d);
+    const draft = {groups: {heating: true}};
+    const {token} = await handlers.preview_selection(draft);
+    const next = await other.preview_selection(draft);
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    d.applySelectionChanges = () => pending;
+    const first = handlers.selection_done({...draft, token});
+    try {
+        await assert.rejects(other.preview_selection(draft), /review_again/);
+        await assert.rejects(other.selection_done({...draft, token: next.token}), /review_again/);
+    } finally {
+        release();
+        await first;
+    }
+    assert.ok((await other.preview_selection(draft)).token);
+});
+
+test('pairing shares the durable ID of a surviving room sensor, including alongside a legacy role', async t => {
+    const host = '192.0.2.24';
+    const {driver, make} = pumpAt(host);
+    const sensor = {getSettings: () => ({address: host}), getData: () => ({slot: 1}),
+        getStoreValue: (key: string) => key === 'pumpId' ? 'original' : undefined, profile: sProfile,
+        role: null, pumpIdentity: () => 'original', onConnectionDown() {}, pollSeconds: () => 15};
+    driver.homey.drivers.getDrivers = () => ({nibe_s: driver, nibe_s_sensor: {getDevices: () => [sensor]}});
+    driver.homey.i18n = {getLanguage: () => 'en'};
+    const connection = PumpConnection.get(host, sProfile, sProfile.transport, {
+        clock: offlineRuntime.clock, createLink: () => ({connect() {}, destroy() {}} as any)
+    });
+    t.after(() => connection.shutdown());
+    connection.attach(sensor as any);
+    const handlers: any = {};
+    await driver.onPair({setHandler: (name: string, fn: any) => { handlers[name] = fn; }});
+    await handlers.ip_address_entered({ipaddress: host});
+    const template = await handlers.resolve_pairing_device({role: 'main'});
+    assert.equal(template.store.pumpId, 'original');
+    connection.attach({...sensor, role: 'main', pumpIdentity: () => template.store.pumpId} as any);
+    const legacy = make('main');
+    assert.equal((await handlers.resolve_pairing_device({role: 'heating'})).store.pumpId, 'original');
+    legacy.store.set('pumpId', 'conflicting');
+    await assert.rejects(handlers.resolve_pairing_device({role: 'heating'}), /different pumps/);
+    await assert.rejects(handlers.ip_address_entered({ipaddress: host}), /different pumps/);
+});
+
+test('restart finds the correct edit owner across drivers after IP reuse, including legacy records', async () => {
+    for (const committed of [false, true]) for (const legacy of [false, true]) for (const reverse of [false, true]) {
+        const ip = '192.0.2.10';
+        const s = pumpAt(ip), f = pumpAt(ip);
+        const old = s.make('main'), owner = f.make('main'), sibling = f.make('heating');
+        old.settings.address = '192.0.2.11';
+        old.store.set('pumpId', 'other');
+        s.driver.id = 'nibe_s';
+        f.driver.id = 'nibe_f';
+        f.driver.profile = fProfile;
+        const drivers = reverse ? {f: f.driver, s: s.driver} : {s: s.driver, f: f.driver};
+        f.driver.homey.drivers.getDrivers = () => drivers;
+        sibling.d.homey = f.driver.homey;
+        const next = {...owner.settings, pollInterval: 30};
+        sibling.settings.pollInterval = owner.settings.pollInterval = 15;
+        await owner.d.onSettings({oldSettings: owner.settings, newSettings: next, changedKeys: ['pollInterval']});
+        const record = sibling.store.get('pendingPumpEdit');
+        assert.equal(record.ownerDriver, 'nibe_f');
+        if (legacy) delete record.ownerDriver;
+        if (committed) owner.settings.pollInterval = 30;
+        await recoverPumpEdit(sibling.d);
+        assert.equal(sibling.settings.pollInterval, committed ? 30 : 15);
+        assert.equal(sibling.store.has('pendingPumpEdit'), false);
+    }
 });
