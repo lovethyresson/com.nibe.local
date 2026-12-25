@@ -17,14 +17,8 @@ var barEl = document.getElementById('detect-bar');
 var errorEl = document.getElementById('error');
 var retryEl = document.getElementById('retry');
 
-// Route by template even if the context request fails or the user skips immediately.
-var nextView = statusEl.dataset.mode === 'repair' ? 'features' : 'devices';
-var leaving = false;
-function advance() {
-    if (leaving) return;
-    leaving = true;
-    Homey.showView(nextView);
-}
+// Default to the pairing device picker; get_context tells us if we're repairing.
+var nextView = 'devices';
 
 Homey.on('detection_progress', function (progress) {
     if (!progress || !progress.passes)
@@ -57,7 +51,7 @@ function startDetection() {
 
 Homey.on('detection_done', function () {
     barEl.style.width = '100%';
-    advance();
+    Homey.showView(nextView);
 });
 
 Homey.on('detection_failed', function (data) {
@@ -84,14 +78,15 @@ document.getElementById('skip').onclick = function (e) {
     e.preventDefault();
     // Detection takes ~30 s. How often this is skipped is the question the button exists to answer.
     trackClick('skip');
-    advance();
+    Homey.showView(nextView);
 };
 
-if (statusEl.dataset.series === 'f') {
-    var intro = document.querySelector('[data-i18n="pair.detect.intro"]');
-    if (intro) {
-        intro.dataset.i18n = 'pair.gateway.detect_intro';
-        intro.textContent = Homey.__('pair.gateway.detect_intro');
+Homey.emit('get_context', {}, function (err, ctx) {
+    if (ctx && ctx.slowDetection) {
+        var intro = document.querySelector('[data-i18n="pair.detect.intro"]');
+        if (intro) intro.textContent = Homey.__('pair.gateway.detect_intro');
     }
-}
-startDetection();
+    if (ctx && ctx.mode === 'repair')
+        nextView = 'features';
+    startDetection();
+});

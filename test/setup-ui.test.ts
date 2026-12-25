@@ -46,7 +46,7 @@ function fixture(mode = 'pair', role = 'hotwater', zoneCount = 0, storedZone?: n
                 callback(null, driver.deviceTemplate('10.0.0.5', data.role, {}, {}, {}, {measure_temperature: 116}, data));
                 return;
             }
-            const results: any = {get_context: {mode, role, analyticsConsent: false, groups: [group], tanks: role === 'hotwater' ? tanks : null,
+            const results: any = {get_context: {mode, role, analyticsConsent: false, groups: [group], tanks,
                 selection: {groups: {heating: true}, hotwater: {tankId: 'custom', litres: 275, inletC: 9},
                     addresses: storedZone ? {target_temperature: storedZone} : {}}},
                 get_indoor_sensors: Array.from({length: 30}, (_, i) => ({deviceId: 'sensor' + i, capabilityId: 'measure_temperature', name: 'Sensor ' + i, room: i < 15 ? 'Home / Ground floor' : 'Home / Upstairs', type: 'sensor', app: 'test', value: 20 + i / 10, available: true, updatedAt: Date.now()})),
@@ -74,7 +74,7 @@ function fixture(mode = 'pair', role = 'hotwater', zoneCount = 0, storedZone?: n
 }
 test('pairing preserves native source and custom tank through overview and Back, commits only at final review', async () => {
     const f = fixture(); const {win, click, menu} = f;
-    click('Device Setup (2)'); menu('Heating Setup');
+    click('Continue'); menu('Heating Setup');
     const source = win.document.querySelector('input[data-source][value="26"]'); source.checked = true;
     click('Save setup'); menu('Hot Water Setup');
     const tank = win.document.querySelector('#pair1-tank');
@@ -83,11 +83,11 @@ test('pairing preserves native source and custom tank through overview and Back,
     win.document.querySelector('#pair1-litres').value = '275';
     click('Save setup'); click('Back');
     assert.equal(f.created.length, 0);
-    click('Device Setup (2)'); menu('Hot Water Setup');
+    click('Continue'); menu('Hot Water Setup');
     assert.equal(win.document.querySelector('#pair1-litres').value, '275');
     click('Save setup'); click('Review setup');
     assert.equal(win.document.querySelectorAll('#analytics-consent').length, 1);
-    click('Add to Homey (2)'); await new Promise(resolve => setImmediate(resolve));
+    click('Add selected devices'); await new Promise(resolve => setImmediate(resolve));
     assert.equal(f.created.length, 2);
     assert.equal(f.created[0].store.selection.addresses.measure_temperature, 26);
     assert.equal(f.created[1].store.selection.hotwater.litres, 275);
@@ -95,11 +95,12 @@ test('pairing preserves native source and custom tank through overview and Back,
     f.dom.window.close();
 });
 test('hot water Repair retains catalogue and custom tank without saving when navigating', async () => {
-    const f = fixture('repair'); f.click('Continue');
+    const f = fixture('repair'); f.click('Continue'); f.menu('Hot Water Setup');
     assert.equal(f.win.document.querySelector('#repair-tank').value, 'custom');
     assert.equal(f.win.document.querySelector('#repair-litres').value, '275');
     f.click('Back'); assert.equal(f.emitted.some(e => e.name === 'selection_done'), false);
-    f.click('Continue'); f.click('Review changes'); await new Promise(resolve => setImmediate(resolve)); f.click('Save changes');
+    f.menu('Hot Water Setup'); f.click('Save setup'); f.click('Save changes');
+    await new Promise(resolve => setImmediate(resolve));
     const saved = f.emitted.find(e => e.name === 'selection_done');
     assert.ok(saved); assert.equal(saved.data.hotwater.litres, 275);
     f.dom.window.close();
@@ -107,7 +108,7 @@ test('hot water Repair retains catalogue and custom tank without saving when nav
 
 test('Homey picker is search-first, preserves selections across searches, and pairs a pending feed without writes', async () => {
     const f = fixture(); const {win, click, menu} = f;
-    click('Device Setup (2)'); menu('Heating Setup');
+    click('Continue'); menu('Heating Setup');
     const homey = win.document.querySelectorAll('input[name="temperature-mode"]')[1]; homey.click();
     click('Choose sensors'); await new Promise(resolve => setImmediate(resolve));
     assert.equal(win.document.querySelectorAll('.setup-sensor').length, 0);
@@ -119,8 +120,8 @@ test('Homey picker is search-first, preserves selections across searches, and pa
     assert.equal(win.document.querySelectorAll('.setup-sensor').length, 1);
     win.document.querySelector('.setup-sensor input').click();
     click('Review sensors'); await new Promise(resolve => setImmediate(resolve));
-    click('Use these sensors'); menu('Hot Water Setup'); click('Save setup'); click('Review setup');
-    click('Add to Homey (2)'); await new Promise(resolve => setImmediate(resolve));
+    click('Save setup'); menu('Hot Water Setup'); click('Save setup'); click('Review setup');
+    click('Add selected devices'); await new Promise(resolve => setImmediate(resolve));
     assert.equal(f.created[0].store.indoorSensors.state, 'pending');
     assert.deepEqual(Array.from(f.created[0].store.indoorSensors.sensors, (s: any) => s.deviceId), ['sensor0', 'sensor29']);
     assert.equal(f.emitted.some(e => e.name === 'activate_indoor'), false);
@@ -128,7 +129,7 @@ test('Homey picker is search-first, preserves selections across searches, and pa
 });
 
 test('temperature source choices explain which sensors supply the reading', () => {
-    const f = fixture(); f.click('Device Setup (2)'); f.menu('Heating Setup');
+    const f = fixture(); f.click('Continue'); f.menu('Heating Setup');
     const doc = f.win.document.getElementById('nibe-pair-setup');
     const cards = doc.querySelectorAll('.setup-source-card');
     assert.equal(cards.length, 2);
@@ -140,7 +141,7 @@ test('temperature source choices explain which sensors supply the reading', () =
 });
 
 test('review failures appear beside the action and leave a working retry button', async () => {
-    const f = fixture(); f.click('Device Setup (2)'); f.menu('Heating Setup');
+    const f = fixture(); f.click('Continue'); f.menu('Heating Setup');
     f.win.document.querySelectorAll('input[name="temperature-mode"]')[1].click();
     f.click('Choose sensors'); await new Promise(resolve => setImmediate(resolve));
     f.click('Show all sensors'); f.win.document.querySelector('.setup-sensor input').click();
@@ -162,20 +163,20 @@ test('review failures appear beside the action and leave a working retry button'
 });
 
 test('pump instructions are grouped and successful verification celebrates confirmed receipt', async () => {
-    const f = fixture('repair', 'heating'); f.click('Continue');
+    const f = fixture('repair', 'heating'); f.click('Continue'); f.menu('Heating Setup');
     f.win.document.querySelectorAll('input[name="temperature-mode"]')[1].click();
     f.click('Choose sensors'); await new Promise(resolve => setImmediate(resolve));
     f.click('Show all sensors'); f.win.document.querySelector('.setup-sensor input').click();
     f.click('Review sensors'); await new Promise(resolve => setImmediate(resolve));
-    f.click('Set up your heat pump');
+    f.click('Setup your heat pump');
     const groups = f.win.document.querySelectorAll('.setup-task-group');
     assert.equal(groups.length, 2);
     assert.equal(groups[0].querySelectorAll('li strong').length, 3);
     assert.equal(groups[1].querySelector('details').open, false);
-    groups[1].querySelector('input').click(); f.click('Start updates and verify');
+    groups[1].querySelector('input').click(); f.click('Verify settings');
     await new Promise(resolve => setImmediate(resolve));
     const success = f.win.document.querySelector('.setup-success');
-    assert.ok(success); assert.match(success.textContent, /Temperature updates are active/);
+    assert.ok(success); assert.match(success.textContent, /You’re all set!/);
     assert.match(success.textContent, /21 °C/); assert.match(success.textContent, /1 sensor connected/);
     f.click('Continue'); assert.ok(f.win.document.querySelector('.setup-menu'));
     f.dom.window.close();
@@ -183,7 +184,7 @@ test('pump instructions are grouped and successful verification celebrates confi
 
 test('pairing asks for the thermostat zone as its own step, with nothing preselected', async () => {
     const f = fixture('pair', 'hotwater', 2); const {win, click, menu} = f;
-    click('Device Setup (2)'); menu('Heating Setup');
+    click('Continue'); menu('Heating Setup');
     const doc = win.document.getElementById('nibe-pair-setup');
     assert.equal(doc.querySelector('.pair-hero-title').textContent, 'Which zone should the thermostat set?');
     const cards = doc.querySelectorAll('.setup-shell .setup-source-card');
@@ -203,28 +204,29 @@ test('pairing asks for the thermostat zone as its own step, with nothing presele
     assert.equal(doc.querySelector('input[data-source="target_temperature"]:checked').value, '2507', 'Back keeps the pick');
     click('Continue'); click('Save setup'); menu('Hot Water Setup'); click('Save setup'); click('Review setup');
     assert.match(doc.querySelector('.setup-shell').textContent, /the thermostat sets Zone 2/);
-    click('Add to Homey (2)'); await new Promise(resolve => setImmediate(resolve));
+    click('Add selected devices'); await new Promise(resolve => setImmediate(resolve));
     assert.equal(f.created[0].store.selection.addresses.target_temperature, 2507);
     f.dom.window.close();
 });
 
 test('Repair preselects the stored zone and saves a new pick; a single zone skips the step', async () => {
     const f = fixture('repair', 'heating', 3);
-    f.click('Continue');
+    f.click('Continue'); f.menu('Heating Setup');
     const doc = f.win.document.getElementById('nibe-repair-setup');
     assert.equal(doc.querySelector('.pair-hero-title').textContent, 'Which zone should the thermostat set?');
     doc.querySelector('input[data-source="target_temperature"][value="2509"]').click();
-    f.click('Continue'); f.click('Save setup'); await new Promise(resolve => setImmediate(resolve)); f.click('Save changes');
+    f.click('Continue'); f.click('Save setup'); f.menu('Hot Water Setup'); f.click('Save setup'); f.click('Save changes');
+    await new Promise(resolve => setImmediate(resolve));
     const saved = f.emitted.find(e => e.name === 'selection_done');
     assert.equal(saved.data.sources.target_temperature, 2509);
     f.dom.window.close();
 
     const again = fixture('repair', 'heating', 3, 2507);
-    again.click('Continue');
+    again.click('Continue'); again.menu('Heating Setup');
     assert.equal(again.win.document.querySelector('input[data-source="target_temperature"]:checked').value, '2507');
     again.dom.window.close();
 
-    const one = fixture('repair', 'heating', 1); one.click('Continue');
+    const one = fixture('repair', 'heating', 1); one.click('Continue'); one.menu('Heating Setup');
     assert.equal(one.win.document.getElementById('nibe-repair-setup').querySelector('.pair-hero-title').textContent, 'Choose your temperature source');
     assert.equal(one.win.document.querySelector('input[data-source="target_temperature"]'), null);
     one.dom.window.close();
@@ -320,141 +322,6 @@ test('pairing stores no "off" for the ERS efficiency figure, which has no switch
     assert.ok(!driver.unsupportedCapabilities('main', detection).includes('measure_percentage_NIBE.heat_recovery'));
 });
 
-
-for (const mode of ['pair', 'repair']) {
-    test(mode + ' disclosures are labelled, preserve selections and never submit the form', t => {
-        const {dom, win, emitted, created} = fixture(mode);
-        t.after(() => dom.window.close());
-        const buttons = [...win.document.querySelectorAll('button.expand')];
-        assert.equal(buttons.length, mode === 'pair' ? 2 : 1);
-        const ids = new Set<string>();
-        const choices = () => [...win.document.querySelectorAll('input[type=checkbox]')].map((c: any) => c.checked);
-        const initial = choices();
-        for (const button of buttons) {
-            assert.equal(button.type, 'button');
-            assert.equal(button.getAttribute('aria-label'), button.parentElement!.querySelector('label')!.textContent!.trim());
-            const id = button.getAttribute('aria-controls')!;
-            assert.ok(id && !ids.has(id));
-            ids.add(id);
-            const panel = win.document.getElementById(id);
-            assert.equal(panel, button.closest('.feature-group')!.querySelector('.registers'));
-            assert.equal(panel.hidden, true);
-            assert.equal(button.getAttribute('aria-expanded'), 'false');
-            button.click();
-            assert.equal(panel.hidden, false);
-            assert.equal(button.getAttribute('aria-expanded'), 'true');
-            button.click();
-            assert.equal(panel.hidden, true);
-            assert.equal(button.getAttribute('aria-expanded'), 'false');
-        }
-        assert.deepEqual(choices(), initial);
-        assert.equal(created.length, 0);
-        assert.equal(emitted.some(event => event.name === 'selection_done'), false);
-        assert.equal(emitted.filter(event => event.data?.button === 'expand_group').length, mode === 'repair' ? 1 : 0);
-    });
-}
-
-test('Repair keeps installed readings selected after a missed probe and retains exceptions across group toggles', t => {
-    const f = fixture('repair', 'pool', 0, undefined, undefined, {
-        get_context: {mode: 'repair', role: 'pool', installed: ['circulation'],
-            groups: [{id: 'pool', name: 'Pool', registers: [
-                {name: 'circulation', title: 'Circulation'}, {name: 'new', title: 'Unused'}]}],
-            selection: {groups: {pool: true}, overrides: {}}},
-        get_detection: {unsupported: ['circulation', 'new']}});
-    t.after(() => f.dom.window.close());
-    const doc = f.win.document;
-    const pool = doc.querySelector('[data-group="pool"]');
-    const choices = () => [...doc.querySelectorAll('[data-register]')].map((r: any) => r.checked);
-    assert.deepEqual(choices(), [true, false]);
-    assert.ok(pool.indeterminate);
-    pool.click(); pool.click();
-    assert.deepEqual(choices(), [true, false]);
-});
-
-test('editing a valid tank then backing out cannot submit an invalid draft', t => {
-    const f = fixture();
-    t.after(() => f.dom.window.close());
-    f.click('Device Setup (2)'); f.menu('Heating Setup'); f.click('Save setup');
-    f.menu('Hot Water Setup');
-    const doc = f.win.document;
-    const tank = doc.querySelector('.tank-select');
-    tank.value = 'custom'; tank.dispatchEvent(new f.win.Event('change'));
-    doc.querySelector('.tank-litres').value = '275'; f.click('Save setup');
-    f.menu('Hot Water Setup'); doc.querySelector('.tank-litres').value = '2'; f.click('Back');
-    const review = [...doc.querySelectorAll('.setup-shell button')].find((b: any) => b.textContent === 'Review setup') as any;
-    assert.ok(review.disabled);
-    assert.equal(f.created.length, 0);
-    f.menu('Hot Water Setup'); f.click('Restore previous choice');
-    assert.equal(doc.querySelector('.tank-litres').value, '275');
-    f.click('Save setup'); f.click('Review setup');
-});
-
-test('the room sensor migration explanation preserves the owner’s exclusions', t => {
-    const dom = new JSDOM(readFileSync('drivers/nibe_s_sensor/pair/sensors.html', 'utf8'), {runScripts: 'outside-only'});
-    t.after(() => dom.window.close());
-    const win: any = dom.window;
-    win.Homey = {__: (key: string) => key.split('.').reduce((o: any,k: string) => o?.[k], english) || key,
-        setTitle() {}, emit(_key: string, _args: any, cb: any) {
-            cb(null, [{responding: true, sensors: ['one','two'].map(name =>
-                ({name, humidity: 45, onHeating: name === 'one', device: {data: {id: name}}}))}]);
-        }};
-    win.eval(readFileSync('assets/pair/sensors.js', 'utf8'));
-    const click = (sel: string) => win.document.querySelector(sel).click();
-    click('.sensor-footer button'); click('.sensor-tile-input'); click('.setup-back'); click('.sensor-footer button');
-    assert.deepEqual([...win.document.querySelectorAll('.sensor-tile-input')].map((n: any) => n.checked), [false, true]);
-});
-
-const settle = () => new Promise(resolve => setImmediate(resolve));
-
-test('Repair requires an explicit confirmation for the reviewed removal list', async t => {
-    const f = fixture('repair', 'pool', 0, undefined, undefined,
-        {preview_selection: {token: 'pool-review', remove: ['Pool circulation'], add: []}});
-    t.after(() => f.dom.window.close());
-    f.click('Continue'); await settle();
-    const doc = f.win.document;
-    assert.equal(doc.querySelector('.setup-shell .homey-button-primary-full').disabled, true);
-    assert.match(doc.querySelector('.setup-preview').textContent, /Pool circulation/);
-    doc.querySelector('.setup-preview input').click();
-    f.click('Save changes'); await settle();
-    const save = f.emitted.find(e => e.name === 'selection_done')!;
-    assert.equal(save.data.token, 'pool-review');
-    assert.equal(save.data.confirmRemoval, true);
-});
-
-test('zero tasks lead to review, partial retry excludes added roles and retains the consent choice', async t => {
-    const choices = ['main', 'pool', 'solar'].map(role => ({name: role, role, groups: [], detected: true, checkedByScan: false}));
-    const f = fixture('pair', 'main', 0, undefined, choices);
-    t.after(() => f.dom.window.close());
-    const doc = f.win.document;
-    assert.deepEqual(Array.from(doc.querySelectorAll('.badge'), (b: any) => b.textContent), Array(3).fill('Not checked'));
-    const attempts: string[] = [];
-    f.win.Homey.createDevice = async (device: any) => {
-        attempts.push(device.data.role);
-        if (attempts.length === 2) throw Error('Disconnected');
-    };
-    f.click('Review setup (3)');
-    doc.querySelector('#analytics-consent').click();
-    f.click('Add to Homey (3)'); await settle();
-    assert.match(doc.querySelector('.setup-progress').textContent, /Added · main.*Remaining · pool, solar/);
-    assert.match(doc.querySelector('.setup-error').textContent, /pool.*Disconnected/);
-    f.click('Add remaining (2)'); await settle();
-    assert.deepEqual(attempts, ['main','pool','pool','solar']);
-    assert.deepEqual(f.emitted.filter(e => e.name === 'set_analytics_consent').map(e => e.data), [true]);
-});
-
-test('a removed heating role is absent from both review and creation', async t => {
-    const f = fixture('pair', 'heating', 2);
-    t.after(() => f.dom.window.close());
-    const doc = f.win.document;
-    f.click('Device Setup (2)'); f.menu('Heating Setup');
-    doc.querySelector('input[value="2507"]').click(); f.click('Continue'); f.click('Save setup');
-    f.click('Back'); doc.querySelector('input[data-index="0"]').click();
-    f.click('Device Setup (1)'); f.click('Save setup');
-    assert.doesNotMatch(doc.querySelector('.setup-shell').textContent, /Zone 2|Heating Setup/);
-    f.click('Add to Homey (1)'); await settle();
-    assert.deepEqual(f.created.map(d => d.data.role), ['hotwater']);
-});
-
 test('failed alarm clear keeps the list, expanded state and a usable retry', t => {
     const dom = new JSDOM(readFileSync('settings/index.html', 'utf8'), {runScripts: 'outside-only'});
     t.after(() => dom.window.close());
@@ -474,77 +341,6 @@ test('failed alarm clear keeps the list, expanded state and a usable retry', t =
     assert.deepEqual(alerts, ['Storage unavailable']);
 });
 
-test('late results from an old gateway scan cannot populate an edited connection', t => {
-    const dom = new JSDOM(readFileSync('drivers/nibe_f/pair/ip_address.html', 'utf8'), {runScripts: 'outside-only'});
-    t.after(() => dom.window.close());
-    const win = dom.window;
-    const doc = win.document;
-    const scans: any[] = [];
-    const submissions: any[] = [];
-    win.Homey = {setTitle() {}, showLoadingOverlay() {}, hideLoadingOverlay() {}, on() {}, __: (k: string) => k,
-        emit(name: string, data: any, cb: any) {
-            if (name === 'get_connection_options') cb(null, {addressModes: {first:{label:'40025'}, second:{label:'24'}, third:{label:'25'}}});
-            if (name === 'discover') scans.push({data, cb});
-            if (name === 'ip_address_entered') submissions.push(data);
-        }};
-    win.eval(readFileSync('assets/pair/ip-address.js', 'utf8'));
-    const select = doc.querySelector('#gateway-type');
-    for (const id of ['second','third']) { select.value = id; select.dispatchEvent(new win.Event('change')); }
-    assert.deepEqual(scans.map(s => s.data.addressMode), ['first', 'second', 'third']);
-    scans[2].cb(new Error('gateway error'));
-    assert.equal(doc.querySelector('#discovery-status').textContent, 'pair.setup.scan_failed');
-    const diagnostics = doc.querySelector('.discovery-details');
-    assert.equal(diagnostics.open, false);
-    assert.match(diagnostics.textContent, /gateway error/);
-    doc.querySelector('#refresh').click();
-    assert.equal(diagnostics.hidden, true);
-    scans[3].cb(null, [{address:'192.0.2.3'}]);
-    scans[1].cb(null, [{address:'192.0.2.2'}]);
-    assert.match(doc.querySelector('#pump-list').textContent, /192\.0\.2\.3/);
-    const port = doc.querySelector('#gateway-port');
-    port.value = '1502'; port.dispatchEvent(new win.Event('input'));
-    scans[0].cb(null, [{address:'192.0.2.1'}]);
-    assert.equal(doc.querySelector('#pump-list').textContent, '');
-    doc.querySelector('#ipaddress').value = ' 192.0.2.10 ';
-    doc.querySelector('form').dispatchEvent(new win.Event('submit'));
-    assert.equal(submissions[0].ipaddress, '192.0.2.10');
-    assert.equal(submissions[0].port, 1502);
-});
-
-for (const path of ['continue', 'back']) test(`an interrupted verification keeps the live owner on ${path}`, async t => {
-    const f = fixture('repair', 'heating');
-    t.after(() => f.dom.window.close());
-    const doc = f.win.document;
-    f.click('Continue'); doc.querySelectorAll('input[name="temperature-mode"]')[1].click();
-    f.click('Choose sensors'); await settle();
-    f.click('Show all sensors'); doc.querySelector('.setup-sensor input').click();
-    f.click('Review sensors'); await settle();
-    f.click('Set up your heat pump');
-    const original = f.win.Homey.emit;
-    let active: any;
-    let starts = 0;
-    f.win.Homey.emit = (name: string, data: any, cb: any) => {
-        if (name === 'activate_indoor') { starts++; active = {...data, state:'active'}; cb(Error('No response')); }
-        else if (name === 'indoor_status') cb(null, {config:active, state:'error', online:true});
-        else original(name,data,cb);
-    };
-    doc.querySelector('.setup-confirm-group input').click();
-    f.click('Start updates and verify'); await settle();
-    assert.match(doc.querySelector('.setup-feed-status').textContent, /Waiting for the pump.*retry/);
-    assert.equal(doc.querySelector('.setup-feed-status details').open, false);
-    assert.match(doc.querySelector('.setup-feed-status details').textContent, /No response/);
-    assert.equal(doc.querySelector('.setup-success'), null);
-    if (path === 'continue') {
-        f.click('Continue'); await settle();
-    } else {
-        f.click('Back'); await settle(); f.click('Back'); await settle();
-        f.click('Keep active sensors'); await settle();
-    }
-    assert.equal(starts, 1);
-    assert.match(doc.querySelector('.setup-notice').textContent, /Waiting for the pump/);
-    assert.equal(f.emitted.some(e => e.name === 'selection_done'), false);
-});
-
 test('failed context lookup has a retry and cannot change consent or add anything', t => {
     const f = fixture('pair', 'main', 0, undefined, [], {get_context: false});
     t.after(() => f.dom.window.close());
@@ -553,61 +349,56 @@ test('failed context lookup has a retry and cannot change consent or add anythin
     assert.equal(f.created.length, 0);
 });
 
-test('opening a feature description does not toggle the feature and search filters the whole row', t => {
+test('Repair keeps installed readings selected after a missed probe', t => {
     const f = fixture('repair', 'pool', 0, undefined, undefined, {
-        get_context:{role:'pool', installed:['circulation'], groups:[{id:'pool',name:'Pool',
-            registers:[{name:'circulation',title:'Circulation',description:'Pump status'}]}]}});
+        get_context: {mode: 'repair', role: 'pool', installed: ['circulation'],
+            groups: [{id: 'pool', name: 'Pool', registers: [
+                {name: 'circulation', title: 'Circulation'}, {name: 'new', title: 'Unused'}]}],
+            selection: {groups: {pool: true}, overrides: {}}},
+        get_detection: {unsupported: ['circulation', 'new']}});
     t.after(() => f.dom.window.close());
     const doc = f.win.document;
-    doc.querySelector('.expand').click();
-    const info = doc.querySelector('.register-info');
-    info.click();
-    assert.equal(info.getAttribute('aria-expanded'), 'true');
-    assert.equal(doc.getElementById(info.getAttribute('aria-controls')).hidden, false);
-    assert.ok(doc.querySelector('[data-register]').checked);
-    const search = doc.querySelector('.setup-search');
-    search.value = 'unrelated'; search.dispatchEvent(new f.win.Event('input'));
-    assert.equal(doc.querySelector('.register-choice').hidden, true);
+    const choices = () => [...doc.querySelectorAll('[data-register]')].map((r: any) => r.checked);
+    assert.deepEqual(choices(), [true, false]);
 });
 
-test('Heating labels register 116 independently of the selected thermostat zone', async t => {
-    const f = fixture('repair', 'heating', 2, 2507, undefined, {
-        get_context: {mode: 'repair', role: 'heating', groups: [], selection: {groups: {}, addresses: {target_temperature: 2507}},
-            indoorSensors: {state: 'pending', sensors: []}},
-        indoor_status: {measured: 21, zone: 18}
-    });
+test('Repair confirms removals only on Save and submits the reviewed draft once', async t => {
+    const f = fixture('repair', 'pool', 0, undefined, undefined, {
+        get_context: {mode: 'repair', role: 'pool', groups: []},
+        preview_selection: {token: 'checked', remove: ['Pool temperature'], add: []}});
     t.after(() => f.dom.window.close());
-    f.click('Continue'); f.click('Continue'); await settle();
-    const text = f.win.document.querySelector('.setup-shell').textContent;
-    assert.match(text, /Climate system 1 average: 18 °C/);
-    assert.doesNotMatch(text, /Zone temperature/);
+    let allow = false;
+    f.win.Homey.confirm = async (message: string) => {
+        assert.match(message, /Pool temperature/);
+        return allow;
+    };
+    f.click('Continue');
+    assert.equal(f.emitted.some(e => e.name === 'preview_selection'), false);
+    f.click('Save changes');
+    await new Promise(resolve => setImmediate(resolve));
+    const saved = () => f.emitted.filter(e => e.name === 'selection_done');
+    assert.equal(saved().length, 0);
+    allow = true;
+    f.click('Save changes');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(saved().length, 1);
+    assert.equal(saved()[0].data.token, 'checked');
+    assert.equal(saved()[0].data.confirmRemoval, true);
 });
 
-test('a partially added room sensor is complete and only the remaining sensor is retried', async t => {
-    const dom = new JSDOM(readFileSync('drivers/nibe_s_sensor/pair/sensors.html', 'utf8'), {runScripts: 'outside-only'});
-    t.after(() => dom.window.close());
-    const win: any = dom.window;
-    const attempts: string[] = [];
-    win.Homey = {
-        __: (key: string) => key.split('.').reduce((o: any,k: string) => o?.[k], english) || key,
-        setTitle() {}, showLoadingOverlay() {}, hideLoadingOverlay() {}, done() {}, alert() {},
-        emit(_key: string, _args: any, cb: any) {
-            cb(null, [{responding: true, sensors: ['one','two'].map(name =>
-                ({name, humidity: 45, device: {data: {id: name}}}))}]);
-        },
-        async createDevice(device: any) {
-            attempts.push(device.data.id);
-            if (attempts.length === 2) throw Error('interrupted');
-        }
-    };
-    win.eval(readFileSync('assets/pair/sensors.js', 'utf8'));
-    const action = () => win.document.querySelector('.sensor-footer .homey-button-primary-full');
-    action().click(); await settle();
-    const completed = win.document.querySelector('.sensor-tile.is-added');
-    assert.ok(completed.querySelector('input:disabled'));
-    assert.equal(completed.querySelector('input').checked, false);
-    assert.equal(win.document.querySelectorAll('.sensor-tile.is-selected').length, 1);
-    assert.equal(action().textContent, 'Retry 1 sensor');
-    action().click(); await settle();
-    assert.deepEqual(attempts, ['one', 'two', 'two']);
+test('Repair offers an offline pause only after the owner confirms the sensor handover', async t => {
+    const f = fixture('repair', 'heating', 0, undefined, undefined, {
+        get_context: {mode: 'repair', role: 'heating', groups: [], indoorSensors: {state: 'active', sensors: []}},
+        indoor_status: {online: false, measured: null, zone: null}});
+    t.after(() => f.dom.window.close());
+    f.click('Continue'); f.menu('Heating Setup');
+    f.win.document.querySelector('input[name="temperature-mode"]').click();
+    await new Promise(resolve => setImmediate(resolve));
+    const pause = [...f.win.document.querySelectorAll('button')].find((b: any) => b.textContent === 'Pause updates while offline') as any;
+    assert.equal(pause.hidden, false);
+    assert.equal(pause.disabled, true);
+    f.win.document.querySelector('.setup-option input').click();
+    f.click('Pause updates while offline');
+    assert.equal(f.emitted.filter(e => e.name === 'pause_indoor').length, 1);
+    assert.equal(f.emitted.some(e => e.name === 'deactivate_indoor'), false);
 });

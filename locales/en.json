@@ -57,16 +57,9 @@
       "adjustable": "Adjustable",
       "insight": "Insight only"
     },
-    "discover": {
-      "searching": "Searching your network for Nibe heat pumps…",
-      "found": "Select your heat pump",
-      "none_found": "No heat pump found automatically. Check that Modbus TCP is enabled on the pump (menu 7.5.9) or enter its IP address below.",
-      "manual": "Enter the IP address manually",
-      "refresh": "Search again",
-      "pump": "Nibe heat pump",
-      "outdoor": "Outdoor temperature",
-      "title": "Find your heat pump",
-      "confirm": "Found your heat pump — tap to confirm"
+    "sources": {
+      "prompt": "More than one sensor can report this. Pick the one that should regulate:",
+      "using": "Using:"
     },
     "devices": {
       "title": "Add devices",
@@ -79,18 +72,23 @@
       "analytics": "Share anonymous usage data",
       "analytics_desc": "Helps the app author see which pump models and features are actually used, and where setup fails. No personal data, no readings from your home, no network details. You can change this later under app settings."
     },
-    "sources": {
-      "prompt": "More than one sensor can report this. Pick the one that should regulate:",
-      "using": "Using:"
+    "discover": {
+      "title": "Find your heat pump",
+      "searching": "Searching your network for Nibe heat pumps…",
+      "confirm": "Found your heat pump — tap to confirm",
+      "found": "Select your heat pump",
+      "none_found": "No heat pump found automatically. Check that Modbus TCP is enabled on the pump (menu 7.5.9) or enter its IP address below.",
+      "manual": "Enter the IP address manually",
+      "refresh": "Search again",
+      "pump": "Nibe heat pump",
+      "outdoor": "Outdoor temperature"
     },
     "tank": {
       "title": "Hot water tank",
       "hint": "Needed for the hot water estimate. One entry per family — the lining doesn't matter.",
       "auto": "Don't estimate hot water",
       "custom": "Other tank…",
-      "litres": "Tank volume",
-      "inlet": "Cold water coming in",
-      "inlet_hint": "10 °C is the usual figure; a little lower in winter, higher in summer."
+      "litres": "Tank volume"
     },
     "setup": {
       "title": "Device Setup",
@@ -131,7 +129,7 @@
       "average": "Average temperature to send",
       "temperature": "Temperature to send",
       "pending_hint": "Add your devices first, then open Heating → Repair to finish the pump setup. Leave your current NIBE sensor in control until then. No temperatures are sent during pairing.",
-      "setup_pump": "Set up your heat pump",
+      "setup_pump": "Setup your heat pump",
       "pump_intro": "Check these settings on your heat pump, then verify here.",
       "pump_enable": "Enable external room sensor BT50 in menu 7.5.9.2.",
       "pump_zone": "Assign BT50 to your heating zone in room sensor / zone settings (1.3.3 / 1.3.4).",
@@ -143,8 +141,6 @@
       "active_note": "Temperature updates continue in the background. To stop them, use Heating Setup to return to your NIBE sensor first.",
       "return_nibe": "Return to your NIBE sensor",
       "handover_hint": "On the pump, select your original sensor to control the zone and disable external BT50. The current feed continues until you verify here.",
-      "pause_offline": "Pause updates while offline",
-      "pause_hint": "If the address changed, first restore your NIBE sensor and disable external BT50 on the pump. Pause updates here, change the address in device settings, then verify the feed again in Repair.",
       "handover_confirm": "My NIBE sensor is controlling the zone again.",
       "no_nibe_sources": "No live NIBE source choices were detected. The current/default source will be kept.",
       "thermostat_zone_title": "Which zone should the thermostat set?",
@@ -155,6 +151,7 @@
       "analytics_load_failed": "We couldn’t load your sharing preference.",
       "analytics_details": "Includes your pump model, app features used and technical events such as setup failures and connection problems. Temperature readings, device names and Flow names are never included.",
       "analytics_optional": "Optional for all pumps. Your choice is saved even if pairing fails. You can change it in app settings.",
+      "zone_temperature": "Zone temperature",
       "checking": "Checking…",
       "request_timeout": "Homey did not respond. Please try again.",
       "previous_page": "Previous page",
@@ -174,58 +171,21 @@
       "control_title": "Use BT50 for heating",
       "control_detail": "Replace the previous controlling sensor if needed.",
       "if_readings_stop": "If readings stop",
-      "success_title": "Temperature updates are active",
+      "success_title": "You’re all set!",
       "success_description": "Your heat pump is now receiving temperatures from your Homey sensors.",
       "success_received": "Confirmed by your heat pump",
       "success_one": "1 sensor connected",
       "success_many": "sensors working together",
       "save_changes": "Save changes",
+      "pause_offline": "Pause updates while offline",
+      "pause_hint": "If the address changed, first restore your NIBE sensor and disable external BT50 on the pump. Pause updates here, change the address in device settings, then verify the feed again in Repair.",
       "volume_range": "Enter 50–1,000 whole litres.",
-      "tank_detail": "Choose a tank to estimate litres of 40 °C water left, or leave the estimate off.",
       "review_again": "Settings changed. Review again before saving.",
       "gateway_check": "Check the gateway connection, register addressing, TCP port and Modbus ID.",
-      "before_scan": "Connect Homey and the pump to the same network. Enable Modbus TCP/IP in menu 7.5.9.",
-      "ip": "IP address",
-      "connect": "Check connection",
-      "scan_failed": "Search failed. Search again or enter the IP address below.",
-      "skip_pair": "If you skip, choose devices without checking for readings.",
-      "skip_repair": "Skip to review saved features. New sensors and zones may be missing.",
-      "unchecked": "Not checked",
-      "unconfirmed": "No reading · kept",
-      "find_feature": "Find a feature",
-      "changes_only": "Changes and missing readings",
-      "no_matches": "No matches",
-      "all_added": "All devices are already added. Open a device in Homey and choose Repair to change its features.",
-      "done": "Done",
-      "add_count": "Add to Homey",
-      "added": "Added",
-      "remaining": "Remaining",
-      "additions": "Features to add",
-      "removals": "Features to remove",
-      "confirm_remove": "Remove these features and their history. I’ve checked my Flows.",
-      "no_features": "No features will be added or removed.",
+      "tank_detail": "Choose a tank to estimate litres of 40 °C water left, or leave the estimate off.",
       "discard_pending": "Saving will discard the pending Homey sensor setup. Your NIBE sensor stays in control.",
-      "previous_feed": "The previous sensors are still active.",
-      "keep_active": "Keep active sensors",
-      "unknown_state": "Update status unknown. Reopen Repair to check before trying again.",
-      "details": "Details",
-      "skipped": "Scan skipped. Choose the devices to add. Readings haven’t been checked.",
-      "pending_note": "Sensor setup is saved. Homey won’t send temperatures until you verify the pump settings.",
-      "keep_pending": "Finish sensor setup later",
-      "failed": "Couldn’t add",
-      "changed_at": "Value changed",
-      "outside_range": "Outside 5–40 °C",
       "saved_retry": "Settings saved. Retry these features",
-      "restart": "Pump settings changed. Restart Repair.",
-      "retry_feed": "Updates are on. Waiting for the pump to confirm. Homey will retry automatically.",
-      "restore_tank": "Restore previous choice",
-      "skipped_repair": "Scan skipped. Check your saved features. New sensors or zones may be missing.",
-      "system_one_average": "Climate system 1 average",
-      "start_updates": "Start updates and verify",
-      "use_sensors": "Use these sensors",
-      "review_changes": "Review changes",
-      "add_remaining": "Add remaining",
-      "options_failed": "Couldn’t load the connection settings. Try again."
+      "restart": "Pump settings changed. Restart Repair."
     },
     "gateway": {
       "title": "Gateway connection",
@@ -237,7 +197,7 @@
       "detect_intro": "Checking the values your heat pump reports. Depending on the gateway, this can take several minutes."
     },
     "firmware": {
-      "title": "Check your heat pump software",
+      "title": "Update your heat pump first",
       "intro": "Many features need recent heat pump software. Older versions miss readings the app relies on and can even report wrong energy figures.",
       "online_title": "Over the internet with myUplink",
       "online_body": "When an update is waiting, approve it in the myUplink app — or on the pump's display: swipe to the product overview and tap Update.",
@@ -272,9 +232,7 @@
       "none_short": "No room sensors found",
       "all_added_title": "All room sensors are added",
       "all_added_intro": "Every room sensor on your heat pump already has a device.",
-      "all_added_short": "All added",
-      "retry_one": "Retry 1 sensor",
-      "retry_many": "Retry __count__ sensors"
+      "all_added_short": "All added"
     }
   },
   "groups": {

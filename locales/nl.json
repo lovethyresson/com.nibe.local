@@ -57,17 +57,6 @@
       "adjustable": "Instelbaar",
       "insight": "Alleen weergave"
     },
-    "discover": {
-      "searching": "Je netwerk wordt doorzocht op NIBE warmtepompen…",
-      "found": "Selecteer je warmtepomp",
-      "none_found": "Er is automatisch geen warmtepomp gevonden. Controleer of Modbus TCP is ingeschakeld op de warmtepomp (menu 7.5.9) of voer hieronder het IP-adres in.",
-      "manual": "Voer het IP-adres handmatig in",
-      "refresh": "Opnieuw zoeken",
-      "pump": "NIBE warmtepomp",
-      "outdoor": "Buitentemperatuur",
-      "title": "Zoek je warmtepomp",
-      "confirm": "Warmtepomp gevonden — tik om te bevestigen"
-    },
     "devices": {
       "title": "Apparaten toevoegen",
       "intro": "Elke functie van je warmtepomp wordt een eigen apparaat. De functies waarvoor live data is gevonden, zijn aangevinkt, maar je kunt ze allemaal toevoegen.",
@@ -79,6 +68,17 @@
       "analytics": "Anonieme gebruiksgegevens delen",
       "analytics_desc": "Helpt de maker van de app te zien welke warmtepompmodellen en functies echt gebruikt worden, en waar het instellen misgaat. Geen persoonlijke gegevens, geen metingen uit je huis, geen netwerkgegevens. Je kunt dit later wijzigen in de app-instellingen."
     },
+    "discover": {
+      "title": "Zoek je warmtepomp",
+      "searching": "Je netwerk wordt doorzocht op NIBE warmtepompen…",
+      "confirm": "Warmtepomp gevonden — tik om te bevestigen",
+      "found": "Selecteer je warmtepomp",
+      "none_found": "Er is automatisch geen warmtepomp gevonden. Controleer of Modbus TCP is ingeschakeld op de warmtepomp (menu 7.5.9) of voer hieronder het IP-adres in.",
+      "manual": "Voer het IP-adres handmatig in",
+      "refresh": "Opnieuw zoeken",
+      "pump": "NIBE warmtepomp",
+      "outdoor": "Buitentemperatuur"
+    },
     "sources": {
       "prompt": "Meerdere sensoren kunnen dit melden. Kies degene die moet regelen:",
       "using": "Gebruikt:"
@@ -88,9 +88,7 @@
       "hint": "Nodig voor de warmtapwaterschatting. Eén regel per serie — de bekleding maakt niet uit.",
       "auto": "Warmtapwater niet schatten",
       "custom": "Andere boiler…",
-      "litres": "Boilerinhoud",
-      "inlet": "Inkomend koud water",
-      "inlet_hint": "10 °C is gebruikelijk; in de winter iets lager, in de zomer hoger."
+      "litres": "Boilerinhoud"
     },
     "setup": {
       "title": "Apparaten instellen",
@@ -143,8 +141,6 @@
       "active_note": "Temperatuurupdates gaan op de achtergrond door. Ga eerst via Verwarming instellen terug naar je NIBE-sensor om ze te stoppen.",
       "return_nibe": "Terug naar je NIBE-sensor",
       "handover_hint": "Kies op de pomp je oorspronkelijke sensor voor de zoneregeling en schakel externe BT50 uit. Updates gaan door totdat je hier verifieert.",
-      "pause_offline": "Updates offline pauzeren",
-      "pause_hint": "Is het adres gewijzigd? Herstel eerst de NIBE-sensor en schakel externe BT50 uit op de pomp. Pauzeer hier, wijzig het adres in de apparaatinstellingen en controleer de sensor opnieuw via Repareren.",
       "handover_confirm": "Mijn NIBE-sensor regelt de zone weer.",
       "no_nibe_sources": "Geen actieve NIBE-bronnen gevonden. De huidige of standaardbron blijft behouden.",
       "thermostat_zone_title": "Welke zone moet de thermostaat instellen?",
@@ -155,6 +151,7 @@
       "analytics_load_failed": "Je voorkeur voor het delen van gegevens kon niet worden geladen.",
       "analytics_details": "Bevat je pompmodel, gebruikte appfuncties en technische gebeurtenissen zoals installatie- en verbindingsproblemen. Temperatuurmetingen, apparaatnamen en Flow-namen worden nooit meegestuurd.",
       "analytics_optional": "Optioneel voor alle warmtepompen. Je keuze wordt ook opgeslagen als het koppelen mislukt. Je kunt dit wijzigen in de app-instellingen.",
+      "zone_temperature": "Zonetemperatuur",
       "checking": "Controleren…",
       "request_timeout": "Homey reageert niet. Probeer opnieuw.",
       "previous_page": "Vorige pagina",
@@ -174,58 +171,21 @@
       "control_title": "BT50 voor verwarming gebruiken",
       "control_detail": "Vervang zo nodig de vorige regelsensor.",
       "if_readings_stop": "Als metingen stoppen",
-      "success_title": "Temperatuurupdates zijn actief",
+      "success_title": "Alles is klaar!",
       "success_description": "Je warmtepomp ontvangt nu temperaturen van je Homey-sensoren.",
       "success_received": "Bevestigd door je warmtepomp",
       "success_one": "1 sensor verbonden",
       "success_many": "sensoren werken samen",
       "save_changes": "Wijzigingen opslaan",
+      "pause_offline": "Updates offline pauzeren",
+      "pause_hint": "Is het adres gewijzigd? Herstel eerst de NIBE-sensor en schakel externe BT50 uit op de pomp. Pauzeer hier, wijzig het adres in de apparaatinstellingen en controleer de sensor opnieuw via Repareren.",
       "volume_range": "Voer 50–1.000 hele liters in.",
-      "tank_detail": "Kies een vat om de resterende liters water van 40 °C te schatten of sla de schatting over.",
       "review_again": "Instellingen gewijzigd. Controleer opnieuw voordat je opslaat.",
       "gateway_check": "Controleer de gatewayverbinding, registeradressering, TCP-poort en Modbus-ID.",
-      "before_scan": "Verbind Homey en de pomp met hetzelfde netwerk. Schakel Modbus TCP/IP in via menu 7.5.9.",
-      "ip": "IP-adres",
-      "connect": "Verbinding controleren",
-      "scan_failed": "Zoeken mislukt. Zoek opnieuw of voer hieronder het IP-adres in.",
-      "skip_pair": "Als je overslaat, kies je apparaten zonder de metingen te controleren.",
-      "skip_repair": "Sla over om opgeslagen functies te bekijken. Nieuwe sensoren en zones kunnen ontbreken.",
-      "unchecked": "Niet gecontroleerd",
-      "unconfirmed": "Geen meting · behouden",
-      "find_feature": "Functie zoeken",
-      "changes_only": "Wijzigingen en ontbrekende metingen",
-      "no_matches": "Geen resultaten",
-      "all_added": "Alle apparaten zijn al toegevoegd. Open een apparaat in Homey en kies Repareren om functies te wijzigen.",
-      "done": "Klaar",
-      "add_count": "Aan Homey toevoegen",
-      "added": "Toegevoegd",
-      "remaining": "Resterend",
-      "additions": "Toe te voegen functies",
-      "removals": "Te verwijderen functies",
-      "confirm_remove": "Verwijder deze functies en hun geschiedenis. Ik heb mijn Flows gecontroleerd.",
-      "no_features": "Er worden geen functies toegevoegd of verwijderd.",
+      "tank_detail": "Kies een vat om de resterende liters water van 40 °C te schatten of sla de schatting over.",
       "discard_pending": "Opslaan verwijdert de openstaande Homey-sensorinstellingen. Je NIBE-sensor blijft actief.",
-      "previous_feed": "De vorige sensoren zijn nog actief.",
-      "keep_active": "Actieve sensoren behouden",
-      "unknown_state": "Status onbekend. Open Repareren opnieuw om de status te controleren.",
-      "details": "Details",
-      "skipped": "Zoeken overgeslagen. Kies de apparaten om toe te voegen. Metingen zijn niet gecontroleerd.",
-      "pending_note": "Sensoren opgeslagen. Homey stuurt pas temperaturen na controle van de pompinstellingen.",
-      "keep_pending": "Sensoren later instellen",
-      "failed": "Toevoegen mislukt",
-      "changed_at": "Waarde gewijzigd",
-      "outside_range": "Buiten 5–40 °C",
       "saved_retry": "Instellingen opgeslagen. Probeer deze functies opnieuw",
-      "restart": "Pompinstellingen gewijzigd. Start Repareren opnieuw.",
-      "retry_feed": "Updates staan aan. Wachten op bevestiging van de warmtepomp. Homey probeert het automatisch opnieuw.",
-      "restore_tank": "Vorige keuze herstellen",
-      "skipped_repair": "Zoeken overgeslagen. Controleer opgeslagen functies. Nieuwe sensoren of zones kunnen ontbreken.",
-      "system_one_average": "Gemiddelde van klimaatsysteem 1",
-      "start_updates": "Updates starten en controleren",
-      "use_sensors": "Deze sensoren gebruiken",
-      "review_changes": "Wijzigingen controleren",
-      "add_remaining": "Overige toevoegen",
-      "options_failed": "Kan de verbindingsinstellingen niet laden. Probeer het opnieuw."
+      "restart": "Pompinstellingen gewijzigd. Start Repareren opnieuw."
     },
     "gateway": {
       "title": "Gatewayverbinding",
@@ -237,7 +197,7 @@
       "detect_intro": "De waarden van je warmtepomp worden gecontroleerd. Afhankelijk van de gateway kan dit enkele minuten duren."
     },
     "firmware": {
-      "title": "Controleer de software van je warmtepomp",
+      "title": "Werk eerst je warmtepomp bij",
       "intro": "Veel functies hebben recente software in de warmtepomp nodig. Oudere versies missen waarden die de app gebruikt en kunnen zelfs verkeerde energiecijfers geven.",
       "online_title": "Via internet met myUplink",
       "online_body": "Staat er een update klaar, keur die dan goed in de myUplink-app – of op het display van de pomp: veeg naar het productoverzicht en tik op Bijwerken.",
@@ -272,9 +232,7 @@
       "none_short": "Geen ruimtesensoren gevonden",
       "all_added_title": "Alle ruimtesensoren zijn toegevoegd",
       "all_added_intro": "Elke ruimtesensor op je warmtepomp heeft al een apparaat.",
-      "all_added_short": "Allemaal toegevoegd",
-      "retry_one": "1 sensor opnieuw toevoegen",
-      "retry_many": "__count__ sensoren opnieuw toevoegen"
+      "all_added_short": "Allemaal toegevoegd"
     }
   },
   "groups": {

@@ -57,17 +57,6 @@
       "adjustable": "Einstellbar",
       "insight": "Nur Anzeige"
     },
-    "discover": {
-      "searching": "Das Netzwerk wird nach NIBE Wärmepumpen durchsucht …",
-      "found": "Wärmepumpe auswählen",
-      "none_found": "Es wurde automatisch keine Wärmepumpe gefunden. Prüfen Sie, ob Modbus TCP an der Wärmepumpe aktiviert ist (Menü 7.5.9), oder geben Sie die IP-Adresse unten ein.",
-      "manual": "IP-Adresse manuell eingeben",
-      "refresh": "Erneut suchen",
-      "pump": "NIBE Wärmepumpe",
-      "outdoor": "Außentemperatur",
-      "title": "Wärmepumpe suchen",
-      "confirm": "Wärmepumpe gefunden – zum Bestätigen tippen"
-    },
     "devices": {
       "title": "Geräte hinzufügen",
       "intro": "Jede Funktion Ihrer Wärmepumpe wird zu einem eigenen Gerät. Die Funktionen, für die Live-Daten gefunden wurden, sind ausgewählt – Sie können aber alle hinzufügen.",
@@ -79,6 +68,17 @@
       "analytics": "Anonyme Nutzungsdaten teilen",
       "analytics_desc": "Hilft dem App-Autor zu sehen, welche Wärmepumpenmodelle und Funktionen tatsächlich genutzt werden und wo die Einrichtung scheitert. Keine personenbezogenen Daten, keine Messwerte aus Ihrem Zuhause, keine Netzwerkdaten. Sie können dies später in den App-Einstellungen ändern."
     },
+    "discover": {
+      "title": "Wärmepumpe suchen",
+      "searching": "Das Netzwerk wird nach NIBE Wärmepumpen durchsucht …",
+      "confirm": "Wärmepumpe gefunden – zum Bestätigen tippen",
+      "found": "Wärmepumpe auswählen",
+      "none_found": "Es wurde automatisch keine Wärmepumpe gefunden. Prüfen Sie, ob Modbus TCP an der Wärmepumpe aktiviert ist (Menü 7.5.9), oder geben Sie die IP-Adresse unten ein.",
+      "manual": "IP-Adresse manuell eingeben",
+      "refresh": "Erneut suchen",
+      "pump": "NIBE Wärmepumpe",
+      "outdoor": "Außentemperatur"
+    },
     "sources": {
       "prompt": "Mehr als ein Fühler kann dies melden. Wählen Sie den regelnden aus:",
       "using": "Verwendet:"
@@ -88,9 +88,7 @@
       "hint": "Für die Warmwasserschätzung nötig. Ein Eintrag je Baureihe — die Beschichtung ist egal.",
       "auto": "Warmwasser nicht schätzen",
       "custom": "Anderer Speicher…",
-      "litres": "Speichervolumen",
-      "inlet": "Kaltwasserzulauf",
-      "inlet_hint": "Üblich sind 10 °C; im Winter etwas weniger, im Sommer mehr."
+      "litres": "Speichervolumen"
     },
     "setup": {
       "title": "Geräteeinrichtung",
@@ -143,8 +141,6 @@
       "active_note": "Temperaturen werden im Hintergrund weiter übertragen. Wechseln Sie zuerst über die Heizungseinrichtung zurück zum NIBE-Sensor, um dies zu beenden.",
       "return_nibe": "Zurück zum NIBE-Sensor",
       "handover_hint": "Wählen Sie an der Pumpe den ursprünglichen Sensor zur Zonenregelung und deaktivieren Sie externen BT50. Die Übertragung läuft bis zur Prüfung hier weiter.",
-      "pause_offline": "Updates offline pausieren",
-      "pause_hint": "Bei geänderter Adresse zuerst den NIBE-Sensor wieder aktivieren und externen BT50 an der Pumpe deaktivieren. Hier pausieren, die Adresse in den Geräteeinstellungen ändern und den Sensor unter Reparieren erneut prüfen.",
       "handover_confirm": "Mein NIBE-Sensor regelt die Zone wieder.",
       "no_nibe_sources": "Keine aktiven NIBE-Quellen erkannt. Die aktuelle bzw. voreingestellte Quelle bleibt erhalten.",
       "thermostat_zone_title": "Welche Zone soll der Thermostat einstellen?",
@@ -155,6 +151,7 @@
       "analytics_load_failed": "Ihre Einstellung zur Datenfreigabe konnte nicht geladen werden.",
       "analytics_details": "Enthält Pumpenmodell, verwendete App-Funktionen und technische Ereignisse wie Einrichtungs- und Verbindungsfehler. Temperaturwerte, Gerätenamen und Flow-Namen werden nie übertragen.",
       "analytics_optional": "Freiwillig und für alle Wärmepumpen gültig. Ihre Auswahl bleibt auch bei fehlgeschlagener Kopplung gespeichert. Sie können sie in den App-Einstellungen ändern.",
+      "zone_temperature": "Zonentemperatur",
       "checking": "Wird geprüft…",
       "request_timeout": "Homey hat nicht geantwortet. Bitte erneut versuchen.",
       "previous_page": "Vorherige Seite",
@@ -174,58 +171,21 @@
       "control_title": "Mit BT50 heizen",
       "control_detail": "Bei Bedarf den bisherigen Regelsensor ersetzen.",
       "if_readings_stop": "Wenn Messwerte ausbleiben",
-      "success_title": "Temperaturübertragung aktiv",
+      "success_title": "Alles bereit!",
       "success_description": "Ihre Wärmepumpe empfängt jetzt Temperaturen von Ihren Homey-Sensoren.",
       "success_received": "Von der Wärmepumpe bestätigt",
       "success_one": "1 Sensor verbunden",
       "success_many": "Sensoren arbeiten zusammen",
       "save_changes": "Änderungen speichern",
+      "pause_offline": "Updates offline pausieren",
+      "pause_hint": "Bei geänderter Adresse zuerst den NIBE-Sensor wieder aktivieren und externen BT50 an der Pumpe deaktivieren. Hier pausieren, die Adresse in den Geräteeinstellungen ändern und den Sensor unter Reparieren erneut prüfen.",
       "volume_range": "50–1.000 ganze Liter eingeben.",
-      "tank_detail": "Speicher für die Schätzung des verbleibenden 40 °C warmen Wassers wählen oder Schätzung auslassen.",
       "review_again": "Einstellungen geändert. Vor dem Speichern erneut prüfen.",
       "gateway_check": "Gateway-Verbindung, Registeradressierung, TCP-Port und Modbus-ID prüfen.",
-      "before_scan": "Homey und Pumpe mit demselben Netzwerk verbinden. Modbus TCP/IP im Menü 7.5.9 aktivieren.",
-      "ip": "IP-Adresse",
-      "connect": "Verbindung prüfen",
-      "scan_failed": "Suche fehlgeschlagen. Suche erneut oder gib unten die IP-Adresse ein.",
-      "skip_pair": "Beim Überspringen wählst du Geräte ohne Prüfung der Messwerte.",
-      "skip_repair": "Überspringen, um gespeicherte Funktionen zu prüfen. Neue Sensoren und Zonen fehlen eventuell.",
-      "unchecked": "Nicht geprüft",
-      "unconfirmed": "Kein Wert · beibehalten",
-      "find_feature": "Funktion suchen",
-      "changes_only": "Änderungen und fehlende Werte",
-      "no_matches": "Keine Treffer",
-      "all_added": "Alle Geräte sind bereits hinzugefügt. Öffne ein Gerät in Homey und wähle Reparieren, um Funktionen zu ändern.",
-      "done": "Fertig",
-      "add_count": "Zu Homey hinzufügen",
-      "added": "Hinzugefügt",
-      "remaining": "Ausstehend",
-      "additions": "Neue Funktionen",
-      "removals": "Zu entfernende Funktionen",
-      "confirm_remove": "Diese Funktionen und ihren Verlauf entfernen. Ich habe meine Flows geprüft.",
-      "no_features": "Keine Funktionen werden hinzugefügt oder entfernt.",
+      "tank_detail": "Speicher für die Schätzung des verbleibenden 40 °C warmen Wassers wählen oder Schätzung auslassen.",
       "discard_pending": "Beim Speichern wird die ausstehende Homey-Sensoreinrichtung verworfen. Der NIBE-Sensor bleibt aktiv.",
-      "previous_feed": "Die bisherigen Sensoren sind weiterhin aktiv.",
-      "keep_active": "Aktive Sensoren behalten",
-      "unknown_state": "Status unbekannt. Reparieren erneut öffnen und vor dem nächsten Versuch prüfen.",
-      "details": "Details",
-      "skipped": "Suche übersprungen. Geräte zum Hinzufügen auswählen. Messwerte wurden nicht geprüft.",
-      "pending_note": "Sensoren gespeichert. Homey sendet erst nach Prüfung der Pumpeneinstellungen Temperaturen.",
-      "keep_pending": "Sensoren später einrichten",
-      "failed": "Hinzufügen fehlgeschlagen",
-      "changed_at": "Wert geändert",
-      "outside_range": "Außerhalb 5–40 °C",
       "saved_retry": "Einstellungen gespeichert. Diese Funktionen erneut versuchen",
-      "restart": "Pumpeneinstellungen geändert. Reparatur neu starten.",
-      "retry_feed": "Die Übertragung läuft. Die Bestätigung der Wärmepumpe steht noch aus. Homey versucht es automatisch erneut.",
-      "restore_tank": "Vorherige Auswahl wiederherstellen",
-      "skipped_repair": "Suche übersprungen. Gespeicherte Funktionen prüfen. Neue Sensoren oder Zonen können fehlen.",
-      "system_one_average": "Durchschnitt im Klimasystem 1",
-      "start_updates": "Übertragung starten und prüfen",
-      "use_sensors": "Diese Sensoren verwenden",
-      "review_changes": "Änderungen prüfen",
-      "add_remaining": "Übrige hinzufügen",
-      "options_failed": "Verbindungseinstellungen konnten nicht geladen werden. Versuche es erneut."
+      "restart": "Pumpeneinstellungen geändert. Reparatur neu starten."
     },
     "gateway": {
       "title": "Gateway-Verbindung",
@@ -237,7 +197,7 @@
       "detect_intro": "Die gemeldeten Werte der Wärmepumpe werden geprüft. Je nach Gateway kann dies mehrere Minuten dauern."
     },
     "firmware": {
-      "title": "Software der Wärmepumpe prüfen",
+      "title": "Aktualisiere zuerst deine Wärmepumpe",
       "intro": "Viele Funktionen brauchen eine aktuelle Software in der Wärmepumpe. Ältere Versionen liefern Werte nicht, die die App braucht, und können sogar falsche Energiewerte melden.",
       "online_title": "Über das Internet mit myUplink",
       "online_body": "Wenn ein Update bereitsteht, bestätige es in der myUplink-App – oder am Display der Pumpe: zur Produktübersicht wischen und auf Aktualisieren tippen.",
@@ -272,9 +232,7 @@
       "none_short": "Keine Raumfühler gefunden",
       "all_added_title": "Alle Raumfühler sind hinzugefügt",
       "all_added_intro": "Jeder Raumfühler deiner Wärmepumpe hat bereits ein Gerät.",
-      "all_added_short": "Alle hinzugefügt",
-      "retry_one": "1 Sensor erneut hinzufügen",
-      "retry_many": "__count__ Sensoren erneut hinzufügen"
+      "all_added_short": "Alle hinzugefügt"
     }
   },
   "groups": {

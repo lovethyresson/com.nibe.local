@@ -17,10 +17,8 @@ function tankBlock(config, current, idPrefix) {
 
     var wrap = document.createElement('div');
     wrap.className = 'tank-block';
-    wrap.dataset.tank = idPrefix;
 
-    var head = document.createElement('label');
-    head.htmlFor = idPrefix + '-tank';
+    var head = document.createElement('div');
     head.className = 'tank-head';
     head.textContent = Homey.__('pair.tank.title');
     wrap.appendChild(head);
@@ -50,8 +48,6 @@ function tankBlock(config, current, idPrefix) {
     select.appendChild(other);
 
     select.value = chosen;
-    // A retired catalogue entry still has a known volume on older installations.
-    if (!select.value) select.value = current?.litres ? 'custom' : 'none';
     wrap.appendChild(select);
 
     /* Only shown for "Other". A labelled row rather than a bare box: a placeholder disappears the
@@ -60,8 +56,7 @@ function tankBlock(config, current, idPrefix) {
     var customRow = document.createElement('div');
     customRow.className = 'tank-row';
 
-    var customLabel = document.createElement('label');
-    customLabel.htmlFor = idPrefix + '-litres';
+    var customLabel = document.createElement('span');
     customLabel.className = 'tank-row-label';
     customLabel.textContent = Homey.__('pair.tank.litres');
     customRow.appendChild(customLabel);
@@ -74,9 +69,7 @@ function tankBlock(config, current, idPrefix) {
     custom.id = idPrefix + '-litres';
     custom.min = config.minLitres;
     custom.max = config.maxLitres;
-    custom.step = '1';
-    custom.setAttribute('aria-describedby', idPrefix + '-hint');
-    if (select.value === 'custom' && current && current.litres)
+    if (chosen === 'custom' && current && current.litres)
         custom.value = current.litres;
     customField.appendChild(custom);
     var customUnit = document.createElement('span');
@@ -91,38 +84,15 @@ function tankBlock(config, current, idPrefix) {
        twice the weight of everything around it. */
     var hint = document.createElement('p');
     hint.className = 'register-desc';
-    hint.id = idPrefix + '-hint';
+    hint.textContent = Homey.__('pair.tank.hint');
     wrap.appendChild(hint);
 
     var sync = function () {
-        hint.textContent = select.value === 'custom' ? Homey.__('pair.setup.volume_range') : Homey.__('pair.tank.hint');
         custom.required = select.value === 'custom';
         custom.disabled = select.value !== 'custom';
         customRow.style.display = select.value === 'custom' ? 'flex' : 'none';
     };
-    var saved = {tankId: select.value, litres: custom.value};
-    var restore = document.createElement('button');
-    restore.type = 'button';
-    restore.className = 'homey-button-secondary';
-    restore.textContent = Homey.__('pair.setup.restore_tank');
-    restore.hidden = true;
-    wrap.appendChild(restore);
-    wrap.refreshTank = function () {
-        sync();
-        restore.hidden = select.value === saved.tankId && (select.value !== 'custom' || custom.value === saved.litres);
-    };
-    wrap.rememberTank = function () {
-        saved = {tankId: select.value, litres: custom.value};
-        restore.hidden = true;
-    };
-    restore.onclick = function () {
-        select.value = saved.tankId;
-        custom.value = saved.litres;
-        sync();
-        restore.hidden = true;
-        select.focus();
-    };
-    select.onchange = custom.oninput = wrap.refreshTank;
+    select.onchange = sync;
     sync();
     return wrap;
 }
@@ -133,10 +103,7 @@ function tankValue(idPrefix) {
     var select = document.getElementById(idPrefix + '-tank');
     if (!select)
         return null;
-    var field = document.getElementById(idPrefix + '-litres');
-    var litres = Number(field.value);
-    if (select.value === 'custom' && !field.validity.valid)
-        throw new Error(Homey.__('pair.setup.volume_range'));
+    var litres = Number(document.getElementById(idPrefix + '-litres').value);
     /* No inletC: the cold-water inlet is observed from the tank's own lower sensor rather than
        asked for. The driver leaves any previously stored override alone. */
     return {

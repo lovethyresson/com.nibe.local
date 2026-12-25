@@ -1,57 +1,27 @@
 /* Shared pump discovery and gateway connection form. */
 
-(function () {
+    Homey.setTitle(Homey.__('pair.title'));
+
     var statusEl = document.getElementById('discovery-status');
-    var gateway = statusEl.dataset.series === 'f';
-    Homey.setTitle(gateway ? 'NIBE F-Series' : 'NIBE S-Series');
-    if (gateway) {
-        var heading = document.querySelector('#discovery-status').parentElement.querySelector('.pair-hero-title');
-        heading.removeAttribute('data-i18n');
-        heading.textContent = Homey.__('pair.gateway.title');
-    }
-    var version = 0;
-    var connecting = false;
     var listEl = document.getElementById('pump-list');
     var refreshEl = document.getElementById('refresh');
     var manualEl = document.getElementById('manual');
     var progressEl = document.getElementById('progress');
     var barEl = document.getElementById('discovery-bar');
-    var settings = document.getElementById('gateway-settings');
-    var select = document.getElementById('gateway-type');
-    var port = document.getElementById('gateway-port');
-    var unit = document.getElementById('gateway-unit');
 
-    function validGateway() {
-        if (!gateway) return true;
-        if (settings.hidden) return false;
-        var invalid = settings.querySelector('input:invalid');
-        if (invalid) {
-            statusEl.textContent = Homey.__('pair.gateway.invalid');
-            invalid.reportValidity();
-        }
-        return !invalid;
-    }
-    function gatewayOptions() {
-        return gateway ? {addressMode: select.value, port: Number(port.value), unitId: Number(unit.value)} : {};
-    }
     function proceedWith(ipaddress) {
-        if (connecting || !validGateway()) return;
-        connecting = true;
-        invalidate();
         Homey.showLoadingOverlay();
         Homey.emit('ip_address_entered', Object.assign({ipaddress: ipaddress}, gatewayOptions()), function (err, result) {
-            connecting = false;
             Homey.hideLoadingOverlay();
             if (err) {
-                statusEl.textContent = err.message || String(err);
-                manualEl.open = true;
-                document.getElementById('ipaddress').value = ipaddress;
-            } else if (result) Homey.showView('detect');
+                Homey.alert((err && err.message) || String(err), 'error', function () {});
+            } else if (result) {
+                Homey.showView('detect');
+            }
         });
     }
 
     Homey.on('discovery_progress', function (progress) {
-        if (progress.request !== version || !progress.total) return;
         barEl.style.width = Math.round((progress.done / progress.total) * 100) + '%';
     });
 
@@ -64,11 +34,7 @@
 
             var glyph = document.createElement('span');
             glyph.className = 'pump-glyph';
-            glyph.setAttribute('aria-hidden', 'true');
-            glyph.innerHTML = '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">'
-                + '<path d="M10 8V4a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 22 4v16a1.5 1.5 0 0 1-1.5 1.5H16M14 6.5h4"/>'
-                + '<rect x="1.7" y="10.9" width="11.6" height="10.6" rx="1.5"/>'
-                + '<circle cx="7.5" cy="16.2" r="2.5" stroke-width="1.65"/></svg>';
+            glyph.innerHTML = '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect x="13" y="31" width="74" height="44" rx="8"/><circle cx="39" cy="53" r="14"/><circle cx="39" cy="53" r="2.6" fill="currentColor" stroke="none"/><path d="M39 53V41M39 53l10 6M39 53l-9 7" stroke-width="4.5"/><path d="M61 45h14M61 53h14M61 61h14" stroke-width="4.5"/></svg>';
             item.appendChild(glyph);
 
             var body = document.createElement('span');
@@ -87,7 +53,7 @@
 
             var chev = document.createElement('span');
             chev.className = 'pump-chevron';
-            chev.setAttribute('aria-hidden', 'true');
+            chev.textContent = '›';
             item.appendChild(chev);
 
             item.onclick = function (e) {
@@ -98,77 +64,55 @@
         });
     }
 
-
-    var diagnostics = document.createElement('details');
-    diagnostics.className = 'discovery-details';
-    diagnostics.hidden = true;
-    statusEl.after(diagnostics);
-    function scanFailed(err, manual) {
-        statusEl.textContent = Homey.__(manual ? 'pair.setup.scan_failed' : 'pair.setup.options_failed');
-        if (!err) return;
-        var title = document.createElement('summary');
-        title.textContent = Homey.__('pair.setup.details');
-        diagnostics.replaceChildren(title, document.createTextNode(err.message || String(err)));
-        diagnostics.open = false;
-        diagnostics.hidden = false;
-    }
-    function invalidate() {
-        version++;
-        diagnostics.hidden = true;
-        listEl.replaceChildren();
-        statusEl.textContent = Homey.__('pair.discover.refresh');
-        progressEl.style.display = 'none';
-        refreshEl.style.display = 'inline-block';
-    }
     function discover() {
-        invalidate();
-        if (!validGateway()) return;
-        var request = version;
         refreshEl.style.display = 'none';
-        manualEl.style.display = 'block';
+        manualEl.style.display = 'none';
+        listEl.innerHTML = '';
         progressEl.style.display = 'block';
         barEl.style.width = '3%';
         statusEl.textContent = Homey.__('pair.discover.searching');
-        Homey.emit('discover', Object.assign({request: request}, gatewayOptions()), function (err, pumps) {
-            if (request !== version) return;
+        Homey.emit('discover', gatewayOptions(), function (err, pumps) {
             progressEl.style.display = 'none';
             refreshEl.style.display = 'inline-block';
+            manualEl.style.display = 'block';
             if (err || !pumps || !pumps.length) {
-                if (err) scanFailed(err, true);
-                else statusEl.textContent = Homey.__(gateway ? 'pair.setup.gateway_check' : 'pair.discover.none_found');
+                statusEl.textContent = Homey.__('pair.discover.none_found');
                 manualEl.open = true;
                 return;
             }
-            statusEl.textContent = Homey.__(pumps.length === 1 ? 'pair.discover.confirm' : 'pair.discover.found');
+            // Show the found pump(s) with their IP and let the user confirm by tapping,
+            // rather than auto-advancing — so the device and address can be verified.
+            statusEl.textContent = pumps.length === 1
+                ? Homey.__('pair.discover.confirm')
+                : Homey.__('pair.discover.found');
             renderPumps(pumps);
         });
     }
-    manualEl.querySelector('form').onsubmit = function (e) {
+
+    refreshEl.onclick = function (e) {
         e.preventDefault();
-        proceedWith(document.getElementById('ipaddress').value.trim());
+        discover();
     };
-    function loadOptions() {
-        diagnostics.hidden = true;
-        manualEl.style.display = 'none';
-        refreshEl.style.display = 'none';
-        Homey.emit('get_connection_options', {}, function (err, options) {
-            var modes = options && options.addressModes || {};
-            if (err || (gateway && !Object.keys(modes).length)) {
-                scanFailed(err, false);
-                refreshEl.style.display = 'inline-block';
-                refreshEl.onclick = loadOptions;
-                return;
-            }
-            refreshEl.onclick = discover;
-            Object.keys(modes).forEach(function (id) {
-                var option = document.createElement('option');
-                option.value = id; option.textContent = modes[id].label; select.appendChild(option);
-            });
-            settings.hidden = !gateway;
-            select.onchange = discover;
-            port.oninput = unit.oninput = invalidate;
-            discover();
-        });
+
+    document.getElementById('submit').onclick = function (e) {
+        e.preventDefault();
+        proceedWith(document.getElementById('ipaddress').value);
+    };
+
+    function gatewayOptions() {
+        if (document.getElementById('gateway-settings').hidden) return {};
+        return {addressMode: document.getElementById('gateway-type').value,
+            port: Number(document.getElementById('gateway-port').value),
+            unitId: Number(document.getElementById('gateway-unit').value)};
     }
-    loadOptions();
-})();
+    Homey.emit('get_connection_options', {}, function (err, options) {
+        var modes = options && options.addressModes || {};
+        var select = document.getElementById('gateway-type');
+        Object.keys(modes).forEach(function (id) {
+            var option = document.createElement('option');
+            option.value = id; option.textContent = modes[id].label; select.appendChild(option);
+        });
+        document.getElementById('gateway-settings').hidden = !Object.keys(modes).length;
+        select.onchange = discover;
+        discover();
+    });

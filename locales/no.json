@@ -57,17 +57,6 @@
       "adjustable": "Justerbar",
       "insight": "Kun visning"
     },
-    "discover": {
-      "searching": "Søker i nettverket etter NIBE varmepumper …",
-      "found": "Velg varmepumpen din",
-      "none_found": "Ingen varmepumpe ble funnet automatisk. Kontroller at Modbus TCP er aktivert på varmepumpen (meny 7.5.9), eller angi IP-adressen nedenfor.",
-      "manual": "Angi IP-adressen manuelt",
-      "refresh": "Søk igjen",
-      "pump": "NIBE varmepumpe",
-      "outdoor": "Utetemperatur",
-      "title": "Finn varmepumpen din",
-      "confirm": "Fant varmepumpen – trykk for å bekrefte"
-    },
     "devices": {
       "title": "Legg til enheter",
       "intro": "Hver funksjon i varmepumpen blir en egen enhet. De vi fant aktive data for, er avkrysset, men du kan legge til alle.",
@@ -79,6 +68,17 @@
       "analytics": "Del anonyme bruksdata",
       "analytics_desc": "Hjelper apputvikleren å se hvilke varmepumpemodeller og funksjoner som faktisk brukes, og hvor oppsettet går galt. Ingen personopplysninger, ingen målinger fra hjemmet ditt, ingen nettverksdetaljer. Du kan endre dette senere i appinnstillingene."
     },
+    "discover": {
+      "title": "Finn varmepumpen din",
+      "searching": "Søker i nettverket etter NIBE varmepumper …",
+      "confirm": "Fant varmepumpen – trykk for å bekrefte",
+      "found": "Velg varmepumpen din",
+      "none_found": "Ingen varmepumpe ble funnet automatisk. Kontroller at Modbus TCP er aktivert på varmepumpen (meny 7.5.9), eller angi IP-adressen nedenfor.",
+      "manual": "Angi IP-adressen manuelt",
+      "refresh": "Søk igjen",
+      "pump": "NIBE varmepumpe",
+      "outdoor": "Utetemperatur"
+    },
     "sources": {
       "prompt": "Flere givere kan rapportere dette. Velg den som skal regulere:",
       "using": "Bruker:"
@@ -88,9 +88,7 @@
       "hint": "Nødvendig for varmtvannsestimatet. Én rad per modellfamilie — materialet spiller ingen rolle.",
       "auto": "Ikke estimer varmtvann",
       "custom": "Annen bereder…",
-      "litres": "Berederens volum",
-      "inlet": "Inngående kaldtvann",
-      "inlet_hint": "10 °C er det vanlige; litt lavere om vinteren, høyere om sommeren."
+      "litres": "Berederens volum"
     },
     "setup": {
       "title": "Enhetsoppsett",
@@ -143,8 +141,6 @@
       "active_note": "Temperaturoppdateringer fortsetter i bakgrunnen. Gå først tilbake til NIBE-sensoren via Varmeoppsett for å stoppe dem.",
       "return_nibe": "Gå tilbake til NIBE-sensoren",
       "handover_hint": "Velg den opprinnelige sensoren til å styre sonen på pumpen, og deaktiver ekstern BT50. Oppdateringene fortsetter til du bekrefter her.",
-      "pause_offline": "Sett oppdateringer på pause uten nett",
-      "pause_hint": "Hvis adressen er endret, gjenopprett først NIBE-sensoren og slå av ekstern BT50 på pumpen. Sett på pause her, endre adressen i enhetsinnstillingene og bekreft sensoren på nytt i Reparer.",
       "handover_confirm": "NIBE-sensoren styrer sonen igjen.",
       "no_nibe_sources": "Ingen aktive NIBE-kilder ble funnet. Nåværende eller standard kilde beholdes.",
       "thermostat_zone_title": "Hvilken sone skal termostaten stille inn?",
@@ -155,6 +151,7 @@
       "analytics_load_failed": "Kunne ikke hente innstillingen for datadeling.",
       "analytics_details": "Inkluderer pumpemodell, brukte appfunksjoner og tekniske hendelser som oppsettsfeil og tilkoblingsproblemer. Temperaturmålinger, enhetsnavn og Flow-navn sendes aldri.",
       "analytics_optional": "Valgfritt for alle varmepumper. Valget lagres selv om sammenkoblingen mislykkes. Du kan endre det i appinnstillingene.",
+      "zone_temperature": "Sonetemperatur",
       "checking": "Kontrollerer…",
       "request_timeout": "Homey svarte ikke. Prøv igjen.",
       "previous_page": "Forrige side",
@@ -174,58 +171,21 @@
       "control_title": "La BT50 styre varmen",
       "control_detail": "Erstatt den tidligere styrende sensoren ved behov.",
       "if_readings_stop": "Hvis målingene stopper",
-      "success_title": "Temperaturoppdateringer er aktive",
+      "success_title": "Alt er klart!",
       "success_description": "Varmepumpen mottar nå temperaturer fra Homey-sensorene dine.",
       "success_received": "Bekreftet av varmepumpen",
       "success_one": "1 sensor tilkoblet",
       "success_many": "sensorer samarbeider",
       "save_changes": "Lagre endringer",
+      "pause_offline": "Sett oppdateringer på pause uten nett",
+      "pause_hint": "Hvis adressen er endret, gjenopprett først NIBE-sensoren og slå av ekstern BT50 på pumpen. Sett på pause her, endre adressen i enhetsinnstillingene og bekreft sensoren på nytt i Reparer.",
       "volume_range": "Oppgi 50–1 000 hele liter.",
-      "tank_detail": "Velg en bereder for å anslå hvor mange liter vann på 40 °C som gjenstår, eller slå av anslaget.",
       "review_again": "Innstillingene er endret. Se gjennom på nytt før du lagrer.",
       "gateway_check": "Kontroller gatewaytilkobling, registeradressering, TCP-port og Modbus-ID.",
-      "before_scan": "Koble Homey og pumpen til samme nettverk. Aktiver Modbus TCP/IP i meny 7.5.9.",
-      "ip": "IP-adresse",
-      "connect": "Kontroller tilkobling",
-      "scan_failed": "Søket mislyktes. Søk på nytt eller skriv inn IP-adressen nedenfor.",
-      "skip_pair": "Hvis du hopper over, velger du enheter uten å sjekke målinger.",
-      "skip_repair": "Hopp over for å se lagrede funksjoner. Nye sensorer og soner kan mangle.",
-      "unchecked": "Ikke sjekket",
-      "unconfirmed": "Ingen verdi · beholdt",
-      "find_feature": "Finn funksjon",
-      "changes_only": "Endringer og manglende verdier",
-      "no_matches": "Ingen treff",
-      "all_added": "Alle enheter er lagt til. Åpne en enhet i Homey og velg Reparer for å endre funksjoner.",
-      "done": "Ferdig",
-      "add_count": "Legg til i Homey",
-      "added": "Lagt til",
-      "remaining": "Gjenstår",
-      "additions": "Funksjoner som legges til",
-      "removals": "Funksjoner som fjernes",
-      "confirm_remove": "Fjern disse funksjonene og historikken. Jeg har sjekket mine Flows.",
-      "no_features": "Ingen funksjoner legges til eller fjernes.",
+      "tank_detail": "Velg en bereder for å anslå hvor mange liter vann på 40 °C som gjenstår, eller slå av anslaget.",
       "discard_pending": "Lagring fjerner ventende Homey-sensoroppsett. NIBE-sensoren fortsetter å styre.",
-      "previous_feed": "Tidligere sensorer er fortsatt aktive.",
-      "keep_active": "Behold aktive sensorer",
-      "unknown_state": "Ukjent status. Åpne Reparer på nytt og sjekk før du prøver igjen.",
-      "details": "Detaljer",
-      "skipped": "Søk hoppet over. Velg enheter du vil legge til. Målinger er ikke kontrollert.",
-      "pending_note": "Sensorene er lagret. Homey sender ingen temperaturer før du har bekreftet pumpeinnstillingene.",
-      "keep_pending": "Fullfør sensoroppsettet senere",
-      "failed": "Kunne ikke legge til",
-      "changed_at": "Verdi endret",
-      "outside_range": "Utenfor 5–40 °C",
       "saved_retry": "Innstillinger lagret. Prøv disse funksjonene på nytt",
-      "restart": "Pumpeinnstillingene er endret. Start Reparasjon på nytt.",
-      "retry_feed": "Oppdateringene er i gang. Venter på bekreftelse fra varmepumpen. Homey prøver igjen automatisk.",
-      "restore_tank": "Gjenopprett forrige valg",
-      "skipped_repair": "Søk hoppet over. Kontroller lagrede funksjoner. Nye sensorer eller soner kan mangle.",
-      "system_one_average": "Gjennomsnitt i klimasystem 1",
-      "start_updates": "Start og bekreft oppdateringer",
-      "use_sensors": "Bruk disse sensorene",
-      "review_changes": "Se over endringene",
-      "add_remaining": "Legg til resten",
-      "options_failed": "Kunne ikke laste tilkoblingsinnstillingene. Prøv igjen."
+      "restart": "Pumpeinnstillingene er endret. Start Reparasjon på nytt."
     },
     "gateway": {
       "title": "Gatewaytilkobling",
@@ -237,7 +197,7 @@
       "detect_intro": "Kontrollerer verdiene varmepumpen rapporterer. Avhengig av gateway kan dette ta flere minutter."
     },
     "firmware": {
-      "title": "Sjekk programvaren på varmepumpen",
+      "title": "Oppdater varmepumpen først",
       "intro": "Mange funksjoner krever ny programvare i varmepumpen. Eldre versjoner mangler verdier appen trenger, og kan til og med vise feil energitall.",
       "online_title": "Via internett med myUplink",
       "online_body": "Når en oppdatering venter, godkjenn den i myUplink-appen – eller på pumpens display: sveip til produktoversikten og trykk på Oppdater.",
@@ -272,9 +232,7 @@
       "none_short": "Fant ingen romfølere",
       "all_added_title": "Alle romfølere er lagt til",
       "all_added_intro": "Hver romføler på varmepumpen din har allerede en enhet.",
-      "all_added_short": "Alle lagt til",
-      "retry_one": "Prøv igjen med 1 sensor",
-      "retry_many": "Prøv igjen med __count__ sensorer"
+      "all_added_short": "Alle lagt til"
     }
   },
   "groups": {
