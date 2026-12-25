@@ -3,6 +3,10 @@
 :root {
     /* NIBE red — matches brandColor in .homeycompose/app.json and the app icon */
     --accent: #D81E28;
+    --action: #0063be;
+    --danger: #b51a24;
+    --positive: #146b48;
+    --page: var(--homey-color-white, #fff);
     --surface: rgba(128, 128, 128, 0.06);
     --surface-border: rgba(128, 128, 128, 0.26);
 }
@@ -10,6 +14,7 @@
 body {
     max-width: 34em;
     margin: 0 auto;
+    overflow-wrap: anywhere;
 }
 
 /* ---- hero header (discovery view) ---- */
@@ -41,6 +46,7 @@ body {
 }
 
 .pair-hero-icon svg {
+    max-width: 100%;
     margin: 0 auto;
     opacity: 0.85;
 }
@@ -111,7 +117,7 @@ body {
 
 .detect-error {
     display: none;
-    color: var(--accent);
+    color: var(--danger);
     text-align: center;
     margin: 0.75em 0;
 }
@@ -121,11 +127,28 @@ body {
     margin-top: 1.25em;
 }
 
-.detect-actions a,
+/* The skip link on the detection screen stands clear of the progress it would interrupt. */
+.detect-skip {
+    margin-top: 2.75em;
+}
+
+.detect-skip .register-desc {
+    max-width: 21em;
+    margin: 0.1em auto 0;
+    opacity: 0.75;
+}
+
+.detect-actions button,
 .pair-link {
     display: inline-block;
     margin: 0 0.75em;
-    color: var(--accent);
+    border: 0;
+    background: transparent;
+    padding: .7em;
+    min-height: 44px;
+    cursor: pointer;
+    font: inherit;
+    color: var(--action);
     text-decoration: none;
     font-size: 0.9em;
 }
@@ -173,14 +196,28 @@ body {
 
 .pump-detail {
     font-size: 0.85em;
-    opacity: 0.65;
+    opacity: 0.82;
     margin-top: 0.15em;
 }
 
-.pump-chevron {
-    font-size: 1.5em;
-    opacity: 0.35;
+.pump-item .pump-glyph svg { stroke-width: 1.8; }
+.pump-chevron { opacity: 0.75; }
+
+/* Use the same directional cue for navigation and expanding a row. */
+.pump-chevron, .setup-menu > span:last-child::after, #nibe-pair-sensors .setup-back::before, .expand::after {
+    content: '';
+    display: inline-block;
+    width: .48em;
+    height: .48em;
+    border: solid currentColor;
+    border-width: .13em .13em 0 0;
+    transform: rotate(45deg);
+    vertical-align: .08em;
+    flex-shrink: 0;
 }
+.setup-menu > span:last-child::after { margin-left: .55em; }
+#nibe-pair-sensors .setup-back::before { transform: rotate(-135deg); margin: 0 .45em 0 .2em; }
+.expand[aria-expanded="true"]::after { transform: rotate(135deg); }
 
 /* ---- manual IP entry ---- */
 
@@ -212,32 +249,55 @@ body {
     border: 1px solid var(--surface-border);
     border-radius: 12px;
     background: var(--surface);
-    padding: 0.8em 1em;
-    margin: 0.6em 0;
+    padding: 0.5em 0.7em;
+    margin: 0.5em 0;
 }
 
 .feature-row {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8em 44px;
     align-items: center;
     gap: 0.5em;
 }
 
 .feature-label {
-    flex: 1;
+    display: flex;
+    gap: .55em;
+    align-items: center;
+    min-height: 44px;
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-weight: 600;
 }
 
-.evidence {
-    font-size: 0.8em;
-    opacity: 0.65;
-    white-space: nowrap;
-}
-
-.expand {
-    text-decoration: none;
-    padding: 0 0.4em;
+.feature-row .expand {
+    grid-column: 3;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 50%;
+    font: inherit;
     color: inherit;
-    opacity: 0.6;
+    background: transparent;
+    cursor: pointer;
+}
+.feature-row .expand:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.feature-row .expand:active { background: var(--surface-border); }
+.feature-row > .badge {
+    justify-self: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+@media (max-width: 400px) {
+    .feature-row { grid-template-columns: minmax(0, 1fr) 44px; row-gap: .3em; }
+    .feature-row .expand { grid-column: 2; grid-row: 1 / span 2; }
+    .feature-row > .badge { grid-column: 1; }
 }
 
 .registers {
@@ -286,15 +346,18 @@ body {
 
 .reg-dot-on {
     background: #1a9e5a;
+    background: color-mix(in srgb, currentColor 32%, #1a9e5a);
 }
 
 .reg-dot-off {
-    background: rgba(128, 128, 128, 0.4);
+    box-sizing: border-box;
+    border: 1px solid currentColor;
+    opacity: .7;
 }
 
 .register-desc {
-    font-size: 0.85em;
-    opacity: 0.6;
+    font-size: 0.875em;
+    opacity: 0.85;
     margin: 0.35em 0 0 0.1em;
 }
 
@@ -320,7 +383,7 @@ body {
 
 .features-note {
     font-size: 0.8em;
-    opacity: 0.65;
+    opacity: 0.82;
     margin: 1em 0;
     text-align: center;
 }
@@ -329,7 +392,7 @@ body {
 
 .badge {
     display: inline-block;
-    font-size: 0.72em;
+    font-size: 0.8em;
     line-height: 1.5;
     padding: 0 0.6em;
     border-radius: 0.8em;
@@ -340,23 +403,13 @@ body {
 
 .badge-detected {
     background: rgba(26, 158, 90, 0.16);
-    color: #1a9e5a;
+    color: inherit;
+    color: color-mix(in srgb, currentColor 60%, #1a9e5a);
 }
 
 .badge-nodata {
     background: rgba(128, 128, 128, 0.18);
     opacity: 0.7;
-}
-
-.badge-adjustable {
-    background: rgba(0, 145, 255, 0.15);
-    color: #0074cc;
-}
-
-.badge-insight {
-    background: rgba(128, 128, 128, 0.18);
-    color: inherit;
-    opacity: 0.75;
 }
 
 /* Consent row on the pairing device picker. Deliberately below the device list and above the
@@ -393,34 +446,10 @@ body {
     font-weight: 600;
 }
 
-/* ---- hot water tank picker ----
-   Sized to sit inside a feature card without out-shouting it: an expanded group is 0.88-0.9em
-   rows with a quiet description under each, and this used to be body-sized text under a bold
-   title, which made it read as the main event. Native form controls are the other trap — a bare
-   <select> sizes itself to its WIDEST option, so "NIBE VPB S300, stainless · 282 l" forced the
-   control past the viewport and dragged the whole page into horizontal overflow. Hence the
-   explicit width plus min-width:0, which is what actually stops intrinsic width winning. */
-
-.tank-block {
-    margin-top: 0.2em;
-}
-
-.tank-head {
-    font-weight: 600;
-    font-size: 0.9em;
-    padding: 0.2em 0;
-}
-
 /* Nested inside a device card during pairing, where it follows the device's own name and
    description — without a rule it reads as a second heading competing with the device. */
-.tank-nested {
-    margin-top: 0.7em;
-    padding-top: 0.7em;
-    border-top: 1px solid rgba(128, 128, 128, 0.18);
-}
 
-.tank-select,
-.tank-field {
+.tank-select{
     display: block;
     width: 100%;
     min-width: 0;
@@ -448,84 +477,31 @@ body {
     cursor: pointer;
 }
 
-.tank-select:focus,
-.tank-field:focus {
+.tank-select:focus{
     outline: none;
-    border-color: var(--accent);
-}
-
-/* Label left, small field right — only ever shown for "Other tank". */
-.tank-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.8em;
-    margin-top: 0.45em;
-}
-
-.tank-row-label {
-    font-size: 0.88em;
-}
-
-.tank-row-field {
-    display: flex;
-    align-items: center;
-    gap: 0.35em;
-    flex: none;
-}
-
-.tank-row-field .tank-field {
-    width: 4.6em;
-    text-align: right;
-    padding: 0.35em 0.5em;
-}
-
-.tank-unit {
-    font-size: 0.85em;
-    opacity: 0.6;
+    /* Selection is blue, never Homey's red accent. */
+    border-color: var(--sel, #0a84ff);
 }
 
 /* Shared two-stage setup. Status labels share one column on every device card. */
 [hidden] { display: none !important; }
-.feature-row { display: grid; grid-template-columns: minmax(0, 1fr) 8em 1.5em; }
-.feature-row > .badge, .feature-row > .evidence { justify-self: start; }
-.feature-label { min-width: 0; }
-.setup-shell button { margin-top: 0.75em; }
+.setup-shell button { margin-top: 0.75em; cursor: pointer; overflow-wrap: anywhere; }
 .setup-menu { display: flex; align-items: center; justify-content: space-between; gap: 1em;
     width: 100%; padding: 1em; text-align: left; color: inherit; background: transparent;
     border: 1px solid rgba(127,127,127,.25); border-radius: 12px; }
-.setup-menu small, .setup-sensor small { display: block; opacity: .7; margin-top: .35em; }
-.setup-menu > span:last-child { flex-shrink: 0; }
-.setup-option { display: block; padding: 1em 0; }
-.setup-benefit { border-top: 1px solid rgba(127,127,127,.25); margin-top: 1em; }
+.setup-menu small{ display: block; opacity: .7; margin-top: .35em; }
+
+.setup-option { display: flex; padding: 1em 0; gap: .6em; align-items: flex-start; }
 .setup-search { box-sizing: border-box; width: 100%; padding: .8em; font: inherit; }
-.setup-filters { display: flex; gap: .5em; margin: 1em 0; }
-.setup-filters select { min-width: 0; width: 50%; font: inherit; padding: .5em; }
-.setup-picked { display: flex; flex-wrap: wrap; gap: .5em; margin-bottom: 1em; }
-.setup-picked button { white-space: normal; text-align: left; }
-.setup-sensor { display: flex; align-items: start; gap: .6em; padding: 1em 0; border-bottom: 1px solid rgba(127,127,127,.25); }
-.setup-sensor > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.setup-sensor > span:last-child { white-space: nowrap; }
-.setup-error { color: #D81E28; }
+
+.setup-error { color: var(--danger); }
 .setup-error:empty { display: none; }
-.setup-actions { display: flex; align-items: center; justify-content: space-between; }
-@media (max-width: 360px) { .setup-menu { flex-wrap: wrap; } .setup-sensor { flex-wrap: wrap; } }
+@media (max-width: 360px) { .setup-menu { flex-wrap: wrap; } }
 
 /* Keep the native Homey title; the old feature-selection hero is not another setup heading. */
 .pair-hero.setup-hero .pair-hero-icon,
 .pair-hero.setup-hero .pair-hero-title { display: none; }
 .pair-hero.setup-hero { padding: 0 0 1em; }
-.setup-source-card { border: 1px solid var(--surface-border); border-radius: 12px;
-    margin: 0 0 1em; background: var(--surface); overflow: hidden; }
-.setup-source-card.is-selected { border-color: var(--accent); background: rgba(216,30,40,.05); }
-.setup-shell .setup-source-label { display: flex; align-items: flex-start; gap: .75em;
-    padding: 1em; margin: 0; color: inherit; text-transform: none; font-size: 1em;
-    line-height: 1.45; font-weight: normal; cursor: pointer; }
-.setup-source-label > input { flex: 0 0 auto; margin: .2em 0 0; accent-color: var(--accent); }
-.setup-source-copy { min-width: 0; }
-.setup-source-title { display: block; font-weight: 600; }
-.setup-source-benefit { display: block; margin-top: .55em; font-weight: 500; }
-.setup-source-description { display: block; margin-top: .35em; font-size: .9em; opacity: .8; }
 .setup-native-detail { padding: 0 1em 1em 2.75em; }
 .setup-native-detail .register-sources { margin: 0; padding: 0; border: 0; }
 .setup-native-detail .register-desc { margin: 0; }
@@ -533,62 +509,48 @@ body {
 .setup-navigation { display: flex; justify-content: flex-start; margin: 0 0 .5em; }
 .setup-navigation button.setup-back { padding: .4em 0; margin: 0; min-height: 44px; font-size: 1em;
     font-weight: 500; background: none; border: 0; text-align: left; width: auto; }
-.setup-back::before { content: '‹'; margin-right: .35em; }
-.setup-shell button.setup-chip { display: inline-flex; width: auto; min-height: 36px; padding: .4em .65em;
-    margin: 0; border: 1px solid var(--surface-border); border-radius: 18px; background: var(--surface);
-    color: inherit; font-size: .8em; font-weight: 400; line-height: 1.3; text-align: left; }
-.setup-shell button.setup-small-action { width: auto; min-height: 36px; padding: .35em .2em; margin: 0;
+.setup-shell button.setup-small-action { width: auto; min-height: 44px; padding: .35em .2em; margin: 0;
     font-size: .85em; font-weight: 500; background: none; border: 0; }
-.setup-shell .setup-picked { gap: .4em; margin: .6em 0; }
-.setup-shell .setup-sensor { text-transform: none; font-size: 1em; line-height: 1.35; padding: .65em 0; margin: 0; }
-.setup-shell .setup-sensor small { font-size: .8em; margin-top: .15em; }
-.setup-advanced { margin-top: 1em; padding-top: .75em; border-top: 1px solid var(--surface-border); }
-.setup-advanced summary { cursor: pointer; margin-bottom: .6em; }
 .setup-shell .setup-error { padding: .6em 0; margin: .4em 0; font-size: .9em; }
 
 .pair-hero.setup-source-hero .pair-hero-title { display: block; margin: 0 0 .4em; font-size: 1.2em; }
 .pair-hero.setup-source-hero { text-align: left; padding: .25em 0 1em; }
 .pair-hero.setup-source-hero .pair-hero-sub { margin: 0; font-size: .9em; line-height: 1.45; }
-.setup-shell .setup-source-label { padding: .85em; gap: .65em; font-size: .95em; }
-.setup-source-title { font-weight: 500; }
-.setup-source-description { margin-top: .4em; }
-.setup-source-card { border-radius: 10px; margin-bottom: .7em; }
 .setup-native-detail { padding: 0 .85em .85em 2.55em; font-size: .9em; }
 
-.setup-pump-steps { padding-left: 1.6em; margin: .2em 0 1em; }
-.setup-pump-steps li { padding: .5em 0 .5em .3em; line-height: 1.4; }
 .setup-shell .setup-option { text-transform: none; font-size: .95em; font-weight: 400; line-height: 1.4; margin: 0; }
-.setup-feed-notice { background: var(--surface); border-radius: 10px; padding: .8em 1em; margin: .5em 0; font-size: .85em; line-height: 1.4; }
-.setup-feed-notice p { margin: 0; }
-.setup-feed-notice p + p { margin-top: .6em; opacity: .8; }
 .setup-feed-status:empty { display: none; }
+.discovery-details, .setup-feed-status details { overflow-wrap: anywhere; font-size: .9em; margin-top: .5em; }
+.discovery-details summary, .setup-feed-status summary { cursor: pointer; padding: .6em 0; }
+.sensor-tile.is-added .sensor-tile-check { display: none; }
+.setup-shell .sensor-tile.is-added { cursor: default; }
+.setup-shell .sensor-tile.is-added small:last-child { font-weight: 700; }
 .setup-feed-status { font-size: .85em; margin: .6em 0; }
 
 /* Pump settings and Homey confirmation are separate tasks, with one hierarchy in each. */
-.setup-task-group { border: 1px solid var(--surface-border); border-radius: 12px; padding: 1.1em; margin: .5em 0 1.25em; }
-.setup-task-group > h3 { margin: 0 0 1.1em; font-size: .85em; font-weight: 600; opacity: .65; }
-.setup-task-group .setup-pump-steps { list-style: none; counter-reset: pump-step; padding: 0; margin: 0; }
-.setup-task-group .setup-pump-steps li { counter-increment: pump-step; display: flex; gap: .85em; padding: 0; }
-.setup-task-group .setup-pump-steps li + li { margin-top: 1.4em; }
-.setup-task-group .setup-pump-steps li::before { content: counter(pump-step); display: flex; align-items: center; justify-content: center;
-    border-radius: 50%; background: var(--surface); border: 1px solid var(--surface-border); width: 1.8em; height: 1.8em; flex: 0 0 1.8em; font-size: .85em; }
-.setup-pump-steps strong { display: block; font-weight: 500; }
-.setup-task-group .setup-pump-steps p { margin: .3em 0 0; font-size: .85em; line-height: 1.45; opacity: .75; }
-.setup-confirm-group .setup-option { display: flex; align-items: flex-start; gap: .65em; padding: 0; }
-.setup-confirm-group .setup-option input { flex: 0 0 auto; margin-top: .2em; }
-.setup-feed-summary { margin: 1.1em 0 .7em; font-size: .85em; line-height: 1.5; opacity: .75; }
 .setup-recovery { font-size: .85em; line-height: 1.5; }
 .setup-recovery summary { cursor: pointer; }
 .setup-recovery p { margin: .6em 0 0; opacity: .8; }
 
 .setup-success { text-align: center; padding: 1.5em .5em 1em; }
 .setup-success-check { display: flex; align-items: center; justify-content: center; width: 2.4em; height: 2.4em;
-    margin: 0 auto .85em; font-size: 1.9em; color: #168447; background: rgba(35,166,91,.12); border-radius: 50%; }
+    margin: 0 auto .85em; font-size: 1.9em; color: var(--positive); background: rgba(35,166,91,.12); border-radius: 50%; }
+.setup-success-check::before {
+    content: '';
+    width: .9em;
+    height: .45em;
+    margin-bottom: .2em;
+    border: solid currentColor;
+    border-width: 0 0 .12em .12em;
+    transform: rotate(-45deg);
+}
 .setup-success h2 { font-size: 1.5em; margin: 0 0 .65em; }
 .setup-success > p { margin: 0 auto; max-width: 26em; line-height: 1.5; opacity: .8; }
 .setup-success-reading { margin: 1.5em 0 .75em; }
+.setup-success-reading + .setup-success-reading { margin-top: .9em; }
+.setup-shell .setup-success p + p { margin-top: .6em; }
 .setup-success-reading strong { display: block; font-size: 2em; font-weight: 500; }
-.setup-success-reading span { display: block; margin-top: .3em; font-size: .85em; opacity: .65; }
+.setup-success-reading span { display: block; margin-top: .3em; font-size: .85em; opacity: .82; }
 .setup-success-sensors { font-size: .85em; }
 @media (prefers-reduced-motion: no-preference) {
     .setup-success-check { animation: setup-success-pop .4s ease-out; }
@@ -602,12 +564,7 @@ body {
 .setup-review-row:last-child { padding-bottom: 0; }
 .setup-review-copy { min-width: 0; }
 .setup-review-copy strong { display: block; font-size: .95em; font-weight: 600; }
-.setup-review-copy span { display: block; margin-top: .35em; font-size: .8em; line-height: 1.45; opacity: .65; overflow-wrap: anywhere; }
-.setup-review-value { flex-shrink: 0; font-size: .95em; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.setup-temperature-summary { padding: 1.1em; margin-bottom: 1.25em; border-radius: 12px; background: var(--surface-bg, #f5f5f7); }
-.setup-temperature-summary h3 { font-size: .85em; font-weight: 500; margin: 0 0 .5em; }
-.setup-temperature-summary > strong { display: block; font-size: 1.8em; line-height: 1.2; font-weight: 600; }
-.setup-temperature-summary p { margin: .6em 0 0; font-size: .8em; line-height: 1.45; opacity: .65; }
+.setup-review-copy span { display: block; margin-top: .35em; font-size: .8em; line-height: 1.45; opacity: .82; overflow-wrap: anywhere; }
 
 /* ---- firmware step ---- */
 
@@ -648,6 +605,7 @@ body {
     background: var(--surface);
 }
 
+.firmware-option > div { min-width: 0; }
 .firmware-option .pump-glyph { margin-top: 0.1em; }
 
 .firmware-detail {
@@ -660,18 +618,181 @@ body {
 .firmware-note {
     text-align: center;
     font-size: 0.85em;
-    opacity: 0.65;
+    opacity: 0.82;
     margin: 1em 0 0;
 }
 
+/* What is left to set on the heat pump. */
+.setup-checklist { list-style: none; padding: 0; margin: 0 0 1em; }
+.setup-check { display: flex; gap: .7em; align-items: flex-start; padding: .6em 0; border-bottom: 1px solid var(--surface-border); }
+.setup-check p { margin: .15em 0 .4em; color: var(--muted, #666); }
+.setup-check-mark { flex: 0 0 1.4em; height: 1.4em; border-radius: 50%; text-align: center; line-height: 1.4em; font-weight: 600; }
+.setup-check.is-ok .setup-check-mark { background: #e3f4e6; color: #1f7a33; }
+.setup-check.is-blocking .setup-check-mark { background: rgba(216,30,40,.1); color: var(--accent); }
+.setup-check.is-info .setup-check-mark { background: var(--surface-border); }
+.setup-check .homey-button-secondary { margin-top: .2em; }
+
+/* ============================================================================
+   Setup and Repair, in the help pages' look (help/assets/site.css): one idea per block,
+   generous spacing, cards for choices, a calm blue for what is selected and red only for
+   errors. Neutrals are translucent so they follow Homey's light and dark themes; text
+   colours are inherited from Homey. Overrides the older rules above.
+   =================================================================================== */
+.setup-shell, .pair-hero.setup-hero, .setup-navigation {
+    --sel: #0a84ff;
+    --sel-tint: rgba(10, 132, 255, .09);
+    --hair: rgba(128, 128, 128, .22);
+    --fill: rgba(128, 128, 128, .07);
+    --ok: #248a3d;
+    --ok-tint: rgba(52, 199, 89, .16);
+    --warn: #b25000;
+    --warn-tint: rgba(255, 159, 10, .16);
+}
+html.is-dark .setup-shell, html.is-dark .pair-hero.setup-hero, html.is-dark .setup-navigation { --sel: #409cff; --sel-tint: rgba(64, 156, 255, .16); --ok: #30d158; --warn: #ffb340; }
+/* The screen's one line of intro, under Homey's own title. */
+.pair-hero.setup-hero { text-align: left; padding: .2em 0 1.1em; }
+.pair-hero.setup-hero .pair-hero-sub { margin: 0; font-size: 1.06em; line-height: 1.45; opacity: .78; }
+
+/* Checklist: one card, rows separated by hairlines, a status dot in front. */
+.setup-shell .setup-checklist { margin: 0 0 1.25em; padding: .2em 1.1em; border-radius: 16px; background: var(--fill); }
+.setup-shell .setup-check { gap: .85em; padding: .9em 0; border-bottom: 1px solid var(--hair); }
+.setup-shell .setup-check:last-child { border-bottom: 0; }
+.setup-shell .setup-check strong { display: block; font-weight: 600; }
+.setup-shell .setup-check p { margin: .2em 0 0; font-size: .9em; line-height: 1.45; color: inherit; opacity: .72; }
+.setup-shell .setup-check-mark { flex: 0 0 1.6em; height: 1.6em; line-height: 1.6em; font-size: .85em; margin-top: .05em; }
+.setup-shell .setup-check.is-ok .setup-check-mark { background: var(--ok-tint); color: var(--ok); }
+.setup-shell .setup-check.is-info .setup-check-mark { background: rgba(128, 128, 128, .16); }
+.setup-shell .setup-check.is-blocking .setup-check-mark { background: rgba(255, 69, 58, .14); color: #d70015; }
+
+/* A picker in a section: a full-width control. */
+.setup-shell .register-desc { font-size: .9em; line-height: 1.45; opacity: .72; margin: .6em 0 0; }
+
+/* Errors stay red, and only errors. */
+.setup-shell .setup-error { color: #d70015; }
+html.is-dark .setup-shell .setup-error { color: #ff6961; }
+/* Info rows get an "i", not a dot that reads as nothing. */
+.setup-shell .setup-check.is-info .setup-check-mark { position: relative; color: transparent; background: var(--sel-tint); }
+.setup-shell .setup-check.is-info .setup-check-mark::after { content: "i"; position: absolute; inset: 0; color: var(--sel);
+    font-weight: 700; font-style: italic; font-family: Georgia, "Times New Roman", serif; }
+/* A picker inside a checklist row is a real control too. */
+.setup-shell .setup-check select { display: block; width: 100%; box-sizing: border-box; margin-top: .55em; min-height: 2.6em;
+    padding: .45em .7em; font: inherit; font-size: .95em; border: 1px solid var(--hair); border-radius: 10px;
+    background-color: rgba(128, 128, 128, .05); color: inherit; }
+.setup-shell > .register-desc { margin: -.4em 0 .9em; }
+/* Small text actions read as links. */
+.setup-shell button.setup-small-action { color: var(--sel); font-size: .95em; padding: .5em 0; }
+/* The setup hub: each part is a card to tap, title first. */
+.setup-shell .setup-menu { padding: 1.05em 1.1em; border: 0; border-radius: 16px; background: var(--fill); margin-bottom: .65em; }
+.setup-shell .setup-menu > span:first-child { font-size: 1.06em; font-weight: 600; letter-spacing: -.01em; }
+.setup-shell .setup-menu small { font-size: .85em; font-weight: 400; line-height: 1.4; opacity: .7; margin-top: .3em; }
+.setup-shell .setup-menu > span:last-child { color: var(--sel); font-weight: 500; }
+html.is-dark .setup-shell .setup-check.is-blocking .setup-check-mark { color: #ff6961; background: rgba(255, 105, 97, .18); }
+.setup-shell .setup-native-detail { padding: 0 1.1em 1.05em 3.25em; font-size: .92em; opacity: .8; }
+
+/* ==== The first screen of pairing (devices) and Repair (features), in the setup look ====
+   Homey shows the title at the top, so the hero keeps only its line of intro. Rows are cards
+   with a checkbox, the name in sentence case (Homey's form labels are small capitals), and a
+   chevron at the far end that turns when the row opens. */
+#nibe-pair-setup, #nibe-repair-setup { --sel: #0a84ff; --hair: rgba(128, 128, 128, .22); --fill: rgba(128, 128, 128, .07); }
+html.is-dark #nibe-pair-setup, html.is-dark #nibe-repair-setup { --sel: #409cff; }
+#nibe-pair-setup .pair-hero:not(.setup-source-hero) .pair-hero-icon,
+#nibe-pair-setup .pair-hero:not(.setup-source-hero) .pair-hero-title,
+#nibe-repair-setup .pair-hero:not(.setup-source-hero) .pair-hero-icon,
+#nibe-repair-setup .pair-hero:not(.setup-source-hero) .pair-hero-title { display: none; }
+#nibe-pair-setup .pair-hero:not(.setup-source-hero),
+#nibe-repair-setup .pair-hero:not(.setup-source-hero) { text-align: left; padding: .2em 0 1.1em; }
+#nibe-pair-setup .pair-hero:not(.setup-source-hero) .pair-hero-sub,
+#nibe-repair-setup .pair-hero:not(.setup-source-hero) .pair-hero-sub { margin: 0; font-size: 1.06em; line-height: 1.45; opacity: .78; }
+
+#nibe-pair-setup .feature-group, #nibe-repair-setup .feature-group { margin: 0 0 .65em; padding: 0; overflow: hidden;
+    border: 1px solid var(--hair); border-radius: 16px; background: var(--fill); }
+#nibe-pair-setup .feature-row, #nibe-repair-setup .feature-row { display: flex; align-items: center; gap: .6em;
+    min-height: 3.4em; padding: .55em .5em .55em 1.1em; }
+#nibe-pair-setup form label.feature-label, #nibe-repair-setup form label.feature-label { flex: 1 1 auto; display: flex;
+    align-items: center; gap: .8em; min-width: 0; margin: 0; padding: 0; color: inherit; opacity: 1; font-size: 1.06em;
+    font-weight: 600; line-height: 1.3; letter-spacing: -.01em; text-transform: none; cursor: pointer; }
+#nibe-pair-setup .feature-row > .badge, #nibe-repair-setup .feature-row > .badge { flex: 0 1 auto; white-space: nowrap; }
+#nibe-pair-setup .feature-row > .expand, #nibe-repair-setup .feature-row > .expand { flex: 0 0 auto; display: flex;
+    align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; font-size: 0; opacity: 1;
+    color: inherit; text-decoration: none; }
+#nibe-pair-setup .expand::before, #nibe-repair-setup .expand::before { content: ""; display: block; flex: none; width: 9px; height: 9px;
+    margin-left: -4px; border-right: 2px solid; border-bottom: 2px solid; opacity: .45; transform: rotate(-45deg); transition: transform .2s; }
+#nibe-pair-setup .expand[aria-expanded=true]::before, #nibe-repair-setup .expand[aria-expanded=true]::before { margin: -4px 0 0; transform: rotate(45deg); }
+
+/* Readings sit one small step in from their feature. */
+#nibe-pair-setup .registers, #nibe-repair-setup .registers { margin: 0; padding: .3em 1.1em .5em 2.15em; border-top: 1px solid var(--hair); }
+:is(#nibe-pair-setup, #nibe-repair-setup) form label.register-label { display: flex; align-items: flex-start; gap: .75em; margin: 0; padding: .75em 0; min-height: 44px;
+    box-sizing: border-box; color: inherit; opacity: 1; font-size: 1em; font-weight: 400; line-height: 1.35; letter-spacing: normal;
+    text-transform: none; cursor: pointer; }
+:is(#nibe-pair-setup, #nibe-repair-setup) .register-label + .register-label { border-top: 1px solid var(--hair); }
+:is(#nibe-pair-setup, #nibe-repair-setup) .register-text { flex: 1 1 auto; min-width: 0; }
+:is(#nibe-pair-setup, #nibe-repair-setup) .register-title { display: block; font-weight: 500; }
+:is(#nibe-pair-setup, #nibe-repair-setup) .register-label .register-desc { margin: .1em 0 0; font-size: .87em; line-height: 1.4; opacity: .7; }
+:is(#nibe-pair-setup, #nibe-repair-setup) .register-label .register-missing { font-weight: 600; }
+:is(#nibe-pair-setup, #nibe-repair-setup) .feature-caption { margin: 1.6em 0 .6em; font-size: .93em; font-weight: 600; opacity: .7; }
+
+:is(#nibe-pair-setup, #nibe-repair-setup) form label.subgroup-head { display: flex; align-items: center; gap: .65em; margin: 0; padding: .3em 0; font-size: 1em; opacity: 1; }
+:is(#nibe-pair-setup, #nibe-repair-setup) .feature-group > .register-desc { margin: -.3em 1.1em .9em; }
+
+/* What Homey can do with a reading: read it (R), read and set it (R/W), or only set it (W). */
+.access { flex: none; margin-top: .15em; padding: 0 .55em; border-radius: 5px; background: rgba(128, 128, 128, .16);
+    font: 600 11px/18px ui-monospace, Menlo, monospace; }
+.access-write { background: rgba(10, 132, 255, .14); color: #065eb2; }
+html.is-dark .access-write { color: #76c1ff; }
+
+/* Checkboxes: a tick, or a dash when only some of a feature's readings are on. Homey's base
+   stylesheet masks every checkbox without `hy-nostyle` with an icon of its own, hence the resets. */
+:is(#nibe-pair-setup, #nibe-repair-setup) :is(.feature-label, .register-label, .subgroup-head, .setup-row) > input[type=checkbox] {
+    appearance: none; -webkit-appearance: none; flex: 0 0 auto; position: relative; box-sizing: border-box; width: 22px; height: 22px;
+    margin: 0; border: 1.75px solid rgba(128, 128, 128, .6); border-radius: 6px; background: none; box-shadow: none;
+    -webkit-mask-image: none !important; mask-image: none !important; cursor: pointer; }
+:is(#nibe-pair-setup, #nibe-repair-setup) :is(.register-label, .subgroup-head) > input[type=checkbox] { width: 20px; height: 20px; }
+:is(#nibe-pair-setup, #nibe-repair-setup) :is(.feature-label, .register-label, .subgroup-head, .setup-row) > input[type=checkbox]:is(:checked, :indeterminate) {
+    border-color: #0a6cff; background: #0a6cff; }
+:is(#nibe-pair-setup, #nibe-repair-setup) :is(.feature-label, .register-label, .subgroup-head, .setup-row) > input[type=checkbox]:disabled { opacity: .4; cursor: default; }
+:is(#nibe-pair-setup, #nibe-repair-setup) :is(.feature-label, .register-label, .subgroup-head, .setup-row) > input[type=checkbox]::before { content: none !important; display: none !important; }
+:is(#nibe-pair-setup, #nibe-repair-setup) :is(.feature-label, .register-label, .subgroup-head, .setup-row) > input[type=checkbox]:checked::after { content: ""; position: absolute;
+    left: 50%; top: 44%; width: 5px; height: 10px; box-sizing: content-box; border: solid #fff; border-width: 0 2px 2px 0;
+    transform: translate(-50%, -50%) rotate(45deg); }
+:is(#nibe-pair-setup, #nibe-repair-setup) :is(.feature-label, .register-label, .subgroup-head, .setup-row) > input[type=checkbox]:indeterminate::after { content: ""; position: absolute;
+    left: 50%; top: 50%; width: 10px; height: 2px; border: 0; border-radius: 1px; background: #fff; transform: translate(-50%, -50%); }
+:is(#nibe-pair-setup, #nibe-repair-setup) :is(.feature-label, .register-label, .subgroup-head, .setup-row) > input:focus-visible { outline: 2px solid var(--sel); outline-offset: 3px; }
+
+/* Homey styles every form label as a small grey capitals caption. In these views a label is a
+   whole tappable card or row, so it takes the page's own text. */
+#nibe-pair-setup form label, #nibe-repair-setup form label { text-transform: none; letter-spacing: normal; color: inherit; }
+
+/* ==== Independent of the Homey app's own view styling ====
+   The phone app adds styling of its own on top of homey.css (labels in capitals, a checkmark
+   drawn into every checkbox, larger text), which renders made from homey.css alone never show.
+   These views set their own size and neutralise what would draw into our controls. */
+#nibe-pair-setup, #nibe-repair-setup { font-size: 15px; line-height: 1.4; }
+/* Text actions are text: no button box, whatever the app does to buttons. */
+#nibe-pair-setup button.setup-small-action, #nibe-repair-setup button.setup-small-action {
+    display: inline-block; width: auto; min-height: 0; margin: .25em 0 0; padding: .3em 0; border: 0; border-radius: 0;
+    background: none; box-shadow: none; color: var(--sel, #0a84ff); font: inherit; font-size: .93em; font-weight: 500;
+    line-height: 1.3; text-align: left; text-transform: none; }
+/* Hub rows are cards, not Homey's default grey button. */
+.setup-shell button.setup-menu { background: var(--fill, rgba(128, 128, 128, .07)); border: 1px solid var(--hair, rgba(128, 128, 128, .22));
+    border-radius: 16px; color: inherit; box-shadow: none; font: inherit; text-transform: none; opacity: 1; }
+.setup-shell button.setup-menu strong { font-size: 1.04em; }
+.setup-shell button.setup-menu small { font-size: .88em; }
+/* A confirm checkbox keeps a gap before its text. */
+.setup-shell .setup-option > input[type=checkbox] { margin: 0 .6em 0 0; vertical-align: -4px; }
+
+/* Two links in one row (Change, Undo) need room between them. Scoped like the text-action rule
+   above, which resets margin and would otherwise outrank this one. */
+#nibe-pair-setup button.setup-small-action + button.setup-small-action,
+#nibe-repair-setup button.setup-small-action + button.setup-small-action { margin-left: 1.2em; }
+
 /* ---- room sensor picker: Homey's list_devices screen, plus each unit's reading ---- */
-#nibe-pair-sensors .pair-hero-sub { text-align: center; color: var(--homey-color-text-light, #939496); }
+#nibe-pair-sensors .pair-hero-sub { text-align: center; color: inherit; }
 .sensor-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px;
     margin: 0 0 1em; }
 .setup-shell .sensor-tile { position: relative; display: flex; flex-direction: column; min-height: 96px;
     box-sizing: border-box; padding: 10px; margin: 0; border: 1.5px solid transparent;
     border-radius: var(--homey-border-radius, 10px); background: var(--homey-color-white, #fff);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, .12); color: var(--homey-color-text, #181818);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .12); color: inherit;
     text-transform: none; font-size: 13px; font-weight: 400; line-height: 1.3; cursor: pointer; }
 .setup-shell .sensor-tile.is-selected { border-color: var(--homey-color-blue, #0082fa);
     background: rgba(0, 130, 250, .05); box-shadow: none; }
@@ -681,14 +802,14 @@ body {
 .sensor-tile-icon svg { display: block; width: 100%; height: 100%; }
 .sensor-tile-name { display: block; margin-top: 12px; overflow-wrap: anywhere; }
 .setup-shell .sensor-tile small { display: block; margin-top: 2px; font-size: 11px;
-    color: var(--homey-color-text-light, #939496); }
+    color: inherit; }
 .sensor-tile-check { position: absolute; top: 8px; right: 8px; width: 18px; height: 18px; box-sizing: border-box;
     border-radius: 50%; border: 1.5px solid var(--homey-color-mono-20, #c4c5c8); }
 .sensor-tile.is-selected .sensor-tile-check { border: 0; background: var(--homey-color-blue, #0082fa); }
 .sensor-tile.is-selected .sensor-tile-check::after { content: ''; position: absolute; left: 6.5px; top: 3.5px;
     width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.sensor-section { margin: 1em 0 .5em; font-size: 14px; color: var(--homey-color-text-light, #939496); }
-.sensor-note { margin: 0 0 1em; color: var(--homey-color-text-light, #939496); }
+.sensor-section { margin: 1em 0 .5em; font-size: 14px; color: inherit; }
+.sensor-note { margin: 0 0 1em; color: inherit; }
 .sensor-footer { position: sticky; bottom: 0; padding: 12px 0; background: var(--homey-color-white, #fff); }
 .setup-shell .sensor-footer button { margin-top: 0; }
 /* Fill the view so the footer sits at the bottom even when the content is short. */
@@ -718,3 +839,139 @@ body {
 }
 .sensor-row-glyph { flex: 0 0 auto; font-size: 1.6em; opacity: .85; margin-top: .05em; }
 #nibe-pair-sensors .setup-review-row { justify-content: flex-start; }
+
+/* Embedded views share Homey's palette. Keep text readable in both themes. */
+@media (prefers-color-scheme: dark) {
+    :root {
+        --action: #75beff;
+        --danger: #ff949c;
+        --positive: #7edeb2;
+        --page: var(--homey-color-white, #14141a);
+    }
+}
+.role-icon { display: inline-flex; flex: 0 0 1.6em; width: 1.6em; height: 1.6em; }
+.role-icon svg { width: 100%; height: 100%; }
+.review-device { display: flex; gap: .75em; align-items: center; padding: .8em 0; border-bottom: 1px solid var(--surface-border); }
+.pair-hero [tabindex="-1"]:focus, .pair-hero[tabindex="-1"]:focus { outline: none; }
+.setup-menu > span:nth-child(2) { flex: 1; min-width: 5em; }
+.setup-menu > span:last-child { max-width: 40%; font-size: .85em; color: var(--action); }
+.setup-notice, .setup-progress:not(:empty), .setup-preview {
+    margin: 1em 0; padding: .9em 1em; background: var(--surface); border-radius: 12px;
+    font-size: .92em; line-height: 1.5;
+}
+.setup-preview > :first-child { margin-top: 0; }
+.setup-preview > :last-child { margin-bottom: 0; }
+.setup-notice.warning { color: var(--danger); background: rgba(215,30,40,.07); }
+.setup-option input { flex: none; margin-top: .25em; }
+.setup-shell, .review-device, .feature-group, .pair-hero, .register-desc { overflow-wrap: anywhere; }
+.setup-shell button, .setup-search, .tank-select, summary {
+    max-width: 100%; min-height: 44px; white-space: normal; box-sizing: border-box;
+}
+.setup-navigation button.setup-back { color: var(--action); }
+.setup-search{ border: 1px solid var(--surface-border); background-color: var(--surface); border-radius: 9px; color: inherit; }
+html { scroll-padding-bottom: 5em; }
+:where(button, input, select, summary):focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+@media (max-width: 400px) {
+    .feature-row > .badge { margin-left: 2em; max-width: calc(100% - 2em); }
+    .setup-menu{ flex-wrap: wrap; }
+    .firmware-option { padding: .65em; gap: .6em; }
+    .feature-label { gap: .4em; }
+    .feature-group { padding: .45em; }
+    .registers { margin-left: .5em; }
+    .badge { max-width: 100%; white-space: normal; box-sizing: border-box; }
+}
+
+/* Back shares the first row (the steps bar, or the heading) instead of a row of its own. */
+.setup-navigation.ap-navigation { display: flex; float: left; margin: 0 .7em 0 0; }
+.setup-navigation.ap-navigation[hidden] { display: none; }
+.setup-navigation.ap-navigation + .pair-hero.setup-hero .pair-hero-title { line-height: 32px; }
+.setup-navigation.ap-navigation + .pair-hero.setup-hero .pair-hero-title:empty + .pair-hero-sub { display: flow-root; padding-top: calc((32px - 1.45em) / 2); }
+:is(#nibe-pair-setup, #nibe-repair-setup) > form { clear: both; }
+/* In Homey's 48 px title row, as the iPhone's own "‹ Back": blue text, no circle. Homey draws its
+   close X above the page, so a circle here read as a second X at the wrong height. setup.js
+   (fitHeader) keeps the title clear of it; a title still too long ends in an ellipsis. */
+#hy-header { position: relative; }
+.setup-navigation.ap-navigation.in-header { position: absolute; left: 6px; top: 8px; float: none; margin: 0; z-index: 1; }
+.setup-navigation.ap-navigation.in-header button.setup-back { width: auto; height: 32px; padding: 0 6px 0 0; gap: 1px; border-radius: 0;
+    background: none; color: var(--sel); font: inherit; font-size: 17px; font-weight: 400; line-height: 32px; }
+.setup-navigation.ap-navigation.in-header button.setup-back svg { width: 22px; height: 22px; stroke-width: 2.4; }
+.setup-navigation.ap-navigation.in-header button.setup-back::after { content: attr(aria-label); }
+html.is-dark .setup-navigation.ap-navigation.in-header button.setup-back { background: none; color: var(--sel); }
+.setup-navigation.ap-navigation.in-header.is-short button.setup-back::after { content: none; }
+#hy-header:has(.setup-navigation.ap-navigation.in-header:not([hidden])) #hy-header-title {
+    display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Back: a grey circle with a chevron, in the look of Homey's close button opposite it. */
+.setup-navigation.ap-navigation button.setup-back { display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+    width: 32px; height: 32px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 50%;
+    background: rgba(120, 120, 128, .16); color: #3c3c43; position: relative; }
+/* A 44 px target around the 32 px circle. */
+.setup-navigation.ap-navigation button.setup-back::before { content: ""; position: absolute; inset: -6px; }
+.setup-navigation.ap-navigation button.setup-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6;
+    stroke-linecap: round; stroke-linejoin: round; }
+/* Dark rules follow html.is-dark (scheme.js), not the system setting: the Homey app draws
+   the setup sheet light even on a phone in dark mode. */
+html.is-dark .setup-navigation.ap-navigation button.setup-back { background: rgba(120, 120, 128, .32); color: rgba(235, 235, 245, .7); }
+
+/* Tank: a 44 px picker in the household questions' look, its label like theirs. */
+.setup-shell .tank-select{ min-height: 44px; font-size: 1em; border-radius: 10px; border-color: var(--hair); }
+/* Setup and Repair share the same reading order and touch targets. */
+.pair-hero.setup-hero:focus { outline: none; }
+/* Nothing under Homey's title: the first card sits close to it. */
+.setup-hero.setup-source-hero .pair-hero-title { font-size: 1.45em; line-height: 1.2; text-wrap: balance; }
+#nibe-pair-setup .setup-shell button.setup-small-action,
+#nibe-repair-setup .setup-shell button.setup-small-action { min-height: 44px; min-width: 44px; }
+html:not(.is-dark) .setup-shell { --sel: #065eb2; }
+html.is-dark .setup-shell { --sel: #76c1ff; }
+.setup-shell .setup-check { overflow-wrap: anywhere; }
+.setup-shell .setup-check > div { min-width: 0; }
+.setup-shell .setup-small-action:focus-visible {
+    outline: 2px solid var(--sel); outline-offset: 2px;
+}
+
+/* Heating and hot water share a row-wide target, including the space around the value. */
+.setup-shell .setup-option:has(input[type=checkbox]) { min-height: 44px; }
+.setup-shell .setup-option input[type=checkbox] { width: 20px; height: 20px; flex-shrink: 0; }
+
+/* ==== Setup's screens: cards of rows (setup.js `card`, `navRow`, `pickRow`, `factRow`) ====
+   The same cards as Select features: a hairline between rows, blue for what is picked, a chevron
+   on what opens a screen. Homey's own label and button styling is reset here. */
+.setup-shell .setup-card { margin: 0 0 .65em; padding: 0 16px; border: 1px solid var(--hair); border-radius: 16px; background: var(--fill); list-style: none; }
+.setup-shell .setup-caption { margin: 22px 0 8px; font-size: 14px; font-weight: 600; line-height: 1.3; opacity: .7; }
+.setup-shell .setup-foot { margin: 2px 4px 10px; font-size: 13.5px; line-height: 1.4; opacity: .7; }
+.setup-shell .setup-row { display: flex; align-items: center; gap: 13px; box-sizing: border-box; width: 100%; min-height: 54px; margin: 0; padding: 9px 0;
+    border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; font-size: 16px; line-height: 1.4; text-align: left; text-transform: none; letter-spacing: normal; }
+.setup-shell .setup-row + .setup-row { border-top: 1px solid var(--hair); }
+.setup-shell :is(.setup-row.is-nav, .setup-row.is-pick) { cursor: pointer; }
+.setup-shell .setup-row-text { flex: 1 1 auto; min-width: 0; }
+.setup-shell .setup-row-title { display: block; font-weight: 600; }
+.setup-shell .setup-row-detail { display: block; margin: 1px 0 0; font-size: 13.5px; font-weight: 400; line-height: 1.4; opacity: .7; }
+.setup-shell .setup-row-value { flex: none; font-size: 15px; font-weight: 400; opacity: .65; font-variant-numeric: tabular-nums; }
+.setup-shell .setup-row-value:empty { display: none; }
+.setup-shell .setup-row.is-disabled { cursor: default; }
+/* A long name keeps its line; the value beside it shortens. */
+.setup-shell .setup-row.is-nav { gap: 12px; }
+.setup-shell .setup-row.is-nav > .setup-row-text { flex: none; max-width: 62%; }
+.setup-shell .setup-row.is-nav .setup-row-title { font-weight: 500; }
+.setup-shell .setup-row.is-nav > .setup-row-value { display: block; flex: 1 1 0; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.setup-shell .setup-row.is-nav::after { content: ""; flex: none; width: 8px; height: 8px; margin-right: 2px; border: solid; border-width: 0 2px 2px 0; opacity: .4; transform: rotate(-45deg); }
+.setup-shell .setup-row.is-link .setup-row-title { color: var(--sel); }
+.setup-shell :is(.setup-row, .source-option) > input[type=radio] { appearance: none; -webkit-appearance: none; box-sizing: border-box; flex: none; width: 22px; height: 22px; margin: 0;
+    border: 1.75px solid rgba(128, 128, 128, .6); border-radius: 50%; background: none; box-shadow: none; }
+.setup-shell :is(.setup-row, .source-option) > input[type=radio]:checked { border: 6.5px solid #0a6cff; background: #fff; }
+.setup-shell :is(.setup-row, .source-option) > input[type=radio]:disabled { opacity: .4; }
+.setup-shell :is(.setup-row, .source-option) > input[type=radio]:is(::before, ::after) { content: none !important; display: none !important; }
+.setup-shell .setup-row > input:focus-visible { outline: 2px solid var(--sel); outline-offset: 3px; }
+/* A dropdown or a number at the end of a row: its value, without a box of its own. */
+#nibe-pair-setup .setup-shell .setup-row > button.setup-small-action,
+#nibe-repair-setup .setup-shell .setup-row > button.setup-small-action { flex: none; margin: -6px 0; padding: 0; font-size: 16px; text-align: right; }
+.setup-shell .setup-row-field { flex: none; box-sizing: border-box; width: 5.5em; min-height: 40px; padding: 0 .6em; border: 1px solid var(--hair); border-radius: 10px;
+    background: none; color: inherit; font: inherit; font-size: 15px; text-align: right; }
+/* The heat pump's own sensors, where it has several (drawn by the views). */
+.setup-shell .setup-native-detail { margin: 0 4px 10px; padding: 0; font-size: 13.5px; opacity: 1; }
+.setup-shell .setup-native-detail:has(input[type=radio]:not([hidden])) { margin: 0 0 .65em; padding: 0 16px; border: 1px solid var(--hair); border-radius: 16px; background: var(--fill); }
+.setup-shell .setup-native-detail:has(input[type=radio]:not([hidden])) .register-desc { padding: 12px 0 8px; font-size: 14px; font-weight: 600; }
+.setup-shell .source-option { display: flex; align-items: center; gap: 13px; min-height: 48px; margin: 0; padding: 6px 0; border-top: 1px solid var(--hair); font-size: 16px; font-weight: 400; line-height: 1.35; text-transform: none; }
+/* What is left to set on the heat pump: the same card, its rows marked. */
+.setup-shell .setup-card.setup-checklist { padding: 0 16px; }
+.setup-shell .setup-search { display: block; min-height: 46px; margin: 0 0 14px; padding: 0 14px; border: 1px solid var(--hair); border-radius: 12px; background: var(--fill); font-size: 16px; }
+.setup-shell > :is(.homey-button-primary-full, .homey-button-secondary) { margin-top: 14px; }

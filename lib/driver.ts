@@ -297,6 +297,7 @@ export abstract class NibePumpDriver extends Driver {
                     name: register.name,
                     title: title(register.name),
                     adjustable: isAdjustable(register),
+                    writeOnly: !!register.writeOnly,
                     optIn: !!register.optIn,
                     retired: !!register.retired,
                     description: (register.info as any)[language] || register.info.en
@@ -309,6 +310,7 @@ export abstract class NibePumpDriver extends Driver {
                     name: HOTWATER_VOLUME_CAPABILITY,
                     title: this.extraDisplayTitle(role, HOTWATER_VOLUME_CAPABILITY, lang),
                     adjustable: false,
+                    writeOnly: false,
                     optIn: false,
                     retired: false,
                     description: this.homey.__('pair.setup.tank_detail')

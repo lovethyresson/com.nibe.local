@@ -30,6 +30,11 @@ This repository is public: nothing about a particular home, its people or its ne
   a custom type.
 - **The periodic hot water interval is set from Flows only.** It is a number from 1 to 90 days, with no control on
   the device: owners rarely change it. (2026-12-23)
+- **Setup screens are cards of rows, and the screen's name is Homey's own title.** Pairing and Repair share the same
+  rows for zones, sensors, tanks and features. A setting's explanation is one short line under its card.
+  (2026-12-25)
+- **Select features marks what Homey can do with a reading:** R, R/W or W. Features without data are listed last under
+  one caption. (2026-12-25)
 - **User-triggered actions throw on failure**, with the setting's name in the message, so Homey shows the error.
   Background reads recover on their own.
 

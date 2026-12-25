@@ -7,13 +7,7 @@
    "Update" when online, or a USB stick and menu 8.1). F-series menus differ per model, so that
    driver gets a pointer to the manual instead of steps that would be wrong for some pumps. */
 
-Homey.setTitle(Homey.__('pair.title'));
-
-Homey.emit('get_context', {}, function (err, ctx) {
-    var fSeries = !err && ctx && ctx.driverId === 'nibe_f';
-    document.getElementById('options-s').hidden = fSeries;
-    document.getElementById('options-f').hidden = !fSeries;
-});
+Homey.setTitle(document.getElementById('options-s').hidden ? 'NIBE F-Series' : 'NIBE S-Series');
 
 document.getElementById('continue').onclick = function (e) {
     e.preventDefault();

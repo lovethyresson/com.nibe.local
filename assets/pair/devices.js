@@ -21,9 +21,10 @@ function syncGroups(deviceIndex, deviceChecked) {
     document.querySelectorAll('input[data-device="' + deviceIndex + '"][data-group]').forEach(function (box) {
         var fixed = box.dataset.fixed === '1';
         if (deviceChecked) {
-            box.checked = fixed || box.dataset.recommended === '1';
+            box.checked = fixed || (box.dataset.draft ?? box.dataset.recommended) === '1';
             box.disabled = fixed;
         } else {
+            box.dataset.draft = box.checked ? '1' : '';
             box.checked = false;
             box.disabled = true;
         }
@@ -115,7 +116,9 @@ function renderGroup(deviceIndex, candidate, group, deviceChecked) {
         line.className = 'register-line';
         var dot = document.createElement('span');
         dot.className = 'reg-dot ' + (c.detected ? 'reg-dot-on' : 'reg-dot-off');
-        line.appendChild(dot);
+        dot.setAttribute('role', 'img');
+        dot.setAttribute('aria-label', Homey.__(c.detected ? 'pair.devices.detected' : 'pair.devices.notdetected'));
+        if (candidate.checkedByScan !== false) line.appendChild(dot);
         line.appendChild(document.createTextNode(' ' + c.title));
         wrap.appendChild(line);
         // Temperature sources live in Heating Setup.
@@ -127,6 +130,20 @@ function render() {
     var list = document.getElementById('devices');
     list.innerHTML = '';
     setupSections = {};
+    var intro = document.querySelector('#nibe-pair-setup .pair-hero-sub');
+    if (!candidates.length || candidates[0].checkedByScan === false) {
+        intro.removeAttribute('data-i18n');
+        intro.textContent = candidates.length ? Homey.__('pair.setup.skipped') : '';
+    }
+    if (!candidates.length) {
+        var empty = document.createElement('p');
+        empty.textContent = Homey.__('pair.setup.all_added');
+        var done = document.createElement('button');
+        done.type = 'button'; done.className = 'homey-button-primary-full';
+        done.textContent = Homey.__('pair.setup.done'); done.onclick = function () { Homey.done(); };
+        list.append(empty, done);
+        return;
+    }
     candidates.forEach(function (candidate, index) {
         var item = document.createElement('div');
         item.className = 'feature-group';
@@ -143,28 +160,24 @@ function render() {
         // The device's groups follow its checkbox: never checked while the device isn't.
         toggle.onchange = function () {
             syncGroups(index, toggle.checked);
+            updateAdd();
         };
-        label.appendChild(toggle);
+        label.append(toggle, nibeIcon(candidate.role));
         label.appendChild(document.createTextNode(' ' + candidate.name));
         row.appendChild(label);
 
         var badge = document.createElement('span');
         badge.className = 'badge ' + (candidate.detected ? 'badge-detected' : 'badge-nodata');
-        badge.textContent = Homey.__(candidate.detected ? 'pair.devices.detected' : 'pair.devices.notdetected');
+        if (candidate.checkedByScan === false) {
+            badge.className = 'badge badge-nodata';
+            badge.textContent = Homey.__('pair.setup.unchecked');
+        } else badge.textContent = Homey.__(candidate.detected ? 'pair.devices.detected' : 'pair.devices.notdetected');
         row.appendChild(badge);
 
         var groups = candidate.groups || [];
-        var expand = null;
-        if (groups.length) {
-            expand = document.createElement('a');
-            expand.href = '#';
-            expand.className = 'expand';
-            expand.textContent = '▸';
-            row.appendChild(expand);
-        }
         item.appendChild(row);
 
-        if (candidate.description) {
+        if (candidate.description && candidate.role === 'main') {
             var desc = document.createElement('div');
             desc.className = 'register-desc';
             desc.textContent = candidate.description;
@@ -191,27 +204,43 @@ function render() {
         if (groups.length) {
             var details = document.createElement('div');
             details.className = 'registers';
-            details.style.display = 'none';
+            row.appendChild(nibeDisclosure(candidate.name, 'pair-groups-' + index, details));
             groups.forEach(function (g) {
                 details.appendChild(renderGroup(index, candidate, g, candidate.detected));
             });
             item.appendChild(details);
-            expand.onclick = function (e) {
-                e.preventDefault();
-                var open = details.style.display !== 'none';
-                details.style.display = open ? 'none' : 'block';
-                expand.textContent = open ? '▸' : '▾';
-            };
         }
 
         list.appendChild(item);
     });
     document.getElementById('add').style.display = 'block';
     document.getElementById('consent-row').hidden = true;
-    document.getElementById('add').textContent = Homey.__('pair.setup.next');
+    updateAdd();
 }
 
-// Let the driver apply the current detection, identity and transport to each choice.
+function selectedDevices() {
+    return Array.from(document.querySelectorAll('#devices input[data-index]:checked'))
+        .map(function (box) { return candidates[box.dataset.index]; })
+        .filter(function (candidate) { return !createdIds.has(candidate.role); });
+}
+
+function updateAdd() {
+    var chosen = selectedDevices();
+    var add = document.getElementById('add');
+    var tasks = chosen.some(function (c) { return setupSections[candidates.indexOf(c)]; });
+    add.textContent = Homey.__(tasks ? 'pair.setup.title' : 'pair.setup.review') + ' (' + chosen.length + ')';
+    add.disabled = !chosen.length;
+    if (createdIds.size && !document.getElementById('finish-partial')) {
+        var finish = document.createElement('button');
+        finish.type = 'button'; finish.id = 'finish-partial'; finish.className = 'homey-button-secondary';
+        finish.textContent = Homey.__('pair.setup.done');
+        finish.onclick = function () { Homey.done(); };
+        add.before(finish);
+    }
+}
+
+// Only choices cross the RPC boundary. The driver owns detection, device class,
+// capabilities, addresses, defaults and validation.
 function deviceChoices(candidate, index) {
     var choices = {role: candidate.role, groups: {}, sources: {}};
     (candidate.groups || []).forEach(function (g) {
@@ -228,12 +257,11 @@ function deviceChoices(candidate, index) {
 
 // Keep successful creations across a retry if one later device fails.
 var createdIds = new Set();
-async function commitDevices() {
-    var chosen = [];
-    document.querySelectorAll('input[data-index]').forEach(function (box) {
-        if (box.checked) chosen.push(deviceChoices(candidates[box.dataset.index], box.dataset.index));
+async function commitDevices(progress) {
+    var chosen = selectedDevices().map(function (candidate) {
+        return deviceChoices(candidate, candidates.indexOf(candidate));
     });
-    if (!chosen.length) throw new Error(Homey.__('pair.devices.select_one'));
+    if (!chosen.length && !createdIds.size) throw new Error(Homey.__('pair.devices.select_one'));
     Homey.showLoadingOverlay();
     try {
         var consent = document.getElementById('analytics-consent').checked;
@@ -244,36 +272,43 @@ async function commitDevices() {
         if (consent) Homey.emit('track_ui', {view: 'pair_devices', button: 'add'}, function () {});
         for (var choices of chosen) {
             if (createdIds.has(choices.role)) continue;
-            var device = await new Promise(function (resolve, reject) {
-                Homey.emit('resolve_pairing_device', choices, function (err, template) {
-                    if (err) reject(err); else resolve(template);
+            var current = candidates.find(function (c) { return c.role === choices.role; });
+            await new Promise(function (resolve, reject) {
+                Homey.emit('resolve_pairing_device', choices, function (err, result) {
+                    if (err) reject(err); else resolve(result);
                 });
+            }).then(function (device) { return Homey.createDevice(device); }).catch(function (err) {
+                throw new Error(Homey.__('pair.setup.failed') + ' · ' + current.name + '. ' + (err.message || String(err)));
             });
-            await Homey.createDevice(device);
             createdIds.add(choices.role);
+            var done = [];
+            candidates.forEach(function (c, i) {
+                if (!createdIds.has(c.role)) return;
+                done.push(c.name);
+                var input = document.querySelector('#devices input[data-index="' + i + '"]');
+                var item = input.closest('.feature-group');
+                item.querySelectorAll('input, button').forEach(function (b) { b.disabled = true; });
+                item.querySelector('.badge').textContent = Homey.__('pair.setup.added');
+            });
+            progress(done, selectedDevices().map(function (c) { return c.name; }));
         }
         Homey.done();
     } finally { Homey.hideLoadingOverlay(); }
 }
 
-setup = new NibeSetup({mode: 'pair', consent: document.getElementById('consent-row'),
-    summary: function () { return candidates.filter(function (c, i) {
-        return document.querySelector('input[data-index="' + i + '"]').checked;
-    }).map(function (c) { return c.name; }); }, commit: commitDevices});
+var initialConsent;
 document.getElementById('add').onclick = function (e) {
     e.preventDefault();
     var entries = [];
     var count = 0;
     document.querySelectorAll('input[data-index]').forEach(function (box) {
-        if (!box.checked) return;
+        if (!box.checked || createdIds.has(candidates[box.dataset.index].role)) return;
         count++;
         if (setupSections[box.dataset.index]) entries.push(setupSections[box.dataset.index]);
     });
     if (!count) { Homey.alert(Homey.__('pair.devices.select_one'), 'error'); return; }
     setup.start(entries);
 };
-
-var initialConsent;
 
 // Wait for the saved preference before making the form interactive. Ignore
 // late responses after a timeout so a retry cannot overwrite a user's edit.
@@ -317,6 +352,11 @@ function loadDevices() {
         request('get_pairing_devices', function (error, result) {
             if (error) { failed(error.message || String(error)); return; }
             candidates = result || [];
+            var endpoint = [ctx.address, ctx.addressLabel, ctx.port && Homey.__('pair.gateway.port') + ' ' + ctx.port,
+                ctx.unitId && Homey.__('pair.gateway.unit') + ' ' + ctx.unitId].filter(Boolean).join(' · ');
+            setup = new NibeSetup({mode: 'pair', consent: document.getElementById('consent-row'),
+                intro: candidates[0]?.checkedByScan === false ? Homey.__('pair.setup.skipped') : null,
+                address: endpoint, summary: selectedDevices, restore: updateAdd, commit: commitDevices});
             render();
             Homey.hideLoadingOverlay();
         });

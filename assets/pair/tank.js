@@ -1,4 +1,4 @@
-/* The hot water tank picker, shared by the repair features view and the pairing device picker.
+/* The hot water tank choice, shared by the repair features view and the pairing device picker.
  *
  * The tank size is REQUIRED for the estimate and cannot be derived: working it out from delivered
  * energy was tested against a real pump and measured 436 L for a 176 L tank, because hot water
@@ -6,94 +6,49 @@
  * volume. So the first option declines the feature rather than guessing, which is also what keeps
  * this screen unable to fail.
  *
- * Returns the inner block only; the caller supplies the surrounding card, because the two views
- * nest it differently (repair gives it a card of its own, pairing puts it inside the device's).
+ * The block holds the choice for as long as the view is open and is never shown: Hot Water Setup
+ * (setup.js `tankRows`) draws the tanks as rows and writes the owner's pick here.
  */
 
 /* eslint-disable no-unused-vars */
 
 function tankBlock(config, current, idPrefix) {
-    var chosen = (current && current.tankId) || 'none';
-
     var wrap = document.createElement('div');
-    wrap.className = 'tank-block';
-
-    var head = document.createElement('div');
-    head.className = 'tank-head';
-    head.textContent = Homey.__('pair.tank.title');
-    wrap.appendChild(head);
+    wrap.dataset.tank = idPrefix;
+    wrap.config = config;
 
     var select = document.createElement('select');
     select.className = 'tank-select';
     select.id = idPrefix + '-tank';
-
     /* First and default: no tank, no estimate. The app cannot work the volume out for itself —
        that was tried and measured 436 L for a 176 L tank — so declining is a real answer rather
        than a fallback, and it keeps this screen unable to fail. */
-    var none = document.createElement('option');
-    none.value = 'none';
-    none.textContent = Homey.__('pair.tank.auto');
-    select.appendChild(none);
-
-    config.tanks.forEach(function (tank) {
-        var option = document.createElement('option');
-        option.value = tank.id;
-        option.textContent = tank.name + ' \u00b7 ' + tank.litres + ' l';
-        select.appendChild(option);
+    ['none'].concat(config.tanks.map(function (tank) { return tank.id; }), 'custom').forEach(function (id) {
+        select.add(new Option(id, id));
     });
+    select.value = (current && current.tankId) || 'none';
+    // A retired catalogue entry still has a known volume on older installations.
+    if (!select.value) select.value = current?.litres ? 'custom' : 'none';
 
-    var other = document.createElement('option');
-    other.value = 'custom';
-    other.textContent = Homey.__('pair.tank.custom');
-    select.appendChild(other);
-
-    select.value = chosen;
-    wrap.appendChild(select);
-
-    /* Only shown for "Other". A labelled row rather than a bare box: a placeholder disappears the
-       moment you type, leaving a naked number with no unit. Pre-filled from a stored figure so
-       reopening Repair does not silently blank a number already entered. */
-    var customRow = document.createElement('div');
-    customRow.className = 'tank-row';
-
-    var customLabel = document.createElement('span');
-    customLabel.className = 'tank-row-label';
-    customLabel.textContent = Homey.__('pair.tank.litres');
-    customRow.appendChild(customLabel);
-
-    var customField = document.createElement('span');
-    customField.className = 'tank-row-field';
+    // Pre-filled from a stored figure, so reopening Repair does not silently blank a number already entered.
     var custom = document.createElement('input');
     custom.type = 'number';
-    custom.className = 'tank-field tank-litres';
+    custom.className = 'tank-litres';
     custom.id = idPrefix + '-litres';
     custom.min = config.minLitres;
     custom.max = config.maxLitres;
-    if (chosen === 'custom' && current && current.litres)
+    custom.step = '1';
+    if (select.value === 'custom' && current && current.litres)
         custom.value = current.litres;
-    customField.appendChild(custom);
-    var customUnit = document.createElement('span');
-    customUnit.className = 'tank-unit';
-    customUnit.textContent = 'l';
-    customField.appendChild(customUnit);
-    customRow.appendChild(customField);
-    wrap.appendChild(customRow);
 
-    /* Description under the control, matching how an expanded feature group reads: label, then a
-       quiet line explaining it. It used to sit above in body-sized text, which made this block
-       twice the weight of everything around it. */
-    var hint = document.createElement('p');
-    hint.className = 'register-desc';
-    hint.textContent = Homey.__('pair.tank.hint');
-    wrap.appendChild(hint);
-
+    // A size counts only for "Other tank": then it has to be there and in range.
     var sync = function () {
         custom.required = select.value === 'custom';
         custom.disabled = select.value !== 'custom';
-        customRow.style.display = select.value === 'custom' ? 'flex' : 'none';
     };
-    select.onchange = sync;
+    select.onchange = custom.oninput = sync;
     sync();
+    wrap.append(select, custom);
     return wrap;
 }
 
@@ -103,7 +58,10 @@ function tankValue(idPrefix) {
     var select = document.getElementById(idPrefix + '-tank');
     if (!select)
         return null;
-    var litres = Number(document.getElementById(idPrefix + '-litres').value);
+    var field = document.getElementById(idPrefix + '-litres');
+    var litres = Number(field.value);
+    if (select.value === 'custom' && !field.validity.valid)
+        throw new Error(Homey.__('pair.setup.volume_range'));
     /* No inletC: the cold-water inlet is observed from the tank's own lower sensor rather than
        asked for. The driver leaves any previously stored override alone. */
     return {

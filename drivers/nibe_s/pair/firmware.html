@@ -6,6 +6,7 @@
     <link rel="stylesheet" href="../../../assets/pair/pair.css">
 </head>
 <body>
+<script type="text/javascript" src="../../../assets/pair/scheme.js"></script>
 
 <div class="pair-hero">
     <div class="firmware-art" aria-hidden="true">
@@ -24,14 +25,14 @@
 
 <div class="firmware-options" id="options-s">
     <div class="firmware-option">
-        <span class="pump-glyph"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><path d="M30 72h44a16 16 0 0 0 0-32 24 24 0 0 0-46-4 18 18 0 0 0 2 36z"/><path d="M52 64V44M44 51l8-8 8 8"/></svg></span>
+        <span class="pump-glyph" aria-hidden="true"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><path d="M30 72h44a16 16 0 0 0 0-32 24 24 0 0 0-46-4 18 18 0 0 0 2 36z"/><path d="M52 64V44M44 51l8-8 8 8"/></svg></span>
         <div>
             <strong data-i18n="pair.firmware.online_title"></strong>
             <p class="firmware-detail" data-i18n="pair.firmware.online_body"></p>
         </div>
     </div>
     <div class="firmware-option">
-        <span class="pump-glyph"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect x="34" y="40" width="32" height="50" rx="6"/><path d="M40 40V14h20v26"/><path d="M45 24h3M52 24h3"/></svg></span>
+        <span class="pump-glyph" aria-hidden="true"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect x="34" y="40" width="32" height="50" rx="6"/><path d="M40 40V14h20v26"/><path d="M45 24h3M52 24h3"/></svg></span>
         <div>
             <strong data-i18n="pair.firmware.usb_title"></strong>
             <p class="firmware-detail" data-i18n="pair.firmware.usb_body"></p>
@@ -41,7 +42,7 @@
 
 <div class="firmware-options" id="options-f" hidden>
     <div class="firmware-option">
-        <span class="pump-glyph"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect x="34" y="40" width="32" height="50" rx="6"/><path d="M40 40V14h20v26"/><path d="M45 24h3M52 24h3"/></svg></span>
+        <span class="pump-glyph" aria-hidden="true"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect x="34" y="40" width="32" height="50" rx="6"/><path d="M40 40V14h20v26"/><path d="M45 24h3M52 24h3"/></svg></span>
         <div>
             <strong data-i18n="pair.firmware.f_title"></strong>
             <p class="firmware-detail" data-i18n="pair.firmware.f_body"></p>
@@ -49,13 +50,14 @@
     </div>
 </div>
 
-<p class="firmware-note" data-i18n="pair.firmware.note"></p>
+<p class="firmware-note" data-i18n="pair.setup.before_scan"></p>
 
 <form class="homey-form">
-    <button class="homey-button-primary-full" id="continue" data-i18n="pair.firmware.continue"></button>
+    <button class="homey-button-primary-full" id="continue" data-i18n="pair.discover.title"></button>
 </form>
 
 <script src="../../../assets/pair/language.js"></script>
 <script src="../../../assets/pair/firmware.js"></script>
+<script type="text/javascript" src="../../../assets/pair/pin.js"></script>
 </body>
 </html>

@@ -55,6 +55,7 @@ function sourcesFor(register) {
 function selectedSource(register, sources) {
     var addresses = context.selection && context.selection.addresses;
     var stored = addresses && addresses[register.name];
+    if (context.indoorSensors && stored === 26) stored = context.indoorNativeAddress;
     for (var i = 0; i < sources.length; i++)
         if (sources[i].address === stored)
             return stored;
@@ -76,6 +77,10 @@ function renderSources(register, parent) {
     box.className = 'register-sources';
 
     if (sources.length === 1) {
+        var saved = context.selection?.addresses?.[register.name];
+        // With no picker the resolver keeps an existing source, even if a different one answered.
+        if (context.indoorSensors && saved === 26) saved = context.indoorNativeAddress;
+        if (saved && saved !== sources[0].address) return;
         var only = document.createElement('div');
         only.className = 'register-desc';
         only.textContent = Homey.__('pair.sources.using') + ' ' + nibeSourceLabel(sources[0])
@@ -112,16 +117,32 @@ function renderSources(register, parent) {
     parent.appendChild(box);
 }
 
-function evidenceText(group) {
-    if (!detection || !detection.recommendations || !detection.recommendations[group.id])
-        return '';
-    return Homey.__('pair.evidence.' + detection.recommendations[group.id].evidence);
+// Detection ran and nothing in this group answered.
+function withoutData(group) {
+    var found = detection && detection.recommendations && detection.recommendations[group.id];
+    return !!found && (found.evidence === 'none' || found.evidence === 'unsupported');
+}
+
+function caption(text, className) {
+    var line = document.createElement('p');
+    line.className = className;
+    line.textContent = text;
+    return line;
 }
 
 function render() {
     var list = document.getElementById('groups');
+    var intro = document.querySelector('#nibe-repair-setup .pair-hero-sub');
+    if (!detection) {
+        intro.removeAttribute('data-i18n');
+        intro.textContent = Homey.__('pair.setup.skipped_repair');
+    }
     list.innerHTML = '';
-    context.groups.forEach(function (group) {
+    var found = context.groups.filter(function (g) { return !withoutData(g); });
+    var empty = context.groups.filter(withoutData);
+    found.concat(empty).forEach(function (group, index) {
+        if (group === empty[0])
+            list.appendChild(caption(Homey.__('pair.features.no_data'), 'feature-caption'));
         var checked = groupChecked(group);
 
         var item = document.createElement('div');
@@ -140,25 +161,10 @@ function render() {
         label.appendChild(document.createTextNode(' ' + group.name));
         row.appendChild(label);
 
-        var evidence = evidenceText(group);
-        if (evidence) {
-            var hint = document.createElement('span');
-            hint.className = 'evidence';
-            hint.textContent = evidence;
-            row.appendChild(hint);
-        }
-
-        var expand = document.createElement('a');
-        expand.href = '#';
-        expand.className = 'expand';
-        expand.textContent = '▸';
-        row.appendChild(expand);
-
         item.appendChild(row);
 
         var details = document.createElement('div');
         details.className = 'registers';
-        details.style.display = 'none';
         group.registers.forEach(function (register) {
             // A retired register (Heating's old room sensor rows) is shown only while it is on,
             // so it can be switched off; it is never offered again.
@@ -171,53 +177,51 @@ function render() {
             regBox.type = 'checkbox';
             regBox.checked = registerChecked(group, register, checked);
             regBox.dataset.register = register.name;
-            regLabel.appendChild(regBox);
-            regLabel.appendChild(document.createTextNode(' ' + register.title + ' '));
+            var text = document.createElement('span');
+            text.className = 'register-text';
+            var title = document.createElement('span');
+            title.className = 'register-title';
+            title.textContent = register.title;
+            text.appendChild(title);
+            // The F-series table describes most registers with their own title.
+            var description = register.description !== register.title && (register.description || '').replace(/\.$/, '');
+            if (description) text.appendChild(caption(description, 'register-desc'));
+            // Under a group with no data the caption above already says it.
+            if (unsupported(register) && !withoutData(group))
+                text.appendChild(caption(Homey.__('pair.features.no_data'), 'register-desc register-missing'));
 
-            var badge = document.createElement('span');
-            badge.className = 'badge ' + (register.adjustable ? 'badge-adjustable' : 'badge-insight');
-            badge.textContent = Homey.__(register.adjustable ? 'pair.badge.adjustable' : 'pair.badge.insight');
-            regLabel.appendChild(badge);
-
-            // Say why a box arrived unticked, rather than letting it look like a glitch.
-            if (unsupported(register)) {
-                var noData = document.createElement('span');
-                noData.className = 'badge badge-nodata';
-                noData.textContent = Homey.__('pair.devices.notdetected');
-                regLabel.appendChild(noData);
-            }
-
-            if (register.description) {
-                var desc = document.createElement('div');
-                desc.className = 'register-desc';
-                desc.textContent = register.description;
-                regLabel.appendChild(desc);
-            }
+            var access = document.createElement('span');
+            access.className = 'access' + (register.adjustable ? ' access-write' : '');
+            access.textContent = register.writeOnly ? 'W' : register.adjustable ? 'R/W' : 'R';
+            regLabel.append(regBox, text, access);
             details.appendChild(regLabel);
-            // Outside the <label>: a click anywhere in a label toggles its checkbox, so nesting
-            // the radios there would untick the capability every time you pick a source.
-            // Source choices are shown in the separate Heating Setup section.
         });
         item.appendChild(details);
 
-        expand.onclick = function (e) {
-            e.preventDefault();
-            var open = details.style.display !== 'none';
-            // Only the opening half: how often people drill into a group's individual capabilities
-            // says something about the default; counting the close too would just double it.
-            if (!open)
-                Homey.emit('track_ui', {view: 'repair_features', button: 'expand_group'}, function () {});
-            details.style.display = open ? 'none' : 'block';
-            expand.textContent = open ? '▸' : '▾';
-        };
+        row.appendChild(nibeDisclosure(group.name, 'repair-registers-' + index, details, function () {
+            Homey.emit('track_ui', {view: 'repair_features', button: 'expand_group'}, function () {});
+        }));
 
-        // Toggling a group resets its per-capability overrides
+        var boxes = Array.from(details.querySelectorAll('input'));
+        var previous;
+        function update() {
+            var count = boxes.filter(function (b) { return b.checked; }).length;
+            toggle.indeterminate = count > 0 && count < boxes.length;
+        }
+        // Keep the group's enabled flag distinct from its individual overrides.
+        // A mixed checkbox may be backed by either flag. A round trip restores all exceptions.
         toggle.onchange = function () {
-            details.querySelectorAll('input[type=checkbox]').forEach(function (box) {
-                box.checked = toggle.checked;
-            });
+            if (previous && previous.enabled === toggle.checked) {
+                boxes.forEach(function (b, i) { b.checked = previous.values[i]; });
+                previous = null;
+            } else {
+                previous = {enabled: !toggle.checked, values: boxes.map(function (b) { return b.checked; })};
+                boxes.forEach(function (b) { b.checked = toggle.checked; });
+            }
+            update();
         };
-
+        details.onchange = function () { previous = null; update(); };
+        update();
         list.appendChild(item);
     });
     if (context.tanks) setupSections.push({id: 'hotwater', role: 'hotwater',
@@ -236,13 +240,18 @@ function render() {
         setupSections.push({id: 'heating', role: 'heating', title: Homey.__('pair.setup.heating'),
             description: Homey.__('pair.setup.heating_intro'), sources: sources, zones: zones});
     }
-    setup = new NibeSetup({mode: 'repair', indoorSensors: context.indoorSensors, indoorNativeAddress: context.indoorNativeAddress,
-        summary: function () { return setupSections.map(function (s) { return s.title; }); }, commit: commitFeatures});
+    var initialSelection;
+    setup = new NibeSetup({mode: 'repair', role: context.role, indoorSensors: context.indoorSensors, indoorNativeAddress: context.indoorNativeAddress,
+        unchanged: function () { return initialSelection === JSON.stringify(featureChoices()); },
+        summary: function () { return [{role: context.role, name: context.deviceName || context.role}]; },
+        intro: intro.textContent, address: context.address, choices: featureChoices, commit: commitFeatures});
+    setup.mount(setupSections);
+    initialSelection = JSON.stringify(featureChoices());
     document.getElementById('save').textContent = Homey.__('pair.setup.next');
     document.getElementById('save').style.display = 'block';
 }
 
-async function commitFeatures() {
+function featureChoices() {
     var selection = {groups: {}, overrides: {}};
     document.querySelectorAll('input[data-group]').forEach(function (toggle) {
         selection.groups[toggle.dataset.group] = toggle.checked;
@@ -257,48 +266,47 @@ async function commitFeatures() {
     var tank = tankValue('repair');
     if (tank)
         selection.hotwater = tank;
-    if (setup.discardPending()) selection.discardPending = true;
-    // Save against the exact selection the driver checked, including the installed state.
-    function request(event, draft) {
-        return new Promise(function (resolve, reject) {
-            Homey.emit(event, draft, function (err, result) {
-                if (err) reject(err); else resolve(result);
-            });
-        });
-    }
-    var plan = await request('preview_selection', selection);
-    var warnings = [];
-    if (plan.remove.length)
-        warnings.push(Homey.__('pair.features.insights_note'), plan.remove.join(', '));
-    if (plan.discard) warnings.push(Homey.__('pair.setup.discard_pending'));
-    if (warnings.length && !await Homey.confirm(warnings.join('\n'), 'warning')) return;
-    Homey.showLoadingOverlay();
-    try {
-        Homey.emit('track_ui', {view: 'repair_features', button: 'save'}, function () {});
-        await request('selection_done', Object.assign({}, selection, {
-            token: plan.token, confirmRemoval: plan.remove.length > 0
-        }));
-        Homey.done();
-    } finally { Homey.hideLoadingOverlay(); }
+    return selection;
 }
+
+function commitFeatures(selection) {
+    Homey.showLoadingOverlay();
+    Homey.emit('track_ui', {view: 'repair_features', button: 'save'}, function () {});
+    // This view is used by the repair flow only (pairing uses the device picker);
+    // applying the selection to the device is all that's left.
+    return new Promise(function (resolve, reject) {
+        Homey.emit('selection_done', selection, function (err) {
+            Homey.hideLoadingOverlay();
+            if (err) reject(err);
+            else { Homey.done(); resolve(); }
+        });
+    });
+};
 
 document.getElementById('save').onclick = function (e) {
     e.preventDefault(); setup.start(setupSections);
 };
 
-// render() only runs after get_context and get_detection have both answered, so
-// cover the two round-trips rather than showing an empty page under the title.
-Homey.showLoadingOverlay();
-Homey.emit('get_context', {}, function (err, ctx) {
-    if (err) {
+// A failed lookup must leave the user a way to retry without starting Repair over.
+function loadFeatures() {
+    Homey.showLoadingOverlay();
+    function failed(err) {
         Homey.hideLoadingOverlay();
-        Homey.alert(err.message || String(err), 'error');
-        return;
+        var retry = document.createElement('button');
+        retry.type = 'button'; retry.className = 'homey-button-secondary';
+        retry.textContent = Homey.__('pair.detect.retry'); retry.onclick = loadFeatures;
+        document.getElementById('groups').replaceChildren(
+            document.createTextNode(err?.message || String(err || Homey.__('pair.setup.request_timeout'))), retry);
     }
-    context = ctx;
-    Homey.emit('get_detection', {}, function (err2, det) {
-        detection = det || null;
-        render();
-        Homey.hideLoadingOverlay();
+    Homey.emit('get_context', {}, function (err, ctx) {
+        if (err || !ctx) { failed(err); return; }
+        context = ctx;
+        Homey.emit('get_detection', {}, function (err2, det) {
+            if (err2) { failed(err2); return; }
+            detection = det || null;
+            render();
+            Homey.hideLoadingOverlay();
+        });
     });
-});
+}
+loadFeatures();

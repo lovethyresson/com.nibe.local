@@ -214,8 +214,19 @@ test('absent accessories returning zero do not recommend pool, cooling or solar'
 test('drivers share pairing views and use disjoint Flow ids', () => {
     for (const view of ['pair/firmware.html', 'pair/ip_address.html','pair/detect.html', 'pair/devices.html',
                         'repair/detect.html', 'repair/features.html']) {
-        assert.equal(fs.readFileSync(`drivers/nibe_f/${view}`, 'utf8'),
-            fs.readFileSync(`drivers/nibe_s/${view}`, 'utf8'));
+        const s = fs.readFileSync(`drivers/nibe_s/${view}`, 'utf8');
+        const f = fs.readFileSync(`drivers/nibe_f/${view}`, 'utf8');
+        // Series-specific instructions must be correct even before the first RPC.
+        let expected = s.replace('data-series="s"', 'data-series="f"');
+        if (view === 'pair/firmware.html') {
+            assert.match(s, /id="options-s">/);
+            assert.match(f, /id="options-f">/);
+            expected = s.replace('id="options-s">', 'id="options-s" hidden>')
+                .replace('id="options-f" hidden>', 'id="options-f">')
+                .replace('pair.setup.before_scan', 'pair.setup.gateway_check')
+                .replace('pair.discover.title', 'pair.gateway.title');
+        }
+        assert.equal(f, expected);
     }
     const sIds = new Set([...sProfile.compose.actions, ...sProfile.compose.conditions,
         ...sProfile.compose.triggers].map((card) => card.id));
